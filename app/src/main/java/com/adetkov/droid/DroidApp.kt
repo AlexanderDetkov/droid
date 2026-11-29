@@ -61,7 +61,8 @@ class DroidApp : Application() {
         backend = defaultBackend(this) { host }
         // New chats go to the agent picked in Settings, or else to one that can take them (see SetupState.engineFor)
         runner = Runner(store, backend, { prefs.model(it) }, { setup.state.value.engineFor(prefs.engine.value) },
-            shown = { Shown.dir(this, it) }, inUse = ::screenInUse, inFront = ::appInFront, holdScreen = ::holdScreen)
+            shown = { Shown.dir(this, it) }, inUse = ::screenInUse, inFront = ::appInFront, holdScreen = ::holdScreen,
+            commands = { prefs.commands(it) }, keepCommands = { e, names -> prefs.setCommands(e, names) })
         speech = Speech(filesDir.resolve("models"))
         voiceMatch = VoiceMatch(this)
         // Voice match's misses start over at any unlock, not just one into Droid (this process lives on: the assistant

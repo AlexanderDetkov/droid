@@ -154,6 +154,7 @@ private fun Root(request: Request?, modifier: Modifier) {
     val doingMap by app.runner.doing.collectAsState()
     val setup by app.setup.state.collectAsState()
     val notNow by app.prefs.notNow.collectAsState()
+    val commandLists by app.prefs.commands.collectAsState()
 
     var convId by rememberSaveable { mutableStateOf<String?>(null) }
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
@@ -354,6 +355,9 @@ private fun Root(request: Request?, modifier: Modifier) {
             SheetRow(R.drawable.ic_edit, "Rename", { close(); toRename = c }, tag = "sheet_rename", line = here || aside)
             SheetRow(if (c.pinned) R.drawable.ic_unpin else R.drawable.ic_pin, if (c.pinned) "Unpin" else "Pin",
                 { app.store.setPinned(c.id, !c.pinned); close() }, tag = "sheet_pin", line = true)
+            // the engine's /compact, for a chat it remembers: sums it up so it stays quick (a long chat slows every turn)
+            if (here && c.sessionId != null && "compact" in commandLists[c.engine].orEmpty())
+                SheetRow(R.drawable.ic_memory, "Compact", { close(); ownerSend(ctx, c.id, "/compact") }, tag = "sheet_compact", line = true)
             SheetRow(R.drawable.ic_share, "Share", { shareText(ctx, transcriptText(c), c.title); close() }, tag = "sheet_share", line = true)
             SheetRow(R.drawable.ic_delete, "Delete", { close(); toDelete = c }, danger = true, tag = "sheet_delete", line = true)
         }
@@ -509,6 +513,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                         // typing instead of talking keeps what Dash heard
                         modifier = Modifier.navigationBarsPadding(), typing = typing, onTyping = { if (it && voice.listening) voice.cancel(); typing = it },
                         typeOnly = !app.speech.installed,
+                        commands = commandLists[conv?.engine ?: setup.engineFor(app.prefs.engine.value)].orEmpty(),
                     )
               }
             }

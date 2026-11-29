@@ -14,9 +14,30 @@ sealed interface Ev {
     data class Result(val isError: Boolean, val text: String) : Ev
     /** What the agent told the app with the `droid` command (see assets/setup/bin/droid): its [op] and the rest of [o]. */
     data class Droid(val op: String, val o: JSONObject) : Ev
+    /** The engine's own commands (Claude Code's /compact, /context…), as its run starts: what the owner may type after "/". */
+    data class Commands(val names: List<String>) : Ev
+    /** The engine summed up the chat to make room: asked ([auto] false, /compact) or by itself; its tokens before and after. */
+    data class Compacted(val auto: Boolean, val before: Int, val after: Int) : Ev
 }
 
 internal const val NEW_SESSION = "New session: the agent doesn't remember this chat's earlier messages"
+internal const val COMPACTING = "Summing up our chat so far, to make room"
+
+/** What a chat says once its engine summed it up (see [Ev.Compacted]). */
+internal fun compactedText(ev: Ev.Compacted): String {
+    fun k(n: Int) = if (n >= 1000) "${(n + 500) / 1000}k" else "$n"
+    val sizes = if (ev.before > 0 && ev.after > 0) " (${k(ev.before)} → ${k(ev.after)} tokens)" else ""
+    return if (ev.auto) "My memory of this chat was full, so I summed it up$sizes." else "Made room: I summed up this chat so far$sizes."
+}
+
+/**
+ * Whether the owner's message is one of the engine's commands ([known]: as its run listed them, see [Ev.Commands]), such
+ * as "/compact" or "/model opus": it goes to the engine as it is, without the notes a message gets.
+ */
+fun isCommand(text: String, known: List<String>): Boolean =
+    COMMAND.matchEntire(text.trim())?.groupValues?.get(1)?.let { it in known } == true
+
+private val COMMAND = Regex("""/([A-Za-z][\w:-]*)(?:\s[\s\S]*)?""")
 
 fun parseLine(line: String): List<Ev> {
     // Tool results (a screenshot's is megabytes) tell the app nothing: not worth parsing.
@@ -29,7 +50,16 @@ fun parseLine(line: String): List<Ev> {
             // The chat's session wasn't in this Linux (see phone-agent): the agent starts over, and the chat says so.
             if (o.optBoolean("new_session")) out += Ev.Step(NEW_SESSION)
         }
-        "system" -> if (o.optString("subtype") == "init") o.optString("session_id").takeIf { it.isNotEmpty() }?.let { out += Ev.Session(it) }
+        "system" -> when (o.optString("subtype")) {
+            "init" -> {
+                o.optString("session_id").takeIf { it.isNotEmpty() }?.let { out += Ev.Session(it) }
+                o.optJSONArray("slash_commands")?.let { a -> out += Ev.Commands((0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }) }
+            }
+            "status" -> if (o.optString("status") == "compacting") out += Ev.Step(COMPACTING, Work.THINK)
+            "compact_boundary" -> o.optJSONObject("compact_metadata").let { m ->
+                out += Ev.Compacted(m?.optString("trigger") == "auto", m?.optInt("pre_tokens") ?: 0, m?.optInt("post_tokens") ?: 0)
+            }
+        }
         "assistant" -> {
             val content = o.optJSONObject("message")?.optJSONArray("content") ?: return out
             for (i in 0 until content.length()) {
@@ -138,6 +168,8 @@ fun Conv.apply(ev: Ev, now: Long = System.currentTimeMillis()): Conv = when (ev)
     is Ev.Step -> add(Kind.STEP, ev.text, now)
     is Ev.Tap -> this
     is Ev.Droid -> this  // the runner acts on it (see Runner.droid)
+    is Ev.Commands -> this  // the app keeps them (see Runner.commands)
+    is Ev.Compacted -> add(Kind.NOTE, compactedText(ev), now)  // after a /compact, its answer
     is Ev.Result ->
         if (ev.isError) add(Kind.STATUS, "Error: " + ev.text.ifBlank { "Failed" }, now) else finishTurn(ev.text, now)
 }

@@ -62,6 +62,15 @@ class Prefs(private val ctx: Context) {
         models.value = models.value + (e to v); sp.edit { putString(modelKey(e), v) }
     }
     fun model(e: Engine) = models.value[e].orEmpty()
+    /** Each engine's own commands, as its runs last listed them ("compact", "context"…): what typing "/" offers. */
+    val commands = MutableStateFlow(Engine.entries.associateWith { e ->
+        sp.getString("commands_${e.id}", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+    })
+    fun commands(e: Engine) = commands.value[e].orEmpty()
+    fun setCommands(e: Engine, names: List<String>) {
+        if (names == commands(e)) return
+        commands.value = commands.value + (e to names); sp.edit { putString("commands_${e.id}", names.joinToString("\n")) }
+    }
     private fun modelKey(e: Engine) = if (e == Engine.CLAUDE) "model" else "model_${e.id}"
     fun setSpeakReplies(v: Boolean) { speakReplies.value = v; sp.edit { putBoolean("speak", v) } }
     fun setHomePage(v: Boolean) { homePage.value = v; sp.edit { putBoolean("home_page", v) } }

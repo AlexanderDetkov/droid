@@ -100,6 +100,9 @@ class Runner(
     private val holdScreen: (Int, String, Boolean) -> Unit = { _, _, _ -> },
     /** How long an agent has to exit after its answer (see [EXIT_WITHIN]). */
     private val exitWithin: Long = EXIT_WITHIN,
+    /** The engine's own commands, as its runs last listed them (see [Ev.Commands]), and where to keep a new list. */
+    private val commands: (Engine) -> List<String> = { emptyList() },
+    private val keepCommands: (Engine, List<String>) -> Unit = { _, _ -> },
 ) {
     /** Chats working on a request (conversation id -> its run). */
     val running = MutableStateFlow<Map<String, RunInfo>>(emptyMap())
@@ -238,7 +241,10 @@ class Runner(
         val id = if (convId == null) store.create(text.ifBlank { files.firstOrNull()?.name.orEmpty() }, engine()).id
             else store.get(convId)?.id ?: return null
         ownNote -= id  // a new turn: its answer gets its own notification again, unless the agent says otherwise
-        val line = pageDone(id) + if (wake) "[You woke yourself up, as you asked with droid later: $text]" else agentText(text, files, data, via)
+        // The engine's own command ("/compact") goes as it is: a note after it would be its arguments.
+        val command = !wake && data == null && files.isEmpty() && isCommand(text, commands(store.get(id)?.engine ?: engine()))
+        val line = if (command) text.trim()
+            else pageDone(id) + if (wake) "[You woke yourself up, as you asked with droid later: $text]" else agentText(text, files, data, via)
         var start: Run? = null
         val fresh = synchronized(lock) {
             // Under the lock, so a run of this chat that just ended can't mark it stopped after this.
@@ -254,8 +260,8 @@ class Runner(
                 }
                 // Under the lock that closes stdin: a message is either written or queued, in order.
                 r.stdinOpen -> {
-                    r.proc?.write(userLine(if (r.touched) TOOK_OVER + line else line))
-                    r.touched = false
+                    r.proc?.write(userLine(if (r.touched && !command) TOOK_OVER + line else line))
+                    if (!command) r.touched = false
                     r.gotResult = false; r.idle = false  // after its answer: a new turn in the same process
                     busy(id, r)
                 }
@@ -671,6 +677,8 @@ class Runner(
                     continue
                 }
                 is Ev.Tap -> { taps.tryEmit(Triple(id, ev.x, ev.y)); continue }
+                is Ev.Commands -> { keepCommands(store.get(id)?.engine ?: engine(), ev.names); continue }
+                is Ev.Compacted -> {}
                 is Ev.Droid -> {
                     // its lease ran out on the phone (see Proc.lease): what's sent from now on goes to a new process
                     if (ev.op == "closed") synchronized(lock) { if (run.proc === proc) run.stdinOpen = false } else droid(id, ev)

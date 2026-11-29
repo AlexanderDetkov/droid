@@ -485,6 +485,8 @@ fun Composer(
     typing: Boolean = false, onTyping: (Boolean) -> Unit = {},
     /** No voice on this phone (yet): the bar types. */
     typeOnly: Boolean = false,
+    /** The engine's own commands (see [Ev.Commands]), offered as the owner types "/". */
+    commands: List<String> = emptyList(),
 ) {
     if (listening) { ListenBar(level, onFinishListening, onCancelListening, modifier, onType = { onTyping(true) }); return }
     val canSend = text.isNotBlank() || files.isNotEmpty()
@@ -498,6 +500,18 @@ fun Composer(
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(typing) { if (typing) runCatching { focus.requestFocus() } }
     Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
+        val offered = remember(text, commands) { commandsFor(text, commands) }
+        if (offered.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(24.dp)).background(P.surface)
+            .padding(vertical = 6.dp).testTag("commands")) {
+            offered.forEach { name ->
+                Row(Modifier.fillMaxWidth().clickable { onText("/$name ") }.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("/$name", style = MaterialTheme.typography.bodyLarge, color = P.text)
+                    COMMAND_HELP[name]?.let { Text(it, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
         Column(
             // the same lavender pill as the talk bar, so typing reads as the bar opened, not a new box
             Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Lavender)
@@ -542,6 +556,27 @@ fun Composer(
             }
         }
     }
+}
+
+/** What the everyday commands do, in plain words; they come first, the rest only as their names are typed. */
+private val COMMAND_HELP = linkedMapOf(
+    "compact" to "Sum up this chat to make room",
+    "context" to "What fills my memory of this chat",
+    "clear" to "Start this chat over, forgetting it",
+    "model" to "Change the model",
+    "effort" to "How hard I think",
+    "usage" to "How much of your plan is used",
+)
+
+/**
+ * The commands to offer for the message box's [text] while it's "/" and a name being typed: with only "/", the everyday
+ * ones the engine has; with letters after it, any of [commands] starting with them (the everyday ones first). Five at most.
+ */
+internal fun commandsFor(text: String, commands: List<String>): List<String> {
+    val typed = Regex("""/([\w:-]*)""").matchEntire(text)?.groupValues?.get(1) ?: return emptyList()
+    val everyday = COMMAND_HELP.keys.filter { it in commands && it.startsWith(typed) }
+    if (typed.isEmpty()) return everyday
+    return (everyday + commands.filter { it.startsWith(typed) && it !in everyday }.sorted()).take(5)
 }
 
 /** The message box's one solid button, in Dash's color: send, or done dictating. */

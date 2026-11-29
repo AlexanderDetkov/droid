@@ -115,8 +115,9 @@ feed() {
 # Claude's stdin is an ordinary pipe from feed, not a named one: Android forbids the shell user named pipes (on phones
 # without root; proot then pretends to make one, and Claude would read a plain file and stop after one message).
 # In the background so SIGTERM interrupts the wait right away; $! is the pipeline's last command, Claude.
-# Claude: only general tools (allowed in settings.json); no skills, slash commands or claude.ai connectors, which only
-# add context here.
+# Claude: only general tools (allowed in settings.json), so no skills in its context, and no claude.ai connectors, which
+# only add context here. Its own commands work as the owner's messages (/compact, /context, /model…): the app lists
+# them as the owner types "/", from the init line.
 cd /root
 # Besides the chat, every engine gets the app's instructions for this phone (system.md, which the app writes: it knows
 # how Droid runs here) and the owner's instructions (CLAUDE.md). Claude reads CLAUDE.md by itself, and keeps its own
@@ -128,7 +129,7 @@ SCREEN_HOOK='{"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command
 if [ "$ENGINE" = claude ]; then
   [ -s $SYSTEM ] && set -- "$@" --append-system-prompt-file $SYSTEM
   feed | claude -p "$@" --settings "$SCREEN_HOOK" --tools Bash,Read,Write,Edit,Grep,Glob,WebSearch,WebFetch \
-    --disable-slash-commands --strict-mcp-config \
+    --strict-mcp-config \
     --input-format stream-json --output-format stream-json --verbose &
 else
   case "$ENGINE" in codex) AG=/root/.codex/AGENTS.md ;; *) AG=/root/.config/opencode/AGENTS.md ;; esac

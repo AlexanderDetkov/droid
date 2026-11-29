@@ -24,6 +24,45 @@ class StreamTest {
     private fun run(lines: List<String>, start: Conv = Conv("c", "t", createdAt = 0).add(Kind.USER, "hi", 0)) =
         lines.fold(start) { c, l -> parseLine(l).fold(c) { acc, ev -> acc.apply(ev, 1) } }
 
+    @Test fun theEnginesCommandsAndACompactionAreHeard() {
+        assertEquals(listOf(Ev.Session(sid), Ev.Commands(listOf("compact", "context", "deep-research"))),
+            parseLine("""{"type":"system","subtype":"init","session_id":"$sid","slash_commands":["compact","context","","deep-research"]}"""))
+        // a /compact as Claude Code 2.1 streams it: compacting, the boundary, then a result with no text
+        val c = run(listOf(
+            """{"type":"system","subtype":"status","status":"compacting","session_id":"$sid"}""",
+            """{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"$sid"}""",
+            """{"type":"system","subtype":"compact_boundary","session_id":"$sid","compact_metadata":{"trigger":"manual","pre_tokens":893412,"post_tokens":11873}}""",
+            """{"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted </local-command-stdout>"}}""",
+            """{"type":"result","subtype":"success","is_error":false,"result":"","session_id":"$sid"}""",
+        ))
+        assertEquals(listOf(Kind.USER, Kind.STEP, Kind.AGENT), c.messages.map { it.kind })
+        assertEquals(COMPACTING, c.messages[1].text)
+        assertEquals("Made room: I summed up this chat so far (893k → 12k tokens).", c.messages[2].text)
+        assertEquals("My memory of this chat was full, so I summed it up.", compactedText(Ev.Compacted(auto = true, before = 0, after = 0)))
+    }
+
+    @Test fun onlyTheEnginesOwnCommandsGoAsTheyAre() {
+        val known = listOf("compact", "context", "model")
+        assertTrue(isCommand("/compact", known))
+        assertTrue(isCommand(" /model opus ", known))
+        assertTrue(isCommand("/compact keep the launch plan", known))
+        assertEquals(false, isCommand("/compact", emptyList()))  // not listed yet: a message like any other
+        assertEquals(false, isCommand("/sdcard/a.png is the one", known))
+        assertEquals(false, isCommand("/ok", known))
+        assertEquals(false, isCommand("compact this chat", known))
+    }
+
+    @Test fun typingSlashOffersTheEverydayCommandsFirst() {
+        val all = listOf("deep-research", "compact", "context", "clear", "heapdump", "model", "mcp", "usage")
+        assertEquals(listOf("compact", "context", "clear", "model", "usage"), commandsFor("/", all))
+        assertEquals(listOf("compact", "context", "clear"), commandsFor("/c", all))
+        assertEquals(listOf("model", "mcp"), commandsFor("/m", all))
+        assertEquals(listOf("deep-research"), commandsFor("/de", all))
+        assertEquals(emptyList<String>(), commandsFor("/compact now", all))  // typing its arguments: nothing to offer
+        assertEquals(emptyList<String>(), commandsFor("hi /c", all))
+        assertEquals(emptyList<String>(), commandsFor("/", emptyList()))
+    }
+
     @Test fun fileStepsSayWhatTheyAreForInPlainWords() {
         fun step(tool: String, path: String) = run(listOf(
             """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"$tool","input":{"file_path":"$path"}}]}}""",
