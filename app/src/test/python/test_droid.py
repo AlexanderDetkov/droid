@@ -154,6 +154,12 @@ class Later(Command):
         self.assertEqual(events, [{'type': 'droid', 'op': 'later', 'at': int(at.timestamp() * 1000), 'text': 'Call mom'}])
         self.assertIn('at 09:00 (phone time)', out)
 
+    def test_cancel_takes_one_back_by_its_id(self):
+        code, out, _, events = self.run_droid('later', '--cancel', '882a0f44')
+        self.assertEqual((code, events), (0, [{'type': 'droid', 'op': 'later_cancel', 'id': '882a0f44'}]))
+        code, _, err, events = self.run_droid('later', '--cancel', 'tomorrow 9am')
+        self.assertEqual((code, events), (1, []))
+
     def test_no_time_is_an_error(self):
         code, _, err, events = self.run_droid('later', 'Call', 'mom')
         self.assertEqual(code, 1)

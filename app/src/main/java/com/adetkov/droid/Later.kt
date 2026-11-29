@@ -22,6 +22,20 @@ import java.util.UUID
 object Later {
     private fun file(ctx: Context) = File(ctx.filesDir, "later.json")
 
+    /** Something set for later in chat [conv]: at [at], the agent's own message [text], or (with [note]) a notification titled [text]. */
+    data class Pending(val id: String, val conv: String, val at: Long, val text: String, val note: Boolean)
+
+    /** What is set for later, soonest first, as the app shows it (the chat's line, home's Coming up). */
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<List<Pending>>(emptyList())
+
+    private fun publish(list: List<JSONObject>) {
+        pending.value = list.map { o ->
+            val note = o.optString("note").takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() ?: JSONObject() }
+            Pending(o.optString("id"), o.optString("conv"), o.optLong("at"),
+                note?.let { n -> n.optString("title").ifEmpty { n.optString("text") } } ?: o.optString("text"), note != null)
+        }.sortedBy { it.at }
+    }
+
     /** What is set; a file that can't be read is kept aside (see [keepAside]) before the next save replaces it. */
     private fun load(ctx: Context): MutableList<JSONObject> {
         val f = file(ctx)
@@ -31,6 +45,7 @@ object Later {
     }
 
     private fun save(ctx: Context, list: List<JSONObject>) {
+        publish(list)
         // The alarms are set (or cancelled) all the same: only a restart of the phone goes by the file.
         try { writeWhole(file(ctx), JSONArray(list).toString()) } catch (e: IOException) { Log.w("Droid", "later: ${e.message}") }
     }
@@ -71,9 +86,30 @@ object Later {
         Intent(ctx, LaterReceiver::class.java).setData("droid://later/$id".toUri()).putExtra("id", id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+    /**
+     * The owner cancels [id] (from the chat's Coming up): its alarm and its entry go. Returns what it was, or null if it
+     * went off or was taken away meanwhile.
+     */
+    @Synchronized
+    fun cancel(ctx: Context, id: String): Pending? {
+        val list = load(ctx)
+        val o = list.firstOrNull { it.optString("id") == id } ?: return null
+        val was = pending.value.firstOrNull { it.id == id }
+        ctx.getSystemService(AlarmManager::class.java).cancel(intent(ctx, id))
+        save(ctx, list - o)
+        return was
+    }
+
+    /** Chat [conv]'s agent takes back what it set for later whose id is or starts with [id] (`droid later --cancel`). */
+    @Synchronized
+    fun cancelFor(ctx: Context, conv: String, id: String): Pending? {
+        val o = load(ctx).firstOrNull { it.optString("conv") == conv && it.optString("id").startsWith(id) } ?: return null
+        return cancel(ctx, o.optString("id"))
+    }
+
     /** Sets every kept wake-up again (after the app or the phone started). Off the main thread (see [allowExact]). */
     fun restore(ctx: Context) {
-        if (synchronized(this) { load(ctx).isEmpty() }) return
+        if (synchronized(this) { load(ctx).also(::publish).isEmpty() }) return
         allowExact(ctx)
         synchronized(this) { load(ctx).forEach { arm(ctx, it) } }  // (one Android won't take doesn't stop the rest)
     }

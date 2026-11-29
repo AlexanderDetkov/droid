@@ -155,6 +155,9 @@ private fun Root(request: Request?, modifier: Modifier) {
     val setup by app.setup.state.collectAsState()
     val notNow by app.prefs.notNow.collectAsState()
     val commandLists by app.prefs.commands.collectAsState()
+    // what Dash set for later, and the sheet that lists it: one chat's ("" for every chat), with Cancel
+    val comingUp by Later.pending.collectAsState()
+    var comingFor by remember { mutableStateOf<String?>(null) }
 
     var convId by rememberSaveable { mutableStateOf<String?>(null) }
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
@@ -362,6 +365,21 @@ private fun Root(request: Request?, modifier: Modifier) {
             SheetRow(R.drawable.ic_delete, "Delete", { close(); toDelete = c }, danger = true, tag = "sheet_delete", line = true)
         }
     }
+    comingFor?.let { which ->
+        val items = comingUp.filter { which.isEmpty() || it.conv == which }
+        ComingUpSheet(items, onDismiss = { comingFor = null },
+            chatName = if (which.isEmpty()) ({ id -> convs.firstOrNull { it.id == id }?.let(::appName) }) else null,
+            onOpen = if (which.isEmpty()) ::open else null,
+            onCancel = { p ->
+                kotlin.concurrent.thread(isDaemon = true) {
+                    // the agent hears it with the owner's next message in that chat, so it doesn't count on it
+                    Later.cancel(ctx, p.id)?.let { app.runner.tell(p.conv, "The owner cancelled " +
+                        (if (p.note) "the notification you set for " else "the wake-up you set for ") + whenText(p.at) + ": \u201c${p.text.take(200)}\u201d.") }
+                }
+                snack = Snack("Cancelled")
+                if (items.size <= 1) comingFor = null
+            })
+    }
     if (attaching) AttachSheet(pickers) { attaching = false }
     if (needVoice) ConfirmDialog("I need to download speech first",
         "860 MB, once. It stays on your phone, so what you say isn't sent anywhere to be heard.",
@@ -441,7 +459,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                                 typing = draft.isNotBlank(), preparing = app.prefs.homeChat?.let { it in runningMap } == true, query = query,
                                 // a starter goes at once; asking about what a search didn't find starts a message to finish
                                 onAsk = { q -> if (query != null) { query = null; draft = q; typing = true } else send(q) },
-                                onOpen = ::open, onNotNow = ::setAside, onMenu = { chatMenu = it })
+                                onOpen = ::open, onNotNow = ::setAside, onMenu = { chatMenu = it },
+                                comingUp = comingUp, onComingUp = { comingFor = "" })
                         } else {
                             val taps = remember(conv.id) { app.runner.taps.filter { it.first == conv.id }.map { it.second to it.third } }
                             val turns = remember(conv) { conv.messages.count { it.kind.opensTurn } }
@@ -458,7 +477,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                                         onSpeak = { speaker.toggle("dash:${conv.id}:${conv.messages.size}", it) },
                                         // up past the top: the turns before this one (none: nothing to go to)
                                         onHistory = if (turns > 1) ({ toHistory() }) else null,
-                                        onShown = { shownNow = conv.id to it }, helperUp = setup.access != Access.ADB || setup.helper)
+                                        onShown = { shownNow = conv.id to it }, helperUp = setup.access != Access.ADB || setup.helper,
+                                        comingUp = comingUp.filter { it.conv == conv.id }, onComingUp = { comingFor = conv.id })
                                     DisposableEffect(Unit) { onDispose { if (shownNow?.first == conv.id) shownNow = null } }
                                 }
                             }

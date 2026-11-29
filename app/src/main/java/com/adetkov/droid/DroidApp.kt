@@ -81,6 +81,7 @@ class DroidApp : Application() {
         }
         listen(runner.pages) { (conv, page) -> presentPage(this, conv, page) }
         listen(runner.wakes) { Later.schedule(this, it) }
+        listen(runner.unwakes) { (conv, id) -> Later.cancelFor(this, conv, id) }
         listen(runner.notes) { (conv, spec) -> Notify.prepare(this, conv, spec) }
         listen(runner.says) { (_, text) -> main.post { say(text) } }
         listen(runner.looks) { l -> LookPage.handle(this, l) }

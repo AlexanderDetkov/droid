@@ -41,6 +41,9 @@
                                  tomorrow 9am, fri 14:00, in 2h, 45m, 2026-11-21 09:00. A bare hour is the next
                                  time the clock shows it (5 at 15:00 is 17:00); a duration is written one way
                                  (2h30m, or 2 hours 30 minutes), so in `2h 10 mins of yoga` the time is 2h.
+                                 What's set in a chat is listed with the first message of each of your runs, and
+                                 the owner sees it under Dash's words, where they may cancel it.
+  droid later --cancel ID        Takes back wake-up ID (from that list), or a notification set for later.
 
 It works inside a Droid task (it writes to the task's output, which the app reads).
 """
@@ -513,6 +516,12 @@ def leading_when(words, now):
 
 
 def later(args):
+    if len(args) == 2 and args[0] == "--cancel":
+        if not re.fullmatch(r"[0-9a-f-]{4,36}", args[1]):
+            die("usage: droid later --cancel ID (the id listed with your first message)")
+        emit(dict(op="later_cancel", id=args[1]))
+        print(f"Cancelled {args[1]} if it was set in this chat (the owner sees what's left under Dash's words).")
+        return
     if len(args) < 2:
         die("usage: droid later WHEN MESSAGE")
     shown_at, at, n = time_ahead(args)

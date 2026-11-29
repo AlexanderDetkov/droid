@@ -66,6 +66,8 @@ fun HomeScreen(
     /** What the owner searches for; null: not searching. */
     query: String?,
     onAsk: (String) -> Unit, onOpen: (String) -> Unit, onNotNow: (String) -> Unit, onMenu: (Conv) -> Unit,
+    /** What Dash set for later, in every chat (see [ComingUpSheet]), and what opens them all. */
+    comingUp: List<Later.Pending> = emptyList(), onComingUp: () -> Unit = {},
 ) {
     val rig = rememberDash()  // at rest, so the greeting is a change: he hops
     var greeted by remember { mutableStateOf(false) }
@@ -125,6 +127,20 @@ fun HomeScreen(
             item("needs") { KitLabel("Needs you", side) }
             itemsIndexed(needs, key = { _, t -> "n:${t.conv}" }) { i, t ->
                 NotNow({ onNotNow(t.conv) }, side.animateItem()) { AppRow(t, i > 0, byId, onOpen, onMenu) }
+            }
+        }
+        // what he'll do by himself later: when, and in which chat (the rest behind "N more")
+        val coming = comingUp.filter { byId.containsKey(it.conv) }
+        if (coming.isNotEmpty()) {
+            item("coming") { KitLabel("Coming up", side) }
+            itemsIndexed(coming.take(3), key = { _, p -> "c:${p.id}" }) { i, p ->
+                val is24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+                KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, side.testTag("coming_row").animateItem(),
+                    sub = byId[p.conv]?.let(::appName), lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
+                    onClick = { onOpen(p.conv) }, onLongClick = onComingUp)
+            }
+            if (coming.size > 3) item("coming_more") {
+                KitRow("${coming.size - 3} more", side, lead = { IconTile(R.drawable.ic_s_alarm) }, line = true, onClick = onComingUp) { Chevron() }
             }
         }
         if (pinned.isNotEmpty()) {

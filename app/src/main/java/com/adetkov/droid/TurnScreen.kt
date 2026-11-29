@@ -108,6 +108,8 @@ fun TurnScreen(
     hidden: Boolean = false,
     /** Droid's helper is running (or there's root): a turn that failed for want of it is worth trying again now. */
     helperUp: Boolean = false,
+    /** What Dash set for later in this chat (see [ComingUpLine]), and what opens it. */
+    comingUp: List<Later.Pending> = emptyList(), onComingUp: () -> Unit = {},
 ) {
     val messages = conv.messages
     val start = remember(messages) { messages.indexOfLast { it.kind.opensTurn }.coerceAtLeast(0) }
@@ -195,6 +197,8 @@ fun TurnScreen(
                 onSteps = { stepsOpen = true }, mood = mood, page = waiting?.let { w -> remember(w.data) { PageInfo.of(w) } }?.title,
                 said = short.takeIf { saysAnswer || made != null }, failWords = failWords)
         }
+        // under his words: that he'll be back by himself, and when (a wake-up or a notification he set)
+        if (comingUp.isNotEmpty() && !live) ComingUpLine(comingUp, onComingUp, Modifier.padding(start = 88.dp, top = 2.dp))
         if (inWords && words != null) WordsBody(words, Modifier.padding(top = 14.dp))
         else Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp).then(if (app == null && waiting == null) pulls else Modifier)) {
             when {

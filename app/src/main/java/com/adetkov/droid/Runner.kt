@@ -121,6 +121,8 @@ class Runner(
     val pages = requests<Pair<String, String>>()
     /** Wake-ups the agent asked for (`droid later`), for the app to schedule. */
     val wakes = requests<Wake>()
+    /** What the agent of a chat takes back that it set for later (`droid later --cancel ID`): the chat, and the id or its start. */
+    val unwakes = requests<Pair<String, String>>()
     /** Notifications the agent posts, updates or takes away (`droid notify`): (chat, its spec), for the app. */
     val notes = requests<Pair<String, JSONObject>>()
     /** What the agent says out loud (`droid say`): (chat, text), for the app to speak. */
@@ -331,7 +333,16 @@ class Runner(
 
     /** The user used the chat's hidden screen (Watch's take over); the agent is told so with the next message. */
     /** What a process's first message ends with: where chat [id]'s app lives (see [appDir]). */
-    private fun appNote(id: String) = backend.apps?.let { "\n\n[This chat's app is in ${appDir(it, id)}/]" }.orEmpty()
+    private fun appNote(id: String) = backend.apps?.let { "\n\n[This chat's app is in ${appDir(it, id)}/]" }.orEmpty() + comingNote(id)
+
+    /** What's set for later in chat [id] (see [Later.pending]), for the agent with a run's first message; empty for nothing. */
+    private fun comingNote(id: String): String {
+        val l = Later.pending.value.filter { it.conv == id }
+        if (l.isEmpty()) return ""
+        return l.joinToString("; ", "\n\n[Set for later in this chat: ", "]") {
+            (if (it.note) "a notification " else "a wake-up ") + whenText(it.at) + ", \u201c" + it.text.take(160) + "\u201d (id ${it.id.take(8)})"
+        }
+    }
 
     /** What the owner's taps on chat [id]'s pages did at once since its agent last heard (see [PageActions.did]). */
     private val pageDid = HashMap<String, MutableList<String>>()
@@ -344,8 +355,21 @@ class Runner(
 
     /** What the agent hears first of the taps on its page that acted at once, and forgets them; empty for none. */
     private fun pageDone(id: String): String = synchronized(lock) {
-        val l = pageDid.remove(id) ?: return ""
-        "[Since your last turn, on your page: " + l.joinToString("; ") + ".]\n\n"
+        val l = pageDid.remove(id) ?: return told(id)
+        "[Since your last turn, on your page: " + l.joinToString("; ") + ".]\n\n" + told(id)
+    }
+
+    /** What the owner did outside the chat that its agent should know with their next message (see [tell]). */
+    private val toTell = HashMap<String, MutableList<String>>()
+
+    /** The agent of chat [id] hears [what] (one sentence, the owner's doing) with their next message. */
+    fun tell(id: String, what: String) = synchronized(lock) {
+        val l = toTell.getOrPut(id) { mutableListOf() }
+        if (l.size < 12) l += what
+    }
+
+    private fun told(id: String): String = synchronized(lock) {
+        toTell.remove(id)?.joinToString(" ", "[", "]\n\n").orEmpty()
     }
 
     fun touched(id: String) {
@@ -401,6 +425,7 @@ class Runner(
             "look" -> lookPage(id, o)
             "look_done" -> o.optString("id").takeIf { PAGE_ID.matches(it) }?.let { looks.tryEmit(Look(id, it, -1, null)) }
             "later" -> o.optLong("at").takeIf { it > 0 }?.let { wakes.tryEmit(Wake(id, it, o.optString("text"))) }
+            "later_cancel" -> o.optString("id").takeIf { it.isNotEmpty() }?.let { unwakes.tryEmit(id to it) }
             "say" -> o.optString("text").takeIf { it.isNotBlank() }?.let { says.tryEmit(id to it) }
             "notify" -> {
                 val note = o.optString("id")
