@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         (application as DroidApp).resumed = true
         (application as DroidApp).voiceMatch.resetIfUnlocked()
+        kotlin.concurrent.thread(isDaemon = true, name = "updates") { Updates.check(applicationContext) }  // a day since the last ask
     }
     override fun onPause() { (application as DroidApp).resumed = false; super.onPause() }
 

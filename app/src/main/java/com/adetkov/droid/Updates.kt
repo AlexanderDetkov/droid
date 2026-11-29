@@ -26,8 +26,20 @@ object Updates {
     fun version(ctx: Context): String =
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
 
-    /** Shows what the last check found, then asks GitHub again if that was a day ago. Blocking: call it off the main thread. */
+    /** One check at a time (the app's start and its screen coming up can ask together). */
+    private val checking = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * Shows what the last check found, then asks GitHub again if that was a day ago. Asked whenever Droid comes on screen,
+     * not only as its process starts: Android keeps the assistant's process running for days. Blocking: call it off the
+     * main thread.
+     */
     fun check(ctx: Context) {
+        if (!checking.compareAndSet(false, true)) return
+        try { checkNow(ctx) } finally { checking.set(false) }
+    }
+
+    private fun checkNow(ctx: Context) {
         val sp = ctx.getSharedPreferences("updates", 0)
         val mine = version(ctx)
         fun show(tag: String?, url: String?) {
