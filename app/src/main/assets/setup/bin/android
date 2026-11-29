@@ -3,44 +3,23 @@
 # `android 'content query --uri content://sms/inbox'`. As root through the chroot; on phones without root as the
 # shell user, through Droid's helper (droid-bridge).
 #
-# In a task, `am start` and `input` (and `monkey -p APP`, which opens APP) act on its hidden display ($AGENT_DISPLAY)
-# unless the command names a display:
-# an app the agent opens, or a tap it makes, never lands on the owner's screen by accident, while `--display 0` and
-# `-d 0` still reach it on purpose. They're shell functions defined ahead of the command, in Android's own shell, so
-# they work the same through the chroot and the helper (which gets only the command's text, not this environment).
+# In a task, `am start` and `input` (and `cmd input`, `cmd activity start`, and `monkey -p APP`, which opens APP) act on
+# its hidden display ($AGENT_DISPLAY) unless the command names a display: an app the agent opens, or a tap it makes,
+# never lands on the owner's screen by accident, while `--display 0` and `-d 0` still reach it on purpose. The commands
+# are android-guard, in a folder of the Linux put first on PATH in Android's own shell, and exported with the display,
+# so a script or shell the command starts finds them too (shell functions held only for the command's own text). It
+# works the same through the chroot and the helper, which gets only the command's text, not this environment.
 P=
-case "$AGENT_DISPLAY" in
-  '' | *[!0-9]*) ;;
-  *) P="DROID_DISPLAY=$AGENT_DISPLAY
-$(cat <<'EOF'
-am() {
-  case "$1" in start | start-activity)
-    for _droid_arg; do [ "$_droid_arg" = --display ] && { command am "$@"; return; }; done
-    _droid_sub=$1; shift; set -- "$_droid_sub" --display "$DROID_DISPLAY" "$@" ;;
-  esac
-  command am "$@"
-}
-monkey() {
-  # `monkey -p APP 1`, the usual way to open an app by name, ignores displays: here it opens APP's launcher screen
-  # with `am start`, on the hidden display. Any other use of monkey is left as it is.
-  _droid_prev= _droid_pkg=
-  for _droid_arg; do [ "$_droid_prev" = -p ] && { _droid_pkg=$_droid_arg; break; }; _droid_prev=$_droid_arg; done
-  [ -n "$_droid_pkg" ] || { command monkey "$@"; return; }
-  _droid_comp=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$_droid_pkg" | tail -n 1)
-  case "$_droid_comp" in */*) am start -n "$_droid_comp" ;; *) echo "monkey: $_droid_pkg has no launcher screen" >&2; return 1 ;; esac
-}
-input() {
-  case "$1" in
-    -d) ;;
-    keyboard | gamepad | touchscreen | touchpad | touchnavigation | stylus | trackball | mouse | joystick | dpad | rotaryencoder)
-      [ "$2" = -d ] || { _droid_src=$1; shift; set -- "$_droid_src" -d "$DROID_DISPLAY" "$@"; } ;;
-    *) set -- -d "$DROID_DISPLAY" "$@" ;;
-  esac
-  command input "$@"
-}
-EOF
-)
+G=$DROID_BASE/rootfs/usr/local/lib/droid/guard
+case "$AGENT_DISPLAY$G" in
+  *[!0-9A-Za-z/._-]*) ;;
+  *) case "$AGENT_DISPLAY" in
+       '' | *[!0-9]*) ;;
+       # (missing, it refuses rather than let a tap reach the owner's screen)
+       *) P="[ -x $G/input ] || { echo 'android: $G is missing (Droid puts it back as it starts a task)' >&2; exit 1; }
+DROID_DISPLAY=$AGENT_DISPLAY PATH=$G:\$PATH; export DROID_DISPLAY PATH
 " ;;
+     esac ;;
 esac
 [ -n "$DROID_BRIDGE" ] && exec python3 -I /usr/local/bin/droid-bridge "$P$*"
 exec chroot /proc/1/root /system/bin/sh -c ". /data/local/droid/rootfs/etc/android-env; $P$*"

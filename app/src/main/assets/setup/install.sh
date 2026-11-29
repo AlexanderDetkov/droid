@@ -62,6 +62,9 @@ fi
 put "$SRC/enter.sh" $BASE/enter.sh 755
 for f in vd-start.sh vd-stop.sh; do put "$SRC/$f" $BASE/$f 755; done
 for f in phone-agent android shot tap fill droid droid-bridge droid-browser droid-engine droid-install-engine; do put "$SRC/bin/$f" $R/usr/local/bin/$f 755; done
+# `android`'s am, input, monkey and cmd for a task, which keep its taps and apps on its hidden display (see android-guard)
+mkdir -p $R/usr/local/lib/droid/guard
+for c in am input monkey cmd; do put "$SRC/android-guard" $R/usr/local/lib/droid/guard/$c 755; done
 put "$SRC/resolv.conf" $R/etc/resolv.conf 644
 mkdir -p $R/root/.claude
 put "$SRC/settings.json" $R/root/.claude/settings.json 644

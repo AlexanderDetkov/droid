@@ -139,6 +139,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
                 try { run("pkill -TERM -f '/usr/local/bin/phone-agen[t]'", 10) } catch (e: Exception) { Log.w("Droid", "left-over runs: $e") }
                 SCRIPTS.forEach { put(h, "usr/local/bin/$it", asset("setup/bin/$it"), "755") }
                 BASE_SCRIPTS.forEach { put(h, "${h.base}/$it", asset("setup/$it"), "755") }
+                GUARDED.forEach { put(h, "$GUARD/$it", asset("setup/android-guard"), "755") }
                 scripts = h.base
             } }
         } catch (e: IOException) { Log.w("Droid", "system instructions: ${e.message}") }
@@ -244,6 +245,12 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
 
 /** The scripts in assets/setup/bin that runs depend on, which [HostBackend.start] keeps up to date. */
 private val SCRIPTS = listOf("droid", "phone-agent", "droid-engine", "android", "shot", "tap", "fill", "droid-bridge", "droid-install-engine")
+/**
+ * The commands `android` puts first on PATH in a task, one script under each name, in [GUARD] (a folder of the Linux):
+ * they keep the task's taps and apps on its hidden display, in a script or shell the command starts too (see android-guard).
+ */
+private val GUARDED = listOf("am", "input", "monkey", "cmd")
+private const val GUARD = "usr/local/lib/droid/guard"
 /** Beside the Linux, in Android (see install.sh): its way in, and the hidden display's start and stop, run by phone-agent. */
 private val BASE_SCRIPTS = listOf("enter.sh", "vd-start.sh", "vd-stop.sh")
 

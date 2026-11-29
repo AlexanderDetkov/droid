@@ -1,5 +1,6 @@
-"""Tests for assets/setup/bin/android's display default. Run: python3 -I app/src/test/python/test_android.py (also run by
-AndroidCommandTest). `am`, `input` and the helper are stand-ins that print what they were given."""
+"""Tests for assets/setup/bin/android's display default and assets/setup/android-guard. Run: python3 -I
+app/src/test/python/test_android.py (also run by AndroidCommandTest). Android's `am`, `input`, `monkey` and `cmd` and the
+helper are stand-ins that print what they were given."""
 import os
 import shutil
 import subprocess
@@ -8,13 +9,14 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ANDROID = os.path.join(HERE, '../../main/assets/setup/bin/android')
+GUARD = os.path.join(HERE, '../../main/assets/setup/android-guard')
 
 STANDINS = {
     'am': '#!/bin/sh\necho "am $*"\n',
     'input': '#!/bin/sh\necho "input $*"\n',
     'monkey': '#!/bin/sh\necho "monkey $*"\n',
     # Android's `cmd package resolve-activity --brief`: a line about the match, then the component
-    'cmd': '#!/bin/sh\ncase " $* " in *" com.whatsapp "*) printf "priority=0 preferredOrder=0\\ncom.whatsapp/.home.ui.HomeActivity\\n" ;; *) echo "No activity found" ;; esac\n',
+    'cmd': '#!/bin/sh\ncase " $* " in *" resolve-activity "*" com.whatsapp "*) printf "priority=0 preferredOrder=0\\ncom.whatsapp/.home.ui.HomeActivity\\n" ;; *" resolve-activity "*) echo "No activity found" ;; *) echo "cmd $*" ;; esac\n',
     # droid-bridge's place: the helper runs the command's text in Android's shell, which gets nothing else
     'python3': '#!/bin/sh\nshift 2\nexec env -i PATH="$PATH" sh -c "$1"\n',
 }
@@ -23,20 +25,33 @@ STANDINS = {
 class DisplayDefault(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        self.base = tempfile.mkdtemp()
         for name, body in STANDINS.items():
             path = os.path.join(self.dir, name)
             with open(path, 'w') as f:
                 f.write(body)
             os.chmod(path, 0o755)
+        # The guard as the app installs it in the Linux (its first line names Android's sh, here this one's)
+        guard = os.path.join(self.base, 'rootfs/usr/local/lib/droid/guard')
+        os.makedirs(guard)
+        with open(GUARD) as f:
+            body = '#!/bin/sh\n' + f.read().split('\n', 1)[1]
+        for name in ('am', 'input', 'monkey', 'cmd'):
+            with open(os.path.join(guard, name), 'w') as f:
+                f.write(body)
+            os.chmod(os.path.join(guard, name), 0o755)
 
     def tearDown(self):
         shutil.rmtree(self.dir)
+        shutil.rmtree(self.base)
 
-    def android(self, command, display='7'):
-        env = {'PATH': self.dir + ':/usr/bin:/bin', 'DROID_BRIDGE': '1'}
+    def android(self, command, display='7', check=True):
+        env = {'PATH': self.dir + ':/usr/bin:/bin', 'DROID_BRIDGE': '1', 'DROID_BASE': self.base}
         if display is not None:
             env['AGENT_DISPLAY'] = display
         r = subprocess.run(['sh', ANDROID, command], env=env, capture_output=True, text=True, timeout=10)
+        if not check:
+            return r
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
 
@@ -69,6 +84,30 @@ class DisplayDefault(unittest.TestCase):
         self.assertEqual(self.android('monkey -p com.whatsapp -c android.intent.category.LAUNCHER 1'),
                          'am start --display 7 -n com.whatsapp/.home.ui.HomeActivity')
         self.assertEqual(self.android('monkey --throttle 50 100'), 'monkey --throttle 50 100')  # not opening an app
+
+    def test_a_script_or_shell_the_command_starts_is_guarded_too(self):
+        # an agent's `android 'sh fill.sh'` once typed a whole form onto the owner's screen during a call
+        script = os.path.join(self.base, 'fill.sh')
+        with open(script, 'w') as f:
+            f.write('input tap 561 286\ninput text hello\nam start -n a/.b\n')
+        self.assertEqual(self.android('sh ' + script), 'input -d 7 tap 561 286\ninput -d 7 text hello\nam start --display 7 -n a/.b')
+        self.assertEqual(self.android("sh -c 'input keyevent 66'"), 'input -d 7 keyevent 66')
+        self.assertEqual(self.android("sh -c 'input -d 0 tap 1 2'"), 'input -d 0 tap 1 2')
+
+    def test_cmd_input_and_cmd_activity_start_are_guarded(self):
+        self.assertEqual(self.android('cmd input tap 1 2'), 'input -d 7 tap 1 2')
+        self.assertEqual(self.android('cmd input touchscreen swipe 1 2 3 4'), 'input touchscreen -d 7 swipe 1 2 3 4')
+        self.assertEqual(self.android('cmd input -d 0 tap 1 2'), 'cmd input -d 0 tap 1 2')
+        self.assertEqual(self.android('cmd activity start -n a/.b'), 'am start --display 7 -n a/.b')
+        self.assertEqual(self.android('cmd activity start --display 0 -n a/.b'), 'cmd activity start --display 0 -n a/.b')
+        self.assertEqual(self.android('cmd notification post t x'), 'cmd notification post t x')
+
+    def test_a_missing_guard_refuses_rather_than_reach_the_owners_screen(self):
+        shutil.rmtree(os.path.join(self.base, 'rootfs'))
+        r = self.android('input tap 1 2', check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, '')
+        self.assertIn('missing', r.stderr)
 
     def test_outside_a_task_nothing_changes(self):
         self.assertEqual(self.android('input tap 1 2', display=None), 'input tap 1 2')
