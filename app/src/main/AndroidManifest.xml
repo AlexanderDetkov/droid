@@ -60,6 +60,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Share to Droid, from any app: what's shared waits in the message box, for the owner to say what to do -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
         <!-- The assistant panel: over the current app or the lock screen, in a task of its own. Opened by
              AssistService, or straight through ASSIST if that service isn't the active one. -->

@@ -97,7 +97,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 
 /** An intent-derived request; a fresh instance each time so it re-triggers effects. */
-class Request(val conv: String?, val watch: Boolean, val handoff: Boolean = false, val at: Long = System.nanoTime())
+class Request(val conv: String?, val watch: Boolean, val handoff: Boolean = false, val at: Long = System.nanoTime(),
+              /** Shared to Droid from another app (Share): its text and files, for a new message. */
+              val sharedText: String? = null, val sharedFiles: List<android.net.Uri> = emptyList())
 
 class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<Request?>(null)
@@ -132,9 +134,18 @@ class MainActivity : ComponentActivity() {
         thread { Log.i("Droid", "test enrollment: %.3f".format(match.enroll(wavs.map { WaveReader.readWave(it).samples }))) }
     }
 
-    private fun parse(i: Intent) = Request(
-        i.getStringExtra(EXTRA_CONV), i.getBooleanExtra(EXTRA_WATCH, false), i.getBooleanExtra(EXTRA_HANDOFF, false),
-    )
+    private fun parse(i: Intent): Request {
+        if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) {
+            // a link shared with its page's title: both, the title first
+            val text = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+            @Suppress("DEPRECATION")
+            val uris = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+                else i.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+            return Request(null, false, sharedText = text.ifEmpty { null }, sharedFiles = uris)
+        }
+        return Request(i.getStringExtra(EXTRA_CONV), i.getBooleanExtra(EXTRA_WATCH, false), i.getBooleanExtra(EXTRA_HANDOFF, false))
+    }
 }
 
 private enum class Screen { CHAT, HISTORY, SETTINGS, ACCOUNT, KNOW, INSTRUCTIONS, VOICE_MATCH, SETUP, ABOUT, LICENSES }
@@ -320,6 +331,18 @@ private fun Root(request: Request?, modifier: Modifier) {
     var handled by rememberSaveable { mutableStateOf(0L) }  // once each (not again when Setup was shown meanwhile)
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
+        // Shared from another app: a new message on home with it, waiting for the owner to say (or type) what to do
+        if ((r.sharedText != null || r.sharedFiles.isNotEmpty()) && r.at != handled) {
+            handled = r.at
+            watching = false; handoff = false
+            open(null)
+            val got = withContext(Dispatchers.IO) { importShared(ctx, r.sharedFiles) }
+            if (got.size < r.sharedFiles.size) snack = Snack("Couldn't attach some of it (100 MB max)")
+            files = files + got
+            r.sharedText?.let { draft = if (draft.isBlank()) it else draft + "\n" + it }
+            typing = true
+            return@LaunchedEffect
+        }
         if (r.conv == null || r.at == handled) return@LaunchedEffect
         handled = r.at
         if (r.conv != convId) { watching = false; handoff = false }  // it was another chat's

@@ -86,6 +86,9 @@ private fun import(ctx: Context, uri: Uri): Attachment? {
     } catch (_: Exception) { f?.let(::drop); null }
 }
 
+/** What another app shared with Droid ([uris]), copied into attachments; any it couldn't read are left out. Off the main thread. */
+fun importShared(ctx: Context, uris: List<Uri>): List<Attachment> = uris.take(10).mapNotNull { import(ctx, it) }
+
 /** Saves the assistant's screenshot of the app it was opened over. Null if it can't be written. */
 fun saveScreenshot(ctx: Context, shot: Bitmap) = save(ctx, shot, "Screenshot.png", Source.SCREEN)
 
