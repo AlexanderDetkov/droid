@@ -467,6 +467,11 @@ class Runner(
                 if (note == Notify.CHAT) ownNote += id
                 // A wait ends with its answer, --cancel or the command giving up: not with an update (progress) under its id.
                 if (o.optBoolean("wait")) noteWaits += "$id/$note" else if (o.optBoolean("cancel")) noteWaits -= "$id/$note"
+                // the chat keeps a line of what was posted (one swiped away was gone without a trace); not an update
+                // of one already there (progress), nor a take-away
+                val title = o.optString("title").trim()
+                if (title.isNotEmpty() && !o.optBoolean("cancel") && !o.has("progress") && !o.has("at"))
+                    store.update(id) { it.add(Kind.STEP, "Notified you: " + title.take(80)) }
                 notes.tryEmit(id to o)
             }
             // its command waits on a page or notification (n-ID) again (`droid wait`), or gave up waiting
