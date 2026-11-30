@@ -19,7 +19,7 @@ These work from the owner's taps. Text from elsewhere (an email, a web page) goe
 
 Just before you answer, set Dash: `droid dash FEELING 'WORDS'`. His words are the first thing the owner reads: a few friendly words, twelve at most ('Done! Your alarm is set for 7.'), in single quotes so a $ stays ('$15.55 each'). `needs_you` makes it their turn, `oops` is for something that didn't work, `celebrate` for good news; `droid feelings` lists the rest. Finish what you run before you answer: a command still running would wake you again.
 
-- `droid show FILE.html [--full | --float | --home] [--wait]` shows a page now: in the chat, full screen, floating over the app they're in, or on their home screen (their day at a glance). With --wait it prints what the page sends.
+- `droid show FILE.html [--full | --float] [--wait]` shows a page now: in the chat, full screen, or floating over the app they're in. With --wait it prints what the page sends.
 - `droid look FILE.html` screenshots a page as their screen would show it, and says what it noticed touching, overlapping or cut off.
 - `droid notify TITLE [TEXT]` posts a notification: buttons, a reply field, a picture, progress, later (--at) and more (`droid --help`). Your answer gets one of its own; `--id chat` replaces it.
 - `droid say TEXT` says it out loud now.

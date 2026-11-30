@@ -111,6 +111,9 @@ object Notify {
         val id = o.optString("id")
         val nm = ctx.getSystemService(NotificationManager::class.java)
         channels(nm)
+        // Android won't show it: the agent hears so with the owner's next message, rather than count on it
+        if (!nm.areNotificationsEnabled()) app.runner.tell(conv, "Your notification \u201c${o.optString("title").take(60)}\u201d wasn't shown: " +
+            "Droid's notifications are off in Android's settings.")
         val ch = when (o.optString("level")) { "quiet" -> CH_QUIET; "urgent" -> CH_URGENT; else -> CH }
         val feel = o.optString("feel").takeIf { it.isNotEmpty() }?.let(Feel::of) ?: lastMood(c.messages)?.feel ?: Feel.IDLE
         val d = ctx.resources.displayMetrics.density
@@ -214,8 +217,14 @@ object Notify {
             !ongoing || what == "dismiss:" -> cancel(ctx, conv, id)
         }
         if (what.startsWith("run:")) scope.launch {
-            try { app.backend.run(what.removePrefix("run:")).let { (out, code) -> Log.i("Droid", "note run exit=$code ${out.take(200)}") } }
-            catch (e: Exception) { Log.w("Droid", "note run: ${e.message}") }
+            // a command that failed: the agent hears it with the owner's next message (it believes the button works)
+            val failed = try {
+                app.backend.run(what.removePrefix("run:")).let { (out, code) ->
+                    Log.i("Droid", "note run exit=$code ${out.take(200)}")
+                    if (code != 0) "exited $code: ${out.trim().takeLast(160)}" else null
+                }
+            } catch (e: Exception) { Log.w("Droid", "note run: ${e.message}"); e.message ?: "couldn't run" }
+            if (failed != null) app.runner.tell(conv, "Your notification's \u201c${label.take(40)}\u201d button ran its command, which failed ($failed).")
         }
         if (what.startsWith("page:")) return
         val reply = JSONObject().put("button", if (typed != null) "reply" else label).put("text", typed ?: what)
