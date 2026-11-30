@@ -206,6 +206,9 @@ fun HistoryScreen(
                     }
                 }
             }
+            // what scrolls under it fades out, so it never sits on words
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to P.bg.copy(alpha = 0f), .6f to P.bg)))
             KitChip(if (pull.ready) "Let go for now" else "Back to now", onBack, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
                 .shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = .10f), spotColor = Color.Black.copy(alpha = .14f)),
                 tag = "back_to_now")

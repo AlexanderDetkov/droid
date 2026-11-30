@@ -156,7 +156,11 @@ class AgentService : Service() {
             // its screen gone).
             val shown = app.runner.screens.value.filterValues { it.port != null }.keys + busy
             // A request finished (its run may hold the screen on): its answer, or why it stopped; not over the chat itself.
-            for (id in tracked - busy) { tracked -= id; if (!app.isVisible(id)) doneNotification(id)?.let { nm.notify(nid(id) + 1, it) } }
+            for (id in tracked - busy) {
+                tracked -= id
+                Notify.endProgress(this, id)
+                if (!app.isVisible(id)) doneNotification(id)?.let { nm.notify(nid(id) + 1, it) }
+            }
             for (id in posted.keys - shown) { posted -= id; nm.cancel(nid(id)) }
             // Up while any run is, one exiting after its answer too: its agent may go on (to a message sent mid-turn),
             // which a frozen app wouldn't see.

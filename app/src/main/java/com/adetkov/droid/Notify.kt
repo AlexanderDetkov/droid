@@ -82,7 +82,19 @@ object Notify {
         if (at > System.currentTimeMillis() + 1000) Later.schedule(ctx, Wake(conv, at, o.optString("title"), note = o.toString())) else post(ctx, conv, o)
     }
 
+    private const val PROGRESS = "droid.progress"
+
     fun cancel(ctx: Context, conv: String, id: String) = ctx.getSystemService(NotificationManager::class.java).cancel(nid(conv, id))
+
+    /**
+     * Chat [conv]'s run ended: a notification of its that shows progress is over too (one left at "3 of 10" stayed
+     * on after its run). Its other notifications stay: the agent posted them to last.
+     */
+    fun endProgress(ctx: Context, conv: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.activeNotifications.filter { it.notification.extras.getString(CONV) == conv && it.notification.extras.getBoolean(PROGRESS) }
+            .forEach { nm.cancel(it.id) }
+    }
 
     /** A chat was deleted: its notifications go, and so do those it set for later, and the files they kept. */
     fun forget(ctx: Context, conv: String) {
@@ -133,7 +145,8 @@ object Notify {
         }
         fun pi(i: Int, label: String, what: String, mutable: Boolean = false) = pending(ctx, conv, id, i, label, what, ongoing, posted, mutable)
         val b = Notification.Builder(ctx, ch)
-            .addExtras(Bundle().apply { putString(CONV, conv) })  // whose it is, for when the chat is deleted
+            // whose it is, for when the chat is deleted; and whether it shows work going on, which ends with its run
+            .addExtras(Bundle().apply { putString(CONV, conv); if (o.has("progress")) putBoolean(PROGRESS, true) })
             .setSmallIcon(R.drawable.ic_notify)
             .setLargeIcon(dashPortrait(feel, (64 * d).toInt(), d, lightShade(ctx)))
             .setContentTitle(title)
