@@ -26,8 +26,8 @@ const val MIC_RATE = 16000
  * The on-device speech models (sherpa-onnx), downloaded into [dir] by [Setup.downloadVoice]:
  * Parakeet Unified EN 0.6B for speech-to-text ([ASR]; a phone set up before it has Parakeet TDT 0.6B v2 until
  * [Setup.updateSpeechToText]), Smart Turn for whether the user is done ([Turn]), Pocket TTS for the voice, Silero for
- * voice activity. The big ones load on first use and are freed by [release]; speech-to-text and the voice each have
- * their own lock so a run can't free them mid-use.
+ * voice activity ([VAD]; v4 on a phone set up before it, until the same update). The big ones load on first use and are
+ * freed by [release]; speech-to-text and the voice each have their own lock so a run can't free them mid-use.
  */
 class Speech(val dir: File) {
     private val asrLock = Any()
@@ -38,9 +38,12 @@ class Speech(val dir: File) {
     private var tts: OfflineTts? = null
     private var voice: WaveData? = null
 
-    val installed get() = FILES.all { dir.resolve(it).isFile }
-    /** Whether speech-to-text is [ASR], not the model before it (which has no marker), and Smart Turn is there. */
-    val current get() = dir.resolve(MARKER).let { it.isFile && it.readText().trim() == ASR } && dir.resolve(TURN).isFile
+    val installed get() = FILES.all { dir.resolve(it).isFile } && (dir.resolve(VAD).isFile || dir.resolve(OLD_VAD).isFile)
+    /** Whether speech-to-text is [ASR] (the model before it has no marker), and Smart Turn and Silero [VAD] are there. */
+    val current get() = updateMb == 0
+    /** What [Setup.updateSpeechToText] downloads to make it [current], in MB. */
+    val updateMb get() = (if (dir.resolve(MARKER).let { it.isFile && it.readText().trim() == ASR } && dir.resolve(TURN).isFile) 0 else 500) +
+        (if (dir.resolve(VAD).isFile) 0 else 2)
 
     /** The thread every screen's [Voice] transcribes on: one for the app, as one utterance is heard at a time. */
     val transcriber: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "asr").apply { isDaemon = true } }
@@ -60,10 +63,15 @@ class Speech(val dir: File) {
 
     private fun path(name: String) = dir.resolve(name).path
 
-    fun vad() = Vad(config = VadModelConfig(
-        sileroVadModelConfig = SileroVadModelConfig(model = path("silero_vad.onnx"), windowSize = VAD_WINDOW),
-        sampleRate = MIC_RATE, numThreads = 1,
-    ))
+    /** The voice detector: Silero [VAD], or on a phone set up before it, v4 until [Setup.updateSpeechToText]. */
+    fun vad(): Detector {
+        val newer = dir.resolve(VAD).isFile
+        val vad = Vad(config = VadModelConfig(
+            sileroVadModelConfig = SileroVadModelConfig(model = path(if (newer) VAD else OLD_VAD), windowSize = VAD_WINDOW),
+            sampleRate = MIC_RATE, numThreads = 1,
+        ))
+        return Detector(vad::compute, vad::release, context = if (newer) VAD_CONTEXT else 0)
+    }
 
     /** Loads the recognizer (and Smart Turn) ahead of [transcribe], so it is ready by the time the user stops talking. */
     fun warmUp() { synchronized(asrLock) { recognizer() }; synchronized(turnLock) { turn() }; used() }
@@ -162,15 +170,43 @@ class Speech(val dir: File) {
         const val TURN_URL = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/$TURN"
         const val TURN_SHA256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
         const val VAD_WINDOW = 512  // 32 ms at 16 kHz
+        /**
+         * Silero VAD v6.2 (MIT, 2 MB), from its repository at that tag, checked against its SHA-256. Over a Bluetooth
+         * headset's narrowband mic it hears far more of the speech than v4, which sherpa-onnx ships, and cuts fewer
+         * requests short; on the phone's own mic they're alike (docs/how-it-works.md, End of turn).
+         */
+        const val VAD = "silero_vad_v6.2.onnx"
+        const val VAD_URL = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad.onnx"
+        const val VAD_SHA256 = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+        /** From v5 on, Silero's model takes each window with the 64 samples before it in front (see [Detector]). */
+        private const val VAD_CONTEXT = 64
+        /** Silero v4 (sherpa-onnx's export), on phones whose voice was set up before [VAD]. */
+        private const val OLD_VAD = "silero_vad.onnx"
         private const val THREADS = 4
         /** How long the models stay loaded unused (see [used]). */
         private const val IDLE_MS = 3 * 60_000L
         private const val TAG = "Droid"
         private val FILES = listOf(
-            "silero_vad.onnx",
             "parakeet/encoder.int8.onnx", "parakeet/decoder.int8.onnx", "parakeet/joiner.int8.onnx", "parakeet/tokens.txt",
             "pocket/lm_flow.int8.onnx", "pocket/lm_main.int8.onnx", "pocket/encoder.onnx", "pocket/decoder.int8.onnx",
             "pocket/text_conditioner.onnx", "pocket/vocab.json", "pocket/token_scores.json", "pocket/voice.wav",
         )
     }
+}
+
+/**
+ * Silero VAD's speech probability for each [Speech.VAD_WINDOW] samples, its state carried from window to window. From v5
+ * on, Silero's model takes each window with the [context] samples before it in front, as Silero's own code gives them;
+ * sherpa-onnx's compute hands the model just what it's given, so they're put in front here (v4: none).
+ */
+class Detector(private val compute: (FloatArray) -> Float, private val free: () -> Unit, private val context: Int) {
+    private val input = FloatArray(context + Speech.VAD_WINDOW)
+
+    /** The probability that [frame] ([Speech.VAD_WINDOW] samples, following the last) is speech. */
+    fun speech(frame: FloatArray): Float {
+        frame.copyInto(input, context)
+        return compute(input).also { input.copyInto(input, 0, Speech.VAD_WINDOW, input.size) }
+    }
+
+    fun release() = free()
 }
