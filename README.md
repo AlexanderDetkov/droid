@@ -26,6 +26,8 @@ Say what you need, and it does the job on your Android phone while you keep usin
 - **Several tasks at once,** while you keep using your phone or put it away.
 - **Ask in a second.** Hold the power button and talk.
 - **Your choice of AI.** Free models with no account, your ChatGPT account, or a Claude plan.
+- **Speaks your language.** English, Spanish, French, German, Portuguese, Italian, Russian, Ukrainian, Polish, Dutch,
+  Chinese, Japanese, Korean, Hindi and Indonesian: the screens, Dash and voice input.
 - **No Droid servers.** Your logins stay on your phone, and the code is open.
 
 ## Install
