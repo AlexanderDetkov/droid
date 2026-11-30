@@ -156,6 +156,7 @@ private fun Root(request: Request?, modifier: Modifier) {
     val setup by app.setup.state.collectAsState()
     val notNow by app.prefs.notNow.collectAsState()
     val commandLists by app.prefs.commands.collectAsState()
+    val pickedEngine by app.prefs.engine.collectAsState()
     // what Dash set for later, and the sheet that lists it: one chat's ("" for every chat), with Cancel
     val comingUp by Later.pending.collectAsState()
     var comingFor by remember { mutableStateOf<String?>(null) }
@@ -534,7 +535,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                         // typing instead of talking keeps what Dash heard
                         modifier = Modifier.navigationBarsPadding(), typing = typing, onTyping = { if (it && voice.listening) voice.cancel(); typing = it },
                         typeOnly = !setup.voice,
-                        commands = commandLists[conv?.engine ?: setup.engineFor(app.prefs.engine.value)].orEmpty(),
+                        commands = commandLists[conv?.engine ?: setup.engineFor(pickedEngine)].orEmpty(),
                     )
               }
             }
