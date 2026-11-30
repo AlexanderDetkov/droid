@@ -120,7 +120,12 @@ fun TurnScreen(
     val live = steps?.live ?: running
     val waiting = remember(messages, running) { waitingPage(messages, running) }
     val appAt = remember(messages) { messages.currentApp() }
-    val made = appAt.takeIf { it > start }            // the app this turn made
+    // the app this turn made; not a question it waited on that the owner answered, once the turn has its answer after
+    // it (it stayed, every option dimmed, under "Seat 14A is yours.")
+    val answerAt0 = remember(messages, start) { (start until messages.size).lastOrNull { messages[it].kind == Kind.AGENT } }
+    val made = appAt.takeIf { it > start }?.takeUnless { at ->
+        !running && answerAt0 != null && answerAt0 > at && messages[at].kind == Kind.PAGE && PageInfo.of(messages[at]).let { it.wait && it.reply != null }
+    }
     // the app from before, which this turn works on (see appBefore)
     val before = remember(messages, start) { messages.appBefore(start) }
     val answerAt = remember(messages, start) { (start until messages.size).lastOrNull { messages[it].kind == Kind.AGENT } }

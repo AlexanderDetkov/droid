@@ -199,7 +199,12 @@ private fun tileOf(c: Conv, working: Boolean, aside: Boolean): AppTile {
 fun lastMood(messages: List<Msg>): Mood? = lastTurn(messages).let { turn ->
     // a turn the owner stopped keeps no mood it was given on the way (no "Your turn" for what they stopped)
     if (turn.any { it.kind == Kind.STATUS && it.text == "Stopped" }) null
-    else turn.lastOrNull { it.kind == Kind.DASH }?.let { moodOf(it.text) }
+    else turn.lastOrNull { it.kind == Kind.DASH }?.let { moodOf(it.text) }?.takeUnless { mood ->
+        // his call to the owner was for the page his command waited on, which they've answered: it's over (he no
+        // longer asks "Window or aisle?" while he goes on)
+        val waits = turn.filter { it.kind == Kind.PAGE }.map(PageInfo::of).filter { it.wait }
+        mood.calls && waits.isNotEmpty() && waits.all { it.reply != null }
+    }
 }
 
 /**
