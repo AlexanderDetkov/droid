@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +62,7 @@ fun SubScreen(
     actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(P.bg)) {
-        Where(backIcon, "Back", onBack, title, leftTag = backTag, right = actions)
+        Where(backIcon, stringResource(R.string.settings_back), onBack, title, leftTag = backTag, right = actions)
         content()
     }
 }
@@ -84,12 +86,13 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
     val voiceprint by app.voiceMatch.print.collectAsState()
     val convs by app.store.convs.collectAsState()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    var pickLanguage by remember { mutableStateOf(false) }
     if (confirmDeleteAll) ConfirmDialog(
-        "Delete all ${convs.size} chats?", "Their apps and what I remember of them go too. Your instructions and my notes stay.",
-        "Delete all", onDeleteAll, { confirmDeleteAll = false }, danger = true,
+        pluralStringResource(R.plurals.settings_delete_all_title, convs.size, convs.size), stringResource(R.string.settings_delete_all_text),
+        stringResource(R.string.settings_delete_all_confirm), onDeleteAll, { confirmDeleteAll = false }, danger = true,
     )
 
-    SubScreen("Settings", onBack) {
+    SubScreen(stringResource(R.string.settings_title), onBack) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             update?.let { u ->
                 Row(Modifier.padding(top = 6.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Lavender)
@@ -99,40 +102,44 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
                         Icon(painterResource(R.drawable.ic_download), null, Modifier.size(21.dp), tint = OnCall)
                     }
                     Column(Modifier.padding(start = 14.dp)) {
-                        Text("Droid ${u.version} is out", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = CallText)
-                        Text("See what's new and get it", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = CallText)
+                        Text(stringResource(R.string.settings_update_title, u.version), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = CallText)
+                        Text(stringResource(R.string.settings_update_text), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = CallText)
                     }
                 }
             }
             // who you are, and the AI new chats use, in a line: "Claude Max · Smartest", or what's left to set up
             val usable = if (engine == Engine.CLAUDE) setup.signedIn else setup.others[engine]?.signedIn == true
-            KitRow("Account", Modifier.testTag("settings_account"),
-                sub = if (!usable) "${aiName(engine)} · not set up yet" else listOfNotNull(
+            KitRow(stringResource(R.string.settings_account), Modifier.testTag("settings_account"),
+                sub = if (!usable) stringResource(R.string.settings_account_not_set_up, aiName(engine)) else listOfNotNull(
                     if (engine == Engine.CLAUDE) planLabel(setup.plan) ?: "Claude" else aiName(engine),
-                    engine.model(prefs.model(engine)).label.takeIf { engine.models.size > 1 && it != "Default" },
+                    engine.model(prefs.model(engine)).takeIf { engine.models.size > 1 && it.alias.isNotEmpty() }?.label,
                 ).joinToString(" · "),
                 lead = { Avatar(setup.email.takeIf { engine == Engine.CLAUDE }, 42.dp) }, onClick = onAccount, trailing = { Chevron() })
-            NavItem(R.drawable.ic_memory, "What I know about you", "Your instructions, and what I've learned", onKnow, "settings_know")
-            ToggleItem(R.drawable.ic_speaker, "Talk out loud", "I read my answers when you talk to me", speak, prefs::setSpeakReplies, "settings_speak")
-            ToggleItem(R.drawable.ic_sparkle, "Your day from me", "A chat each morning, at the top of your list", home, prefs::setHomePage, "settings_home_page")
-            if (setup.assistant) ToggleItem(R.drawable.ic_screen, "Send your screen", "When you ask over another app",
+            NavItem(R.drawable.ic_memory, stringResource(R.string.settings_know_title), stringResource(R.string.settings_know_detail), onKnow, "settings_know")
+            ToggleItem(R.drawable.ic_speaker, stringResource(R.string.settings_speak_title), stringResource(R.string.settings_speak_detail), speak, prefs::setSpeakReplies, "settings_speak")
+            ToggleItem(R.drawable.ic_sparkle, stringResource(R.string.settings_home_title), stringResource(R.string.settings_home_detail), home, prefs::setHomePage, "settings_home_page")
+            if (setup.assistant) ToggleItem(R.drawable.ic_screen, stringResource(R.string.settings_screenshots_title), stringResource(R.string.settings_screenshots_detail),
                 setup.screenshots, app.setup::setScreenshots, "settings_screenshots")
-            NavItem(R.drawable.ic_shield, "Voice match", when {
-                voiceprint == null -> "Skip the fingerprint when locked"
-                voiceMatch -> "On: your voice skips the fingerprint"
-                else -> "Off"
-            }, onVoiceMatch, "settings_voice_match")
-            KitRow("Theme", lead = { IconTile(R.drawable.ic_theme) }) {
-                Segmented(listOf("Phone", "Light", "Dark"), theme.ordinal) { prefs.setTheme(ThemeMode.entries[it]) }
+            NavItem(R.drawable.ic_shield, stringResource(R.string.settings_voice_match_title), stringResource(when {
+                voiceprint == null -> R.string.settings_voice_match_unset
+                voiceMatch -> R.string.settings_voice_match_on
+                else -> R.string.settings_voice_match_off
+            }), onVoiceMatch, "settings_voice_match")
+            KitRow(stringResource(R.string.settings_theme_title), lead = { IconTile(R.drawable.ic_theme) }) {
+                Segmented(listOf(stringResource(R.string.settings_theme_phone), stringResource(R.string.settings_theme_light), stringResource(R.string.settings_theme_dark)),
+                    theme.ordinal, tags = listOf("phone", "light", "dark")) { prefs.setTheme(ThemeMode.entries[it]) }
             }
-            NavItem(R.drawable.ic_setup, "Setup and updates",
-                if (setup.voice && !setup.voiceCurrent) "Better speech is out" else "Access, speech, updates", onSetup, "settings_setup")
+            NavItem(R.drawable.ic_language, stringResource(R.string.settings_language_title), Language.name(Language.current(LocalContext.current)),
+                { pickLanguage = true }, "settings_language")
+            if (pickLanguage) LanguageSheet { pickLanguage = false }
+            NavItem(R.drawable.ic_setup, stringResource(R.string.settings_setup_title),
+                stringResource(if (setup.voiceMissing > 0) R.string.settings_setup_update_speech else R.string.settings_setup_detail), onSetup, "settings_setup")
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Droid ${remember { Updates.version(app) }} · About", Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAbout)
+                Text(stringResource(R.string.settings_about_link, remember { Updates.version(app) }), Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onAbout)
                     .padding(horizontal = 4.dp, vertical = 10.dp).testTag("settings_about"),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = P.muted)
                 Spacer(Modifier.weight(1f))
-                if (convs.isNotEmpty()) Text("Delete all chats", Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmDeleteAll = true }
+                if (convs.isNotEmpty()) Text(stringResource(R.string.settings_delete_all_link), Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmDeleteAll = true }
                     .padding(horizontal = 4.dp, vertical = 10.dp).testTag("delete_all"),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = P.danger)
             }
@@ -141,7 +148,8 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
 }
 
 /** What each agent is called in Droid: the AI behind it, not the tool. */
-fun aiName(e: Engine) = when (e) { Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.OPENCODE -> "Free" }
+@Composable
+fun aiName(e: Engine) = when (e) { Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.OPENCODE -> stringResource(R.string.settings_ai_free) }
 
 /**
  * Your account: who's signed in, the AI for new chats (one that isn't set up yet goes to Setup), and how hard it
@@ -154,27 +162,29 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
     val setup by app.setup.state.collectAsState()
     val engine by prefs.engine.collectAsState()
     val models by prefs.models.collectAsState()
-    SubScreen("Account", onBack, backTag = "account_close") {
+    SubScreen(stringResource(R.string.settings_account_title), onBack, backTag = "account_close") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             // who's signed in to Claude; with no Claude account, the AI that new chats use
             val (who, whoSub) = when {
-                setup.email != null -> setup.email!! to (planLabel(setup.plan)?.let { "Signed in to $it" } ?: if (setup.signedIn) "Signed in" else null)
-                setup.signedIn -> "Signed in to Claude" to planLabel(setup.plan)
-                engine == Engine.OPENCODE -> "Free AI" to "No account needed"
+                setup.email != null -> setup.email!! to (planLabel(setup.plan)?.let { stringResource(R.string.settings_account_signed_in_plan, it) }
+                    ?: if (setup.signedIn) stringResource(R.string.settings_account_signed_in) else null)
+                setup.signedIn -> stringResource(R.string.settings_account_signed_in_claude) to planLabel(setup.plan)
+                engine == Engine.OPENCODE -> stringResource(R.string.settings_account_free_ai) to stringResource(R.string.settings_account_no_account_needed)
                 engine == Engine.CODEX && setup.others[engine]?.signedIn == true -> "ChatGPT" to setup.others[engine]?.detail
-                else -> "Not signed in" to null
+                else -> stringResource(R.string.settings_account_not_signed_in) to null
             }
             KitRow(who, sub = whoSub, lead = { Avatar(setup.email, 42.dp) })
-            KitLabel("AI for new chats")
+            KitLabel(stringResource(R.string.settings_ai_for_new_chats))
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Engine.entries.forEach { e ->
                     val usable = if (e == Engine.CLAUDE) setup.signedIn else setup.others[e]?.signedIn == true
                     val sub = when {
-                        e == Engine.CLAUDE && setup.signedIn -> planLabel(setup.plan)?.let { "Your $it plan" } ?: "Your Claude account"
-                        e == Engine.CLAUDE -> "Not set up yet"
-                        usable -> setup.others[e]?.detail ?: "Ready"
-                        e == Engine.CODEX -> "Not set up yet: your ChatGPT account, free or paid"
-                        else -> "Not set up yet: no account, simple jobs only"
+                        e == Engine.CLAUDE && setup.signedIn -> planLabel(setup.plan)?.let { stringResource(R.string.settings_ai_claude_plan, it) }
+                            ?: stringResource(R.string.settings_ai_claude_account)
+                        e == Engine.CLAUDE -> stringResource(R.string.settings_ai_not_set_up)
+                        usable -> setup.others[e]?.detail ?: stringResource(R.string.settings_ai_ready)
+                        e == Engine.CODEX -> stringResource(R.string.settings_ai_chatgpt_not_set_up)
+                        else -> stringResource(R.string.settings_ai_free_not_set_up)
                     }
                     AiOption(aiName(e), sub, picked = e == engine, usable = usable, tag = "engine_" + e.id) {
                         if (usable) prefs.setEngine(e) else onSetup()
@@ -183,16 +193,18 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
             }
             val choices = engine.models
             if (choices.size > 1) {
-                KitLabel("How hard it thinks")
+                KitLabel(stringResource(R.string.settings_how_hard))
                 val current = choices.indexOfFirst { it.alias == models[engine].orEmpty() }.coerceAtLeast(0)
-                Box(Modifier.padding(top = 8.dp)) { Segmented(choices.map { it.label }, current) { prefs.setModel(engine, choices[it].alias) } }
-                Text(choices[current].detail + ". A chat keeps what it started with.", Modifier.padding(start = 4.dp, top = 10.dp),
+                Box(Modifier.padding(top = 8.dp)) {
+                    Segmented(choices.map { it.label }, current, tags = choices.map { it.alias.ifEmpty { "default" } }) { prefs.setModel(engine, choices[it].alias) }
+                }
+                Text(stringResource(R.string.settings_model_keeps, choices[current].detail), Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
                 Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }
             }
             Spacer(Modifier.height(18.dp))
-            KitRow("Other ways to sign in", Modifier.testTag("other_sign_in"), sub = "API keys, a Console account", line = true,
+            KitRow(stringResource(R.string.settings_other_sign_in), Modifier.testTag("other_sign_in"), sub = stringResource(R.string.settings_other_sign_in_detail), line = true,
                 onClick = onSetup) { Chevron() }
         }
     }
@@ -223,11 +235,11 @@ private fun AiOption(name: String, sub: String, picked: Boolean, usable: Boolean
 fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit) {
     val ctx = LocalContext.current
     val text = remember { runCatching { ctx.assets.open("about.md").bufferedReader().use { it.readText() } }.getOrDefault("") }
-    SubScreen("About", onBack, backTag = "about_close") {
+    SubScreen(stringResource(R.string.settings_about_title), onBack, backTag = "about_close") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp)) {
-            Text("Droid ${remember { Updates.version(ctx) }}", Modifier.padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.settings_about_headline, remember { Updates.version(ctx) }), Modifier.padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
             Markdown(text)
-            KitRow("Licenses", Modifier.testTag("about_licenses"), sub = "Their full texts", line = true, onClick = onLicenses) { Chevron() }
+            KitRow(stringResource(R.string.settings_licenses_title), Modifier.testTag("about_licenses"), sub = stringResource(R.string.settings_licenses_detail), line = true, onClick = onLicenses) { Chevron() }
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -250,7 +262,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             }
         }
     }
-    SubScreen("Licenses", onBack, backTag = "licenses_close") {
+    SubScreen(stringResource(R.string.settings_licenses_title), onBack, backTag = "licenses_close") {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             items(parts.size) { i ->
                 val (title, text) = parts[i]
@@ -302,9 +314,9 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
     Box {
         var open by remember { mutableStateOf(false) }
         var typing by remember { mutableStateOf(false) }
-        if (typing) TextDialog("Model name", model, "Use", { set(it.trim()) }, { typing = false })
+        if (typing) TextDialog(stringResource(R.string.settings_model_name_title), model, stringResource(R.string.settings_model_name_use), { set(it.trim()) }, { typing = false })
         // a model's name as people say it: its last part ("llama-3.3-70b-instruct", not the provider path)
-        KitRow("Model", Modifier.testTag("settings_model"), sub = if (model.isEmpty()) "Chosen for you" else model.substringAfterLast('/'),
+        KitRow(stringResource(R.string.settings_model_title), Modifier.testTag("settings_model"), sub = if (model.isEmpty()) stringResource(R.string.settings_model_chosen_for_you) else model.substringAfterLast('/'),
             lead = { IconTile(R.drawable.ic_sparkle) }, onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp), tint = P.faint)
         }
@@ -322,8 +334,8 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
             if (engine.custom) Row(Modifier.width(280.dp).clickable { open = false; typing = true }.padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("model_custom"), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.padding(end = 12.dp)) {
-                    Text("Other…", style = MaterialTheme.typography.titleSmall)
-                    Text(if (engine == Engine.OPENCODE) "provider/model, e.g. anthropic/claude-sonnet-4-5" else "A model name Codex accepts",
+                    Text(stringResource(R.string.settings_model_other), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(if (engine == Engine.OPENCODE) R.string.settings_model_other_opencode else R.string.settings_model_other_codex),
                         style = MaterialTheme.typography.bodySmall, color = P.muted)
                 }
             }
@@ -333,13 +345,13 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
 
 /** A small pill switch between a few options. */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, tags: List<String>, onSelect: (Int) -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(50)).background(P.raised).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected  // picked: lavender, like every pick
             Text(
                 o, Modifier.clip(RoundedCornerShape(50)).background(if (on) Lavender else Color.Transparent).clickable { onSelect(i) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp).testTag("seg_" + o.lowercase()),
+                    .padding(horizontal = 12.dp, vertical = 6.dp).testTag("seg_" + tags[i]),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) CallText else P.text,
             )
         }

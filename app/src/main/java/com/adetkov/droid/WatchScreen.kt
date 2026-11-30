@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedVisibility
@@ -127,8 +128,8 @@ fun WatchScreen(
         if (feed.connected && f == null) { delay(1500); idle = true }
     }
     val words = when {
-        f == null -> if (idle) "Nothing on my screen yet." else "Connecting…"
-        else -> "It's yours. Tap Done when you're finished."
+        f == null -> stringResource(if (idle) R.string.chat_watch_nothing_yet else R.string.chat_watch_connecting)
+        else -> stringResource(R.string.chat_watch_yours)
     }
     Column(modifier.fillMaxSize().background(P.bg).testTag("watch")) {
         DashLine(words, size = DashSize.SMALL, rig = rig)
@@ -144,13 +145,13 @@ fun WatchScreen(
         // The bar, as it is while the screen is yours: the keyboard on the left, Done in the middle, Back on the right.
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp).height(64.dp)
             .clip(RoundedCornerShape(32.dp)).background(Lavender), verticalAlignment = Alignment.CenterVertically) {
-            BarSide(R.drawable.ic_keyboard, if (typing) "Hide the keyboard" else "Type on my screen", "keyboard", CallText,
+            BarSide(R.drawable.ic_keyboard, stringResource(if (typing) R.string.chat_hide_keyboard else R.string.chat_type_on_screen), "keyboard", CallText,
                 { if (typing) hideKeys() else sink?.let { it.requestFocus(); imm.showSoftInput(it, 0) } })
             Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(P.call).clickable { hideKeys(); onDone() }
                 .testTag("done_control"), contentAlignment = Alignment.Center) {
-                Text("Done", style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = OnCall)
+                Text(stringResource(R.string.chat_done), style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = OnCall)
             }
-            BarSide(R.drawable.ic_back, "Back on my screen", "back_key", CallText, { onTouched(); feed.send("k 4") })
+            BarSide(R.drawable.ic_back, stringResource(R.string.chat_back_on_screen), "back_key", CallText, { onTouched(); feed.send("k 4") })
             AndroidView({ KeySink(it) { m -> onTouched(); feed.send(m) }.also { k -> sink = k } }, Modifier.size(1.dp))
         }
     }

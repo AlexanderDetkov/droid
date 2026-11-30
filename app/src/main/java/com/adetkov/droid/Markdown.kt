@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -178,7 +179,7 @@ private fun inlineStyle(): InlineStyle {
 
 /**
  * Plain text, markdown markers removed: for reading elsewhere (sharing, notifications, search) links, code, list markers
- * and tables stay, with a blank line between paragraphs; [spoken] (read aloud) leaves out code and says "link" for a URL.
+ * and tables stay, with a blank line between paragraphs; [spoken] (read aloud) leaves out code and says "link" (in the owner's language) for a URL.
  */
 fun stripMarkdown(text: String, spoken: Boolean = false): String {
     if (hasHtml(text)) return stripMarkdown(htmlToText(text), spoken)  // an answer with a page: what it says
@@ -210,7 +211,7 @@ private fun stripInline(s: String, spoken: Boolean): String = INLINE.replace(s) 
         g[5] != null -> g[5]!!.value
         g[6] != null -> g[6]!!.value
         g[8] != null -> stripInline(g[8]!!.value, spoken)
-        spoken -> "link" + g[7]!!.value.takeLastWhile { it in ".,;:!?" }
+        spoken -> str(R.string.chat_spoken_link) + g[7]!!.value.takeLastWhile { it in ".,;:!?" }
         else -> g[7]!!.value
     }
 }
@@ -272,11 +273,11 @@ private fun CodeBlock(b: Block.Code) {
     LaunchedEffect(copied) { if (copied) { delay(1600); copied = false } }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).background(P.codeBg)) {
         Row(Modifier.fillMaxWidth().background(P.codeHeader).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(b.lang.ifEmpty { "code" }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = P.muted)
+            Text(b.lang.ifEmpty { stringResource(R.string.chat_code) }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = P.muted)
             Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { copy(b.text); copied = true }
                 .padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_copy), null, Modifier.size(14.dp), tint = P.muted)
-                Text(if (copied) "Copied" else "Copy", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
+                Text(stringResource(if (copied) R.string.chat_copied else R.string.chat_copy), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
             }
         }
         Text(

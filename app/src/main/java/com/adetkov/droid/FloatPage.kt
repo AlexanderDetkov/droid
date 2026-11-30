@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
@@ -68,7 +69,7 @@ object FloatPage {
         ).apply {
             gravity = Gravity.BOTTOM
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            title = "Droid page"
+            title = app.getString(R.string.chat_float_window_title)
         }
         val w = Window(app, wm, params, conv to pageId)
         w.compose.setContent { DroidTheme { FloatCard(conv, pageId, ::hide) } }
@@ -160,9 +161,9 @@ private fun FloatCard(conv: String, pageId: String, onClose: () -> Unit) {
         DashMini(feel, 56.dp, Modifier.align(Alignment.TopCenter), label = null)
         Column(Modifier.padding(top = 46.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(P.sheet)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(listOf("Droid", info.title.ifEmpty { c.title }).joinToString(" · "), Modifier.weight(1f),
+                Text(stringResource(R.string.chat_float_title, info.title.ifEmpty { c.title }), Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall, color = P.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconBtn(R.drawable.ic_close, "Close", onClose, tint = P.muted, size = 40.dp, iconSize = 20.dp)
+                IconBtn(R.drawable.ic_close, stringResource(R.string.chat_close), onClose, tint = P.muted, size = 40.dp, iconSize = 20.dp)
             }
             key(m.text, dark) {
                 InlinePage("float:$pageId:${m.text.hashCode()}", "page:$conv:$pageId", dark, { cx -> pageDocument(cx, m.text, dark, PageMode.FLOAT) },

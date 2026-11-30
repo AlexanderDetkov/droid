@@ -2,9 +2,7 @@ package com.adetkov.droid
 
 import org.json.JSONException
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 
 /** One line inside a turn's collapsible work log: a tool step or an agent narration note. */
 class Line(val text: String, val note: Boolean, val ts: Long = 0)
@@ -114,7 +112,7 @@ fun moodAt(messages: List<Msg>, index: Int): Mood? {
  * in the morning) and wasn't asked in the last 3 hours (it may be making it, or have failed), and the owner wants it.
  */
 object HomeDay {
-    const val REQUEST = "Make my page for today"
+    /** Who asked, for the agent (the request itself is in the owner's words: chat_home_request). */
     const val VIA = "Droid asked you for this by itself, as I opened it in the morning: make my day's page here, in this chat, and greet me with Dash's words"
     fun dayStart(now: Long): Long = Calendar.getInstance().apply {
         timeInMillis = now - 4 * 3600_000L
@@ -122,16 +120,6 @@ object HomeDay {
     }.timeInMillis
     fun due(on: Boolean, madeAt: Long?, askedAt: Long, now: Long = System.currentTimeMillis()): Boolean =
         on && (madeAt == null || madeAt < dayStart(now)) && now - askedAt > 3 * 3600_000L
-    /** "this morning", "this afternoon", "this evening", "yesterday", or the day's name. */
-    fun madeWhen(ts: Long, now: Long = System.currentTimeMillis()): String {
-        val c = Calendar.getInstance().apply { timeInMillis = ts }
-        val today = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-        return when {
-            ts >= today -> when (c.get(Calendar.HOUR_OF_DAY)) { in 0..11 -> "this morning"; in 12..16 -> "this afternoon"; else -> "this evening" }
-            ts >= today - 86_400_000L -> "yesterday"
-            else -> "on " + SimpleDateFormat("EEEE", Locale.getDefault()).format(c.time)
-        }
-    }
 }
 
 /**
@@ -180,9 +168,9 @@ private fun tileOf(c: Conv, working: Boolean, aside: Boolean): AppTile {
     val calls = !working && !aside && (outcome == Outcome.ASKS || mood?.calls == true)
     val failed = outcome == Outcome.FAILED
     val words = when {
-        working -> latestStep(c.messages) ?: "Getting started"
+        working -> latestStep(c.messages) ?: str(R.string.chat_getting_started)
         mood != null && mood.words.isNotBlank() -> mood.words
-        failed -> "Couldn't finish"
+        failed -> str(R.string.chat_couldnt_finish)
         else -> ""
     }
     val feel = when { working -> Feel.THINKING; mood != null -> mood.feel; calls -> Feel.NEEDS_YOU; failed -> Feel.CONFUSED; else -> Feel.CONTENT }
@@ -192,7 +180,7 @@ private fun tileOf(c: Conv, working: Boolean, aside: Boolean): AppTile {
 /** How the agent last set Dash in the last turn, if it did. */
 fun lastMood(messages: List<Msg>): Mood? = lastTurn(messages).let { turn ->
     // a turn the owner stopped keeps no mood it was given on the way (no "Your turn" for what they stopped)
-    if (turn.any { it.kind == Kind.STATUS && it.text == "Stopped" }) null
+    if (turn.any { it.kind == Kind.STATUS && it.text == STATUS_STOPPED }) null
     else turn.lastOrNull { it.kind == Kind.DASH }?.let { moodOf(it.text) }
 }
 
@@ -213,7 +201,7 @@ fun lastOutcome(messages: List<Msg>, running: Boolean): Outcome? {
     val status = turn.lastOrNull { it.kind == Kind.STATUS }
     val answer = turn.lastOrNull { it.kind == Kind.AGENT }
     return when {
-        status != null && status.text == "Stopped" -> Outcome.STOPPED
+        status != null && status.text == STATUS_STOPPED -> Outcome.STOPPED
         status != null && (answer == null || status.ts >= answer.ts) -> Outcome.FAILED
         lastMood(messages)?.calls == true -> Outcome.ASKS
         answer != null -> Outcome.DONE
@@ -226,10 +214,10 @@ fun lastOutcome(messages: List<Msg>, running: Boolean): Outcome? {
  * words when it gave some, "Couldn't finish" for a failure; null for none.
  */
 fun turnLabel(outcome: Outcome?, mood: Mood?): String? = when {
-    outcome == Outcome.FAILED -> "Couldn't finish"
+    outcome == Outcome.FAILED -> str(R.string.chat_couldnt_finish)
     outcome == Outcome.STOPPED -> null
-    mood == null -> if (outcome == Outcome.ASKS) "Your turn" else null
-    mood.calls -> if (mood.words.isEmpty()) "Your turn" else "Your turn · ${mood.words}"
+    mood == null -> if (outcome == Outcome.ASKS) str(R.string.chat_your_turn) else null
+    mood.calls -> if (mood.words.isEmpty()) str(R.string.chat_your_turn) else str(R.string.chat_your_turn_words, mood.words)
     else -> mood.words.ifEmpty { null }
 }
 
@@ -237,10 +225,10 @@ fun turnLabel(outcome: Outcome?, mood: Mood?): String? = when {
 fun spokenAnswer(conv: Conv?, answer: String): String =
     if (hasHtml(answer)) conv?.let { lastMood(it.messages) }?.words?.takeIf { it.isNotBlank() } ?: answer else answer
 
-/** Current status of the last turn: its latest step or narration note, or what the agent had Dash say. */
-fun latestStatus(messages: List<Msg>): String =
+/** Current status of the last turn: its latest step or narration note, or what the agent had Dash say; null before any ("Working…" is for the caller to say). */
+fun latestStatus(messages: List<Msg>): String? =
     lastTurn(messages).lastOrNull { it.kind == Kind.STEP || it.kind == Kind.NOTE || (it.kind == Kind.DASH && moodOf(it.text)?.words?.isNotEmpty() == true) }
-        ?.let { when (it.kind) { Kind.NOTE -> plainLine(it.text); Kind.DASH -> moodOf(it.text)!!.words; else -> it.text } } ?: "Working…"
+        ?.let { when (it.kind) { Kind.NOTE -> plainLine(it.text); Kind.DASH -> moodOf(it.text)!!.words; else -> it.text } }
 
 /** An answer short enough for Dash to say: one line of words (no page, no list), at most 110 characters; else null. */
 fun shortAnswer(text: String): String? = text.takeIf { !hasHtml(it) && !it.trim().contains('\n') }
@@ -251,35 +239,29 @@ fun latestStep(messages: List<Msg>): String? =
     lastTurn(messages).lastOrNull { it.kind == Kind.STEP || it.kind == Kind.NOTE }?.let { if (it.kind == Kind.NOTE) plainLine(it.text) else it.text }
         ?.takeIf { it.isNotBlank() }
 
-/** The drawer's date group for a chat last active at [ts]: Today, Yesterday, Previous 7 / 30 days, then by month. */
-fun dayGroup(ts: Long, now: Long = System.currentTimeMillis()): String {
-    val c = Calendar.getInstance().apply {
-        timeInMillis = now
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }
-    val today = c.timeInMillis
-    val year = c.get(Calendar.YEAR)
-    c.add(Calendar.DAY_OF_YEAR, -1); val yesterday = c.timeInMillis
-    c.add(Calendar.DAY_OF_YEAR, -6); val week = c.timeInMillis
-    c.add(Calendar.DAY_OF_YEAR, -23); val month = c.timeInMillis
-    return when {
-        ts >= today -> "Today"
-        ts >= yesterday -> "Yesterday"
-        ts >= week -> "Previous 7 days"
-        ts >= month -> "Previous 30 days"
-        else -> {
-            val then = Calendar.getInstance().apply { timeInMillis = ts }
-            SimpleDateFormat(if (then.get(Calendar.YEAR) == year) "MMMM" else "MMMM yyyy", Locale.getDefault()).format(then.time)
-        }
-    }
+/** How many calendar days before [now]'s day [ts] was: 0 today, 1 yesterday. */
+fun daysAgo(ts: Long, now: Long = System.currentTimeMillis()): Int {
+    fun day(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    return java.time.temporal.ChronoUnit.DAYS.between(day(ts), day(now)).toInt()
+}
+
+/** The stored statuses of a turn the owner stopped, and of one that failed without a word: kept as these keys. */
+internal const val STATUS_STOPPED = "Stopped"
+internal const val STATUS_FAILED = "Failed"
+
+/** A status the owner reads: Droid's own keys ([STATUS_STOPPED], [STATUS_FAILED]) in their language, anything else (the agent's words) as it is. */
+fun statusShown(text: String): String = when (text) {
+    STATUS_STOPPED -> str(R.string.chat_stopped)
+    STATUS_FAILED -> str(R.string.chat_failed)
+    else -> text
 }
 
 /** "12s", "4m 05s", "1h 02m". */
 fun duration(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
+    val s = (ms / 1000).coerceAtLeast(0).toInt()
     return when {
-        s < 60 -> "${s}s"
-        s < 3600 -> "%dm %02ds".format(s / 60, s % 60)
-        else -> "%dh %02dm".format(s / 3600, s % 3600 / 60)
+        s < 60 -> str(R.string.chat_duration_seconds, s)
+        s < 3600 -> str(R.string.chat_duration_minutes, s / 60, s % 60)
+        else -> str(R.string.chat_duration_hours, s / 3600, s % 3600 / 60)
     }
 }

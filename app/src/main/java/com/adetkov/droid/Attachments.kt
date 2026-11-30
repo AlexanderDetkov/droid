@@ -116,7 +116,7 @@ fun rememberPickers(denied: ((String) -> Unit)? = null, onAdd: (List<Attachment>
     val scope = rememberCoroutineScope()
     fun importAll(uris: List<Uri>) = scope.launch {
         val got = withContext(Dispatchers.IO) { uris.mapNotNull { import(ctx, it) } }
-        if (got.size < uris.size) Toast.makeText(ctx, "Couldn't attach some files (100 MB max)", Toast.LENGTH_SHORT).show()
+        if (got.size < uris.size) Toast.makeText(ctx, str(R.string.chat_attach_failed), Toast.LENGTH_SHORT).show()
         if (got.isNotEmpty()) onAdd(got)
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { importAll(it) }
@@ -152,7 +152,7 @@ fun rememberCamera(onPhoto: (Attachment) -> Unit): () -> Unit {
         {
             val f = newSlot(ctx, "photo_${System.currentTimeMillis() / 1000}.jpg").also { shot = it.path }
             runCatching { take.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)) }
-                .onFailure { drop(f); shot = null; Toast.makeText(ctx, "No camera app to take it", Toast.LENGTH_SHORT).show() }
+                .onFailure { drop(f); shot = null; Toast.makeText(ctx, str(R.string.chat_no_camera_app), Toast.LENGTH_SHORT).show() }
         }
     }
 }
@@ -169,11 +169,11 @@ fun transcriptText(c: Conv): String = buildString {
     append(c.title).append("\n\n")
     for (m in c.messages) when (m.kind) {
         Kind.USER -> {
-            append("You: ").append(m.text)
+            append(str(R.string.chat_transcript_you, m.text))
             m.files.forEach { append("\n[").append(it.name).append(']') }
             append("\n\n")
         }
-        Kind.AGENT -> append("Dash: ").append(stripMarkdown(m.text)).append("\n\n")
+        Kind.AGENT -> append(str(R.string.chat_transcript_dash, stripMarkdown(m.text))).append("\n\n")
         else -> {}
     }
 }.trimEnd()

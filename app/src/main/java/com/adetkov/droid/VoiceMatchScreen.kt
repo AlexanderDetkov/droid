@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -47,12 +49,8 @@ import kotlinx.coroutines.withContext
 
 /** What the owner reads aloud to enroll: requests like the ones they'll make, with a spread of sounds. */
 private val SENTENCES = listOf(
-    "Hey Droid, what's on my calendar for tomorrow morning?",
-    "Send a message to Sam saying I'll be there in ten minutes.",
-    "Set a timer for twenty-five minutes and turn on do not disturb.",
-    "Play something quiet and turn the volume down a little.",
-    "Remind me to call the pharmacy when I get home tonight.",
-    "Find the email about my flight and check the hotel booking.",
+    R.string.settings_vm_sentence_1, R.string.settings_vm_sentence_2, R.string.settings_vm_sentence_3,
+    R.string.settings_vm_sentence_4, R.string.settings_vm_sentence_5, R.string.settings_vm_sentence_6,
 )
 /** An enrollment recording with less speech than this wasn't the whole sentence. */
 private const val MIN_ENROLL_SPEECH = MIC_RATE * 7 / 5
@@ -62,7 +60,8 @@ private enum class Mode { IDLE, ENROLL, TRY }
 /** Voice match settings: download the model, record the voiceprint, try it, turn it on or off, delete it. */
 @Composable
 fun VoiceMatchScreen(onBack: () -> Unit, onSetup: () -> Unit) {
-    val app = LocalContext.current.applicationContext as DroidApp
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as DroidApp
     val match = app.voiceMatch
     val setup by app.setup.state.collectAsState()
     val enabled by match.enabled.collectAsState()
@@ -94,7 +93,7 @@ fun VoiceMatchScreen(onBack: () -> Unit, onSetup: () -> Unit) {
         voice.start(null,
             onPartial = { heard = it },
             onFinal = { text, audio -> heard = text; onAudio(audio) },
-            onNothing = { note = "Didn't catch that. Tap the mic to try again." },
+            onNothing = { note = str(R.string.settings_vm_didnt_catch) },
             onError = { note = it },
         )
     }
@@ -108,16 +107,16 @@ fun VoiceMatchScreen(onBack: () -> Unit, onSetup: () -> Unit) {
             made?.let { match.keep(it.first) }
             making = null
             stop()
-            val on = if (match.enabled.value) "Voice match is on." else "Your voiceprint is saved; voice match is off."
+            val on = str(if (match.enabled.value) R.string.settings_vm_saved_on else R.string.settings_vm_saved_off)
             note = when {
-                made == null -> "Couldn't make the voiceprint. Try again."
-                made.second < VoiceMatch.THRESHOLD -> "$on One recording sounded different from the rest; if it often misses you, set it up again somewhere quiet."
+                made == null -> str(R.string.settings_vm_made_failed)
+                made.second < VoiceMatch.THRESHOLD -> str(R.string.settings_vm_saved_odd, on)
                 else -> on
             }
         }
     }
     fun readSentence(): Unit = record { audio ->
-        if (audio.size - Voice.PADDING < MIN_ENROLL_SPEECH) { note = "That was short. Tap the mic and read the whole sentence."; return@record }
+        if (audio.size - Voice.PADDING < MIN_ENROLL_SPEECH) { note = str(R.string.settings_vm_short_recording); return@record }
         clips += audio
         if (clips.size < SENTENCES.size) { step = clips.size; heard = ""; readSentence() } else finishEnroll()
     }
@@ -137,72 +136,72 @@ fun VoiceMatchScreen(onBack: () -> Unit, onSetup: () -> Unit) {
     }
 
     if (confirmForget) ConfirmDialog(
-        "Delete your voiceprint?", "Voice match turns off, and requests from the lock screen need your fingerprint again.",
-        "Delete", { match.forget(); note = null }, { confirmForget = false }, danger = true,
+        stringResource(R.string.settings_vm_delete_title), stringResource(R.string.settings_vm_delete_text),
+        stringResource(R.string.settings_vm_delete_confirm), { match.forget(); note = null }, { confirmForget = false }, danger = true,
     )
 
-    SubScreen("Voice match", onBack = { if (mode != Mode.IDLE) stop() else onBack() }) {
+    SubScreen(stringResource(R.string.settings_vm_title), onBack = { if (mode != Mode.IDLE) stop() else onBack() }) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Talk to Droid from the lock screen without touching the phone. When a request sounds like you, it goes " +
-                "straight through; otherwise Droid asks for your fingerprint as usual.",
+            Text(stringResource(R.string.settings_vm_intro),
                 Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted)
 
             when {
                 !setup.voice -> Group(null) {
-                    NavItem(R.drawable.ic_voice_settings, "Speech models", "Voice match listens with them; install them first", onSetup, "vm_speech")
+                    NavItem(R.drawable.ic_voice_settings, stringResource(R.string.settings_vm_speech_title), stringResource(R.string.settings_vm_speech_detail), onSetup, "vm_speech")
                 }
                 !setup.voiceMatch -> Group(null) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_voice), null, Modifier.size(22.dp), tint = P.text)
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                            Text("Voice match model", style = MaterialTheme.typography.bodyLarge)
-                            Text("${VoiceMatch.MODEL_MB} MB, runs on the phone", style = MaterialTheme.typography.bodySmall, color = P.muted)
+                            Text(stringResource(R.string.settings_vm_model_title), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.settings_vm_model_detail, VoiceMatch.MODEL_MB), style = MaterialTheme.typography.bodySmall, color = P.muted)
                         }
                         TextButton({ app.setup.downloadVoiceMatch() }, Modifier.testTag("vm_download"), enabled = setup.busy == null) {
-                            Text("Download", color = P.text)
+                            Text(stringResource(R.string.settings_vm_download), color = P.text)
                         }
                     }
                 }
                 mode == Mode.ENROLL -> Card {
-                    Text("Read this aloud · ${step + 1} of ${SENTENCES.size}", style = MaterialTheme.typography.labelMedium, color = P.muted)
-                    Text(SENTENCES[step], Modifier.padding(top = 12.dp).testTag("vm_sentence"), fontSize = 22.sp, lineHeight = 30.sp,
+                    Text(stringResource(R.string.settings_vm_read_aloud, step + 1, SENTENCES.size), style = MaterialTheme.typography.labelMedium, color = P.muted)
+                    Text(stringResource(SENTENCES[step]), Modifier.padding(top = 12.dp).testTag("vm_sentence"), fontSize = 22.sp, lineHeight = 30.sp,
                         style = MaterialTheme.typography.bodyLarge)
-                    Listening(voice, heard, working, if (working) "Making your voiceprint…" else null) { if (voice.listening) voice.finish() else readSentence() }
-                    TextButton(::stop, Modifier.align(Alignment.End)) { Text("Cancel", color = P.muted) }
+                    Listening(voice, heard, working, if (working) stringResource(R.string.settings_vm_making) else null) { if (voice.listening) voice.finish() else readSentence() }
+                    TextButton(::stop, Modifier.align(Alignment.End)) { Text(stringResource(R.string.settings_vm_cancel), color = P.muted) }
                 }
                 mode == Mode.TRY -> Card {
-                    Text("Say anything", style = MaterialTheme.typography.labelMedium, color = P.muted)
+                    Text(stringResource(R.string.settings_vm_say_anything), style = MaterialTheme.typography.labelMedium, color = P.muted)
                     val result = when {
                         !tried -> null
-                        score == null -> "Too short to tell. Say a whole sentence."
-                        score!! >= VoiceMatch.THRESHOLD -> "Matches your voice · %.2f".format(score)
-                        else -> "Doesn't match · %.2f, needs %.2f".format(score, VoiceMatch.THRESHOLD)
+                        score == null -> stringResource(R.string.settings_vm_too_short_to_tell)
+                        score!! >= VoiceMatch.THRESHOLD -> stringResource(R.string.settings_vm_matches, "%.2f".format(score))
+                        else -> stringResource(R.string.settings_vm_no_match, "%.2f".format(score), "%.2f".format(VoiceMatch.THRESHOLD))
                     }
                     Listening(voice, heard, working, result) { if (voice.listening) voice.finish() else tryIt() }
-                    TextButton(::stop, Modifier.align(Alignment.End).testTag("vm_done")) { Text("Done", color = P.muted) }
+                    TextButton(::stop, Modifier.align(Alignment.End).testTag("vm_done")) { Text(stringResource(R.string.settings_vm_done), color = P.muted) }
                 }
                 print == null -> Group(null) {
-                    NavItem(R.drawable.ic_mic, "Set up your voice", "Read ${SENTENCES.size} short sentences aloud, somewhere quiet", ::startEnroll, "vm_enroll")
+                    NavItem(R.drawable.ic_mic, stringResource(R.string.settings_vm_set_up_title),
+                        pluralStringResource(R.plurals.settings_vm_set_up_detail, SENTENCES.size, SENTENCES.size), ::startEnroll, "vm_enroll")
                 }
                 else -> Group(null) {
-                    ToggleItem(R.drawable.ic_shield, "On the lock screen", "Requests in your voice skip the fingerprint", enabled, match::setEnabled, "vm_enabled")
+                    ToggleItem(R.drawable.ic_shield, stringResource(R.string.settings_vm_lock_title), stringResource(R.string.settings_vm_lock_detail), enabled, match::setEnabled, "vm_enabled")
                     Divider()
-                    NavItem(R.drawable.ic_mic, "Try it", "See how well it recognizes you", ::tryIt, "vm_try")
+                    NavItem(R.drawable.ic_mic, stringResource(R.string.settings_vm_try_title), stringResource(R.string.settings_vm_try_detail), ::tryIt, "vm_try")
                     Divider()
-                    NavItem(R.drawable.ic_retry, "Set up again", "Record your voice again", ::startEnroll, "vm_reenroll")
+                    NavItem(R.drawable.ic_retry, stringResource(R.string.settings_vm_again_title), stringResource(R.string.settings_vm_again_detail), ::startEnroll, "vm_reenroll")
                     Divider()
                     Row(Modifier.fillMaxWidth().clickable { confirmForget = true }.padding(16.dp).testTag("vm_forget"), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_delete), null, Modifier.size(22.dp), tint = P.danger)
-                        Text("Delete voiceprint", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, color = P.danger)
+                        Text(stringResource(R.string.settings_vm_delete_row), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, color = P.danger)
                     }
                 }
             }
 
             if (mode == Mode.IDLE && enabled && print != null && misses >= VoiceMatch.MAX_MISSES) Text(
-                "Paused after ${VoiceMatch.MAX_MISSES} misses in a row. It comes back the next time you unlock the phone.",
+                pluralStringResource(R.plurals.settings_vm_paused, VoiceMatch.MAX_MISSES, VoiceMatch.MAX_MISSES),
                 Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted)
             if (mode == Mode.IDLE) note?.let { Text(it, Modifier.padding(horizontal = 4.dp).testTag("vm_note"), style = MaterialTheme.typography.bodyMedium) }
             setup.busy?.let {
@@ -215,11 +214,8 @@ fun VoiceMatchScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium) }
 
             Column(Modifier.padding(top = 16.dp, bottom = 24.dp)) {
-                SectionLabel("What it checks", Modifier.padding(start = 4.dp, bottom = 6.dp))
-                Text("Voice match checks that a voice sounds like yours, not that you're the one speaking. A recording or " +
-                    "an AI copy of your voice can get through, and whoever it lets through can have Droid do anything it " +
-                    "can do on this phone. After ${VoiceMatch.MAX_MISSES} misses in a row it pauses until you next unlock. " +
-                    "Your voiceprint stays on the phone.",
+                SectionLabel(stringResource(R.string.settings_vm_checks_label), Modifier.padding(start = 4.dp, bottom = 6.dp))
+                Text(pluralStringResource(R.plurals.settings_vm_checks_text, VoiceMatch.MAX_MISSES, VoiceMatch.MAX_MISSES),
                     Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
             }
         }
@@ -237,8 +233,8 @@ private fun Listening(voice: Voice, heard: String, working: Boolean, result: Str
         when {
             result != null && !voice.listening -> result
             heard.isNotEmpty() -> heard
-            voice.listening -> "Listening…"
-            else -> "Tap the mic"
+            voice.listening -> stringResource(R.string.settings_vm_listening)
+            else -> stringResource(R.string.settings_vm_tap_mic)
         },
         Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 22.dp).testTag("vm_heard"),
         color = if (result != null && !voice.listening) P.text else P.muted, style = MaterialTheme.typography.bodyMedium,
@@ -249,7 +245,7 @@ private fun Listening(voice: Voice, heard: String, working: Boolean, result: Str
             .clip(CircleShape).background(if (lit) P.call else Lavender).clickable(enabled = !working, onClick = onMic).testTag("vm_mic"),
             contentAlignment = Alignment.Center) {
             if (working) Spinner(size = 22.dp, color = P.text, stroke = 2.dp)
-            else Icon(painterResource(R.drawable.ic_mic), if (lit) "Done" else "Speak", Modifier.size(26.dp), tint = if (lit) OnCall else CallText)
+            else Icon(painterResource(R.drawable.ic_mic), stringResource(if (lit) R.string.settings_vm_mic_done else R.string.settings_vm_mic_speak), Modifier.size(26.dp), tint = if (lit) OnCall else CallText)
         }
     }
 }

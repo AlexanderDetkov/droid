@@ -9,7 +9,8 @@
 # As root it sets up a chroot in /data/local/droid; as the shell user (phones without root, through Droid's helper)
 # a proot in /data/local/tmp/droid, where the shell user may run programs.
 # Safe to re-run: keeps the rootfs, the sign-in, chats and the agent's instructions; refreshes the scripts,
-# upgrades the packages and updates Claude Code. Prints "step: ..." lines for the app's progress view.
+# upgrades the packages and updates Claude Code. Prints "step: <key> [engine]" lines (unpack, packages, update-claude, install-claude, update, update-failed,
+# background, done), which the app shows in the owner's language.
 set -e
 SRC=$1 PKG=$2 APK=$3 TARBALL=$4
 if [ "$(id -u)" = 0 ]; then
@@ -48,7 +49,7 @@ if [ -z "$OWNER" ]; then
 fi
 
 if [ ! -x $R/bin/busybox ]; then
-  echo "step: Unpacking Alpine Linux"
+  echo "step: unpack"
   [ -f "$TARBALL" ] || { echo "No Alpine tarball given" >&2; exit 1; }
   if [ -d $R ]; then
     # Damaged (by an interrupted Remove, say): unpack over it, keeping what is left in its /root.
@@ -78,14 +79,14 @@ for l in .codex/AGENTS.md .config/opencode/AGENTS.md; do
   ln -s "$(echo $l | sed 's|[^/]*$||; s|[^/]*/|../|g').claude/CLAUDE.md" "$R/root/$l"
 done
 
-echo "step: Installing packages"
+echo "step: packages"
 $BASE/enter.sh sh -c 'apk update -q && apk upgrade -q && apk add -q bash ca-certificates curl git jq libgcc libstdc++ python3 ripgrep sqlite'
 
 if [ -L $R/root/.local/bin/claude ]; then  # a link into the rootfs's own /root, so test the link
-  echo "step: Updating Claude Code"
+  echo "step: update-claude"
   $BASE/enter.sh claude update
 else
-  echo "step: Installing Claude Code"
+  echo "step: install-claude"
   # Downloaded whole before it runs: piped into bash, a failed download would run as an empty script that succeeds.
   $BASE/enter.sh sh -c 'curl -fsSL -o /tmp/claude-install.sh https://claude.ai/install.sh && bash /tmp/claude-install.sh; s=$?; rm -f /tmp/claude-install.sh; exit $s'
 fi
@@ -93,12 +94,12 @@ fi
 
 for e in codex opencode; do
   if [ -x $R/root/.local/bin/$e ]; then
-    echo "step: Updating $e"
-    $BASE/enter.sh droid-install-engine $e || echo "step: Couldn't update $e this time"
+    echo "step: update $e"
+    $BASE/enter.sh droid-install-engine $e || echo "step: update-failed $e"
   fi
 done
 
-echo "step: Letting Droid run in the background"
+echo "step: background"
 cmd deviceidle whitelist "+$PKG" >/dev/null
 appops set "$PKG" SYSTEM_EXEMPT_FROM_DISMISSIBLE_NOTIFICATIONS allow 2>/dev/null || true  # Android 14+: running tasks' notifications stay put
-echo "step: Done"
+echo "step: done"

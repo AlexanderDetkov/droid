@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
@@ -80,8 +81,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import java.text.SimpleDateFormat
-import java.util.Locale
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -174,7 +173,7 @@ fun HistoryScreen(
     val pull = remember { Pull(down = false, threshold = with(density) { 80.dp.toPx() }, onGo = onBack) }
     val pulled by animateFloatAsState(pull.pulled, spring(stiffness = Spring.StiffnessHigh), label = "pull")
     Column(Modifier.fillMaxSize().background(P.bg)) {
-        Where(R.drawable.ic_back, "Back", onBack, "History · " + appName(conv), leftTag = "history_close")
+        Where(R.drawable.ic_back, stringResource(R.string.chat_back), onBack, stringResource(R.string.chat_history_title, appName(conv)), leftTag = "history_close")
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize().nestedScroll(pull.connection).graphicsLayer { translationY = -pulled }.testTag("history"), list,
                 contentPadding = PaddingValues(bottom = 112.dp)) {
@@ -206,7 +205,7 @@ fun HistoryScreen(
                     }
                 }
             }
-            KitChip(if (pull.ready) "Let go for now" else "Back to now", onBack, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
+            KitChip(stringResource(if (pull.ready) R.string.chat_let_go_for_now else R.string.chat_back_to_now), onBack, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
                 .shadow(10.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = .10f), spotColor = Color.Black.copy(alpha = .14f)),
                 tag = "back_to_now")
         }
@@ -228,7 +227,7 @@ private fun turnTalks(messages: List<Msg>): Map<Int, TurnTalk> {
         while (to < messages.size && !messages[to].kind.opensTurn) to++
         val turn = messages.subList(from, to)
         // a turn the owner stopped keeps no words it was given on the way
-        val mood = if (turn.any { it.kind == Kind.STATUS && it.text == "Stopped" }) null else turn.lastOrNull { it.kind == Kind.DASH }?.let { moodOf(it.text) }
+        val mood = if (turn.any { it.kind == Kind.STATUS && it.text == STATUS_STOPPED }) null else turn.lastOrNull { it.kind == Kind.DASH }?.let { moodOf(it.text) }
         val own = mood?.words?.takeIf { it.isNotBlank() }
         val short = turn.lastOrNull { it.kind == Kind.AGENT }?.text?.let(::shortAnswer)
         out[from] = TurnTalk(own ?: short, mood?.feel ?: Feel.IDLE, own == null && short != null)
@@ -240,9 +239,14 @@ private fun turnTalks(messages: List<Msg>): Map<Int, TurnTalk> {
 /** When a turn was asked, over it: "Today, 2:14 PM". */
 @Composable
 private fun TimeLabel(ts: Long) {
-    val text = remember(ts) {
-        val day = when (val g = dayGroup(ts)) { "Today", "Yesterday" -> g; else -> SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(ts) }
-        day + ", " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(ts)
+    val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val text = remember(ts, is24) {
+        val time = clock(ts, is24)
+        when (daysAgo(ts)) {
+            0 -> str(R.string.chat_when_today, time)
+            1 -> str(R.string.chat_when_yesterday, time)
+            else -> str(R.string.chat_when_date, dateText(ts, "EEEMMMd", "EEE, MMM d"), time)
+        }
     }
     Text(text, Modifier.fillMaxWidth().padding(bottom = 10.dp), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
         color = P.muted, textAlign = TextAlign.Center)
@@ -259,7 +263,7 @@ private fun TurnLine(s: Item.Steps?, conv: String, talk: TurnTalk?) {
     val rig = rememberDash("turn:${s?.key}", feel, active = false)
     LaunchedEffect(feel) { rig.feel(feel) }
     val n = s?.lines?.size ?: 0
-    val sub = s?.let { stepsLine(it) ?: if (n > 0) "What I did" else null }
+    val sub = s?.let { stepsLine(it) ?: if (n > 0) stringResource(R.string.chat_what_i_did) else null }
     val ctx = LocalContext.current
     val stillFile = remember(conv, s?.stillKey) { s?.let { Stills.file(ctx, conv, it.stillKey) } }
     Column(Modifier.fillMaxWidth()) {
@@ -309,7 +313,7 @@ fun AttachmentView(a: Attachment, big: Boolean, modifier: Modifier = Modifier) {
         }
         Column(Modifier.padding(start = 10.dp)) {
             Text(a.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(a.name.substringAfterLast('.', "").uppercase().ifEmpty { "FILE" }, style = MaterialTheme.typography.labelSmall, color = P.muted)
+            Text(a.name.substringAfterLast('.', "").uppercase().ifEmpty { stringResource(R.string.chat_file_kind_none) }, style = MaterialTheme.typography.labelSmall, color = P.muted)
         }
     }
 }
@@ -358,8 +362,9 @@ private fun PageStill(conv: String, index: Int, title: String, onOpen: () -> Uni
     val still = rememberStill(file, kept, ctx.resources.displayMetrics.widthPixels)
     val shape = RoundedCornerShape(20.dp)
     val bg = P.bg
+    val whatMade = stringResource(R.string.chat_what_dash_made)
     Box(Modifier.padding(start = 72.dp, end = 20.dp).fillMaxWidth().height(168.dp).clip(shape).border(1.5.dp, P.hairline, shape)
-        .clickable(onClickLabel = "Open", onClick = onOpen).semantics { contentDescription = title.ifBlank { "What Dash made" } }.testTag("page_still")) {
+        .clickable(onClickLabel = stringResource(R.string.chat_open), onClick = onOpen).semantics { contentDescription = title.ifBlank { whatMade } }.testTag("page_still")) {
         if (still != null) androidx.compose.foundation.Image(still, null, Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.FillWidth, alignment = Alignment.TopCenter)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp)
@@ -376,7 +381,7 @@ private fun PageLine(title: String, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_screen), null, Modifier.size(18.dp), tint = P.muted)
-        Text(title.ifEmpty { "Page" }, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title.ifEmpty { stringResource(R.string.chat_page) }, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -385,7 +390,7 @@ private fun PageLine(title: String, onOpen: () -> Unit) {
 private fun WakeLine(text: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("wake"), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_s_alarm), null, Modifier.size(16.dp), tint = P.muted)
-        Text(text.ifBlank { "Droid checked back" }, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted,
+        Text(text.ifBlank { stringResource(R.string.chat_droid_checked_back) }, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -396,14 +401,14 @@ private fun MessageSheet(m: Msg, onSelect: () -> Unit, onDismiss: () -> Unit) {
     val copy = rememberCopy()
     val text = stripMarkdown(m.text)
     ActionSheet(onDismiss) { close ->
-        SheetRow(R.drawable.ic_copy, "Copy", { copy(text); close() }, tag = "sheet_copy")
-        SheetRow(R.drawable.ic_select, "Select text", { onSelect(); close() }, tag = "sheet_select", line = true)
+        SheetRow(R.drawable.ic_copy, stringResource(R.string.chat_copy), { copy(text); close() }, tag = "sheet_copy")
+        SheetRow(R.drawable.ic_select, stringResource(R.string.chat_select_text), { onSelect(); close() }, tag = "sheet_select", line = true)
     }
 }
 
 @Composable
 private fun SelectTextSheet(text: String, onDismiss: () -> Unit) {
-    ActionSheet(onDismiss, title = "Select text") {
+    ActionSheet(onDismiss, title = stringResource(R.string.chat_select_text)) {
         SelectionContainer(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp)) {
             Text(text, style = MaterialTheme.typography.bodyLarge)
         }
@@ -413,7 +418,7 @@ private fun SelectTextSheet(text: String, onDismiss: () -> Unit) {
 /** How a turn ended without an answer: stopped, failed, interrupted. The last one offers Retry. */
 @Composable
 internal fun StatusRow(text: String, engine: Engine, retry: (() -> Unit)?, onSetup: () -> Unit) {
-    val stopped = text == "Stopped"
+    val stopped = text == STATUS_STOPPED
     // The agent's words when they already say it; otherwise what they mean, with theirs a tap away (and Setup when
     // that's where it's fixed). A long one opens in full on a tap too.
     val plain = remember(text, engine) { plainStatus(text, engine) }
@@ -425,16 +430,16 @@ internal fun StatusRow(text: String, engine: Engine, retry: (() -> Unit)?, onSet
             Row(Modifier.weight(1f, fill = false)) {
                 Icon(painterResource(if (stopped) R.drawable.ic_stop_circle else R.drawable.ic_error), null,
                     Modifier.padding(top = 2.dp).size(16.dp), tint = color)
-                Text(plain?.text ?: text, Modifier.padding(start = 8.dp).clickable(enabled = !stopped) { open = !open }.testTag("status"),
+                Text(plain?.text ?: statusShown(text), Modifier.padding(start = 8.dp).clickable(enabled = !stopped) { open = !open }.testTag("status"),
                     style = MaterialTheme.typography.bodyMedium, color = color, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
             }
-            if (retry != null && plain?.setup != true) Pill(R.drawable.ic_retry, "Retry", retry, Modifier.padding(start = 12.dp).testTag("retry"))
+            if (retry != null && plain?.setup != true) Pill(R.drawable.ic_retry, stringResource(R.string.chat_retry), retry, Modifier.padding(start = 12.dp).testTag("retry"))
         }
-        if (open && plain != null && plain.text != text.removePrefix("Error: ").removePrefix("Failed: ")) Text(text, Modifier.padding(start = 24.dp, top = 6.dp).testTag("status_said"),
+        if (open && plain != null && plain.text != statusWords(text)) Text(text, Modifier.padding(start = 24.dp, top = 6.dp).testTag("status_said"),
             style = MaterialTheme.typography.bodySmall, color = P.muted)
         if (plain?.setup == true) Row(Modifier.padding(start = 24.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(R.drawable.ic_setup, "Setup", onSetup, Modifier.testTag("status_setup"))
-            if (retry != null) Pill(R.drawable.ic_retry, "Retry", retry, Modifier.testTag("retry"))
+            Pill(R.drawable.ic_setup, stringResource(R.string.chat_setup), onSetup, Modifier.testTag("status_setup"))
+            if (retry != null) Pill(R.drawable.ic_retry, stringResource(R.string.chat_retry), retry, Modifier.testTag("retry"))
         }
     }
 }
@@ -507,7 +512,7 @@ fun Composer(
                 Row(Modifier.fillMaxWidth().clickable { onText("/$name ") }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("/$name", style = MaterialTheme.typography.bodyLarge, color = P.text)
-                    COMMAND_HELP[name]?.let { Text(it, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted,
+                    COMMAND_HELP[name]?.let { Text(stringResource(it), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
@@ -528,15 +533,15 @@ fun Composer(
                             Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp).clip(CircleShape)
                                 .background(P.ink).clickable { onRemove(a) },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(painterResource(R.drawable.ic_close), "Remove", Modifier.size(12.dp), tint = P.onInk) }
+                        ) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.chat_remove), Modifier.size(12.dp), tint = P.onInk) }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (typeOnly) Box(Modifier.width(20.dp))
-                else IconBtn(R.drawable.ic_mic, "Talk instead", onVoice, Modifier.testTag("mic"), tint = CallText, size = 56.dp, iconSize = 22.dp)
+                else IconBtn(R.drawable.ic_mic, stringResource(R.string.chat_talk_instead), onVoice, Modifier.testTag("mic"), tint = CallText, size = 56.dp, iconSize = 22.dp)
                 Box(Modifier.weight(1f).heightIn(min = 40.dp).padding(end = 4.dp, top = 9.dp, bottom = 9.dp), contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text("Message Dash", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp), color = P.muted,
+                    if (text.isEmpty()) Text(stringResource(R.string.chat_message_dash), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp), color = P.muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Text put in from outside (what Dash heard) gets the cursor at its end.
                     val value = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
@@ -551,8 +556,8 @@ fun Composer(
                         keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
                     )
                 }
-                if (canSend) RoundAction(R.drawable.ic_send, "Send", "send", onSend)
-                else IconBtn(R.drawable.ic_add, "Add a photo, the camera or a file", onAttach, Modifier.testTag("attach"), tint = CallText, size = 52.dp, iconSize = 24.dp)
+                if (canSend) RoundAction(R.drawable.ic_send, stringResource(R.string.chat_send), "send", onSend)
+                else IconBtn(R.drawable.ic_add, stringResource(R.string.chat_add_attachment), onAttach, Modifier.testTag("attach"), tint = CallText, size = 52.dp, iconSize = 24.dp)
             }
         }
     }
@@ -560,12 +565,12 @@ fun Composer(
 
 /** What the everyday commands do, in plain words; they come first, the rest only as their names are typed. */
 private val COMMAND_HELP = linkedMapOf(
-    "compact" to "Sum up this chat to make room",
-    "context" to "What fills my memory of this chat",
-    "clear" to "Start this chat over, forgetting it",
-    "model" to "Change the model",
-    "effort" to "How hard I think",
-    "usage" to "How much of your plan is used",
+    "compact" to R.string.chat_cmd_compact,
+    "context" to R.string.chat_cmd_context,
+    "clear" to R.string.chat_cmd_clear,
+    "model" to R.string.chat_cmd_model,
+    "effort" to R.string.chat_cmd_effort,
+    "usage" to R.string.chat_cmd_usage,
 )
 
 /**
@@ -610,11 +615,12 @@ internal fun LevelBarsImpl(level: () -> Float, color: Color, box: Dp) {
 fun AttachSheet(pickers: Pickers, onDismiss: () -> Unit) {
     ActionSheet(onDismiss) { close ->
         listOf(
-            Triple(R.drawable.ic_camera, "Camera", pickers.camera),
-            Triple(R.drawable.ic_photos, "Photos", pickers.photos),
-            Triple(R.drawable.ic_file, "Files", pickers.files),
-        ).forEachIndexed { i, (icon, label, go) ->
-            SheetRow(icon, label, { close(); go() }, tag = "attach_" + label.lowercase(), line = i > 0)
+            Triple(R.drawable.ic_camera, R.string.chat_camera, pickers.camera) to "attach_camera",
+            Triple(R.drawable.ic_photos, R.string.chat_photos, pickers.photos) to "attach_photos",
+            Triple(R.drawable.ic_file, R.string.chat_files, pickers.files) to "attach_files",
+        ).forEachIndexed { i, (row, tag) ->
+            val (icon, label, go) = row
+            SheetRow(icon, stringResource(label), { close(); go() }, tag = tag, line = i > 0)
         }
     }
 }

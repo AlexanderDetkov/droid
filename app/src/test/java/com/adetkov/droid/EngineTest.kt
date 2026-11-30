@@ -9,6 +9,8 @@ import org.junit.Test
 import java.io.File
 
 class EngineTest {
+    init { English.use() }
+
     private val uuid = "01a1ddd8-1dbf-7762-afe9-090ed9db7961"
     private val ses = "ses_e22272822ffepBB7CC0N4KibaD"
 

@@ -90,6 +90,7 @@ class ActsTest {
         val shell = systemInstructions(template, root = false)
         assertTrue(shell.startsWith("From Alpine Linux, under proot."))
         assertTrue("as adb's shell user" in shell)
+        assertEquals("The owner reads German.", systemInstructions("The owner reads {language}.", root = true, language = "German"))
     }
 
     @Test fun recognizesTheOldDefaultInstructions() {

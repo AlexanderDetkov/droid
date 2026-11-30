@@ -9,6 +9,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 class ErrorsTest {
+    init { English.use() }
+
     private val la = ZoneId.of("America/Los_Angeles")
 
     @Test fun openCodesFreeLimitPointsToSetup() {
@@ -58,6 +60,8 @@ class ErrorsTest {
         assertEquals(Plain("Pair Droid with Wireless debugging first", setup = true, helper = true), plainStatus("Failed: Pair Droid with Wireless debugging first", Engine.CLAUDE))
         assertTrue(plainStatus("Failed: Droid's helper stopped right after it started. Check that USB debugging is on", Engine.OPENCODE)!!.setup)
         assertNull(plainStatus("Failed", Engine.OPENCODE))
+        // now kept as such, in whatever language it was said
+        assertEquals(Plain("Zuerst Droid koppeln", setup = true, helper = true), plainStatus("${HELPER}Zuerst Droid koppeln", Engine.CLAUDE))
     }
 
     /** A task whose hidden display didn't start sends the owner to Setup, which checks it again and shows why. */

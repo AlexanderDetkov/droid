@@ -7,9 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticsTest {
+    init { English.use() }
+
     private val signedIn = SetupState(
         checked = true, access = Access.ADB, paired = true, helper = true, installed = true, linux = true, signedIn = true,
-        email = "someone@example.com", plan = "max", others = mapOf(Engine.OPENCODE to EngineStatus(true, true, "Installed, 2 provider keys")),
+        email = "someone@example.com", plan = "max", others = mapOf(Engine.OPENCODE to EngineStatus(true, true, keys = 2)),
     )
 
     @Test fun nothingPrivateGoesIn() {

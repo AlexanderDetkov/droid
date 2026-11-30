@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.annotation.StringRes
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -34,7 +35,7 @@ class PairingService : Service() {
     private var wireless: Discovery? = null
     @Volatile private var port = 0
     @Volatile private var working = false
-    private val giveUp = Runnable { finish(null, "No pairing code came within 10 minutes; tap Start to try again.") }
+    private val giveUp = Runnable { finish(false, str(R.string.setup_pair_err_timeout)) }
     /** The step in Settings last shown, until the dialog is found. */
     private var shown = -1
     private val watch = object : Runnable {
@@ -50,31 +51,31 @@ class PairingService : Service() {
         when (intent?.action) {
             START -> begin()
             CODE -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE)?.toString()?.let(::submit)
-            CANCEL -> finish(null, null)
+            CANCEL -> finish(false, null)
         }
         return START_NOT_STICKY
     }
 
     private fun begin() {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Pairing", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.setup_pair_channel_name), NotificationManager.IMPORTANCE_HIGH))
         // (what an earlier look saw of Wireless debugging may be over: this one's says within a second or two)
         if (discovery == null) DevSettings.wirelessSeen = null
         shown = step()
-        val (title, text) = STEPS[shown]
-        startForeground(ID, note(title, text, ask = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        app.setup.pairingStatus(title, shown)  // the setup screen too: [guide] only says a step when it changes
+        val step = STEPS[shown]
+        startForeground(ID, note(getString(step.title), getString(step.how), ask = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        app.setup.pairingStatus(PairStatus.STEP, shown)  // the setup screen too: [guide] only says a step when it changes
         if (discovery != null) return
-        if (!app.adb.canDiscover) return finish(null, AdbHelper.NO_LOCAL_NETWORK)
+        if (!app.adb.canDiscover) return finish(false, str(R.string.setup_problem_no_local_network))
         if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
-            return finish(null, "Allow Droid's notifications: the pairing code goes into one.")
+            return finish(false, str(R.string.setup_pair_err_notifications))
         wireless = Discovery(this, Discovery.CONNECT, onLost = { DevSettings.wirelessSeen = false }) { DevSettings.wirelessSeen = true }
             .also { it.start() }
         // A failed attempt closes the dialog; opening it again gives a new port (and code), found here as well.
         discovery = Discovery(this, Discovery.PAIRING) { p ->
             if (p == port || working) return@Discovery
             port = p
-            nm.notify(ID, note("Type the code here", "The six digits under Wi-Fi pairing code.", ask = true))
-            app.setup.pairingStatus("Enter the code in Droid's notification", CODE_STEP)
+            nm.notify(ID, note(getString(R.string.setup_pair_code_title), getString(R.string.setup_pair_code_text), ask = true))
+            app.setup.pairingStatus(PairStatus.CODE, CODE_STEP)
         }.also { it.start() }
         main.postDelayed(giveUp, 10 * 60_000L)
         main.post(watch)
@@ -90,16 +91,16 @@ class PairingService : Service() {
         val step = step()
         if (step == shown) return
         shown = step
-        val (title, text) = STEPS[step]
-        nm.notify(ID, note(title, text, ask = false, alert = true))
-        app.setup.pairingStatus(title, step)
+        val next = STEPS[step]
+        nm.notify(ID, note(getString(next.title), getString(next.how), ask = false, alert = true))
+        app.setup.pairingStatus(PairStatus.STEP, step)
     }
 
     private fun submit(code: String) {
         if (working || port == 0) return
         working = true
-        nm.notify(ID, note("Pairing…", null, ask = false))
-        app.setup.pairingStatus("Pairing", CODE_STEP + 1)
+        nm.notify(ID, note(getString(R.string.setup_pair_note_pairing), null, ask = false))
+        app.setup.pairingStatus(PairStatus.PAIRING, CODE_STEP + 1)
         thread {
             try {
                 app.adb.pair(port, code.filter(Char::isDigit))
@@ -108,20 +109,20 @@ class PairingService : Service() {
                 working = false
                 port = 0  // Settings closes the dialog after a failed try; wait for the next one
                 shown = 2
-                nm.notify(ID, note("Pairing didn't work", "Check the code, or open Pair device with pairing code again.", ask = false))
-                app.setup.pairingStatus("That didn't work: open Pair device with pairing code again", 2)
+                nm.notify(ID, note(getString(R.string.setup_pair_failed_title), getString(R.string.setup_pair_failed_text), ask = false))
+                app.setup.pairingStatus(PairStatus.FAILED, 2)
                 return@thread
             }
-            nm.notify(ID, note("Paired. Starting Droid's helper…", null, ask = false))
-            app.setup.pairingStatus("Starting Droid's helper", CODE_STEP + 1)
+            nm.notify(ID, note(getString(R.string.setup_pair_note_starting), null, ask = false))
+            app.setup.pairingStatus(PairStatus.STARTING_HELPER, CODE_STEP + 1)
             val error = try { app.adb.ensure(); null } catch (e: Exception) { e.message ?: e.toString() }
-            finish(if (error == null) "Droid is connected" else null, error)
+            finish(error == null, error)
             if (error == null) app.setup.comeBack()  // out of Settings: the install starts on the setup screen
         }
     }
 
-    /** Stops listening; [done] is posted as a short-lived notification, [error] goes to the setup screen. */
-    private fun finish(done: String?, error: String?) {
+    /** Stops listening; [done] (it worked) posts a short-lived notification, [error] goes to the setup screen. */
+    private fun finish(done: Boolean, error: String?) {
         main.removeCallbacks(giveUp)
         main.removeCallbacks(watch)
         discovery?.stop()
@@ -129,11 +130,11 @@ class PairingService : Service() {
         wireless?.stop()
         wireless = null
         stopForeground(STOP_FOREGROUND_REMOVE)
-        if (done != null) {
+        if (done) {
             // Droid has turned USB debugging on: adbd runs while it's on, and the helper ends when adbd does.
-            val text = "Leave Developer options and USB debugging on: Droid needs them."
+            val text = getString(R.string.setup_pair_done_text)
             nm.notify(ID + 1, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(done).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentTitle(getString(R.string.setup_pair_done_title)).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp()).setAutoCancel(true).setTimeoutAfter(60_000).build())
         }
         app.setup.pairingStatus(null, error = error)
@@ -149,11 +150,11 @@ class PairingService : Service() {
         val b = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notify).setContentTitle(title)
             .setLargeIcon(dashPortrait(Feel.NEEDS_YOU, (64 * d).toInt(), d, lightShade(this)))  // Dash, waiting on you, as in setup
             .setOngoing(true).setOnlyAlertOnce(!alert).setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Cancel", service(CANCEL, mutable = false)).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.setup_pair_action_cancel), service(CANCEL, mutable = false)).build())
         if (text != null) b.setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))  // all of it, pulled down
         if (ask) {
-            val input = RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build()
-            b.addAction(Notification.Action.Builder(null, "Enter code", service(CODE, mutable = true)).addRemoteInput(input).build())
+            val input = RemoteInput.Builder(KEY_CODE).setLabel(getString(R.string.setup_pair_input_label)).build()
+            b.addAction(Notification.Action.Builder(null, getString(R.string.setup_pair_action_enter_code), service(CODE, mutable = true)).addRemoteInput(input).build())
         }
         return b.build()
     }
@@ -190,11 +191,15 @@ class PairingService : Service() {
          */
         val STEPS = listOf(
             // (where Build number is: Samsung's in Software information; and Android 17 can't tell Droid they're on)
-            "Turn on Developer options" to (if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) "In Software information, tap Build number seven times."
-                else "Tap Build number seven times.") + " Already on? Then Settings opens right on them.",
-            "Turn on Wireless debugging" to "Allow it. Asked about this network? Tick Always allow, so it stays on after a restart.",
-            "Get a pairing code" to "Tap Wireless debugging's name, then Pair device with pairing code.",
+            PairStep(R.string.setup_pair_title_developer,
+                if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) R.string.setup_pair_how_developer_samsung else R.string.setup_pair_how_developer),
+            PairStep(R.string.setup_pair_title_wireless, R.string.setup_pair_how_wireless),
+            PairStep(R.string.setup_pair_title_code, R.string.setup_pair_how_code),
         )
+
+        /** The step the setup screen adds after [STEPS]: typing the code, which goes into Droid's notification ([CODE_STEP]). */
+        val ENTER_CODE = PairStep(R.string.setup_pair_title_enter_code, R.string.setup_pair_how_enter_code)
+
         const val CODE_STEP = 3
 
         /**
@@ -217,3 +222,6 @@ class PairingService : Service() {
         }
     }
 }
+
+/** One step in Settings: its short [title] (a pop-up's one line) and [how], what to tap. */
+class PairStep(@StringRes val title: Int, @StringRes val how: Int)

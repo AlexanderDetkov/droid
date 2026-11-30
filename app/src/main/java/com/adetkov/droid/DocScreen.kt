@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,29 +63,31 @@ fun DocScreen(backend: Backend, doc: Doc, title: String, about: String?, tag: St
 
     LaunchedEffect(Unit) {
         try { frontmatter(withContext(Dispatchers.IO) { backend.read(doc) }).let { (h, body) -> head = h; saved = body; text = body } }
-        catch (e: Exception) { error = e.message ?: "Could not read ${doc.label}" }
+        catch (e: Exception) { error = e.message ?: str(R.string.settings_doc_read_failed, doc.label) }
     }
     fun close() = if (dirty) confirmDiscard = true else onClose()
     BackHandler { close() }
 
-    if (confirmDiscard) ConfirmDialog("Discard changes?", null, "Discard", onClose, { confirmDiscard = false }, danger = true, dismiss = "Keep editing")
-    if (confirmDelete && onDelete != null) ConfirmDialog("Forget this note?", "I won't remember “$title” any more.", "Forget it", {
+    if (confirmDiscard) ConfirmDialog(stringResource(R.string.settings_doc_discard_title), null, stringResource(R.string.settings_doc_discard_confirm), onClose, { confirmDiscard = false }, danger = true,
+        dismiss = stringResource(R.string.settings_doc_keep_editing))
+    if (confirmDelete && onDelete != null) ConfirmDialog(stringResource(R.string.settings_doc_forget_title), stringResource(R.string.settings_doc_forget_text, title),
+        stringResource(R.string.settings_doc_forget_confirm), {
         scope.launch {
             try { withContext(Dispatchers.IO) { backend.delete(doc) }; haptic(); onDelete() }
-            catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Could not delete", Toast.LENGTH_SHORT).show() }
+            catch (e: Exception) { Toast.makeText(ctx, e.message ?: str(R.string.settings_doc_delete_failed_plain), Toast.LENGTH_SHORT).show() }
         }
     }, { confirmDelete = false }, danger = true)
 
     SubScreen(title, ::close, backTag = "${tag}_close", actions = {
-        if (onDelete != null && saved != null) IconBtn(R.drawable.ic_delete, "Delete", { confirmDelete = true }, Modifier.testTag("${tag}_delete"))
+        if (onDelete != null && saved != null) IconBtn(R.drawable.ic_delete, stringResource(R.string.settings_doc_delete), { confirmDelete = true }, Modifier.testTag("${tag}_delete"))
         Text(
-            "Save",
+            stringResource(R.string.settings_doc_save),
             Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(if (dirty) P.call else P.raised)
                 .clickable(enabled = dirty) {
                     val t = text
                     scope.launch {
                         try { withContext(Dispatchers.IO) { backend.write(doc, head + t) }; saved = t; haptic(); onClose() }
-                        catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Could not save", Toast.LENGTH_SHORT).show() }
+                        catch (e: Exception) { Toast.makeText(ctx, str(R.string.settings_doc_save_failed), Toast.LENGTH_SHORT).show() }
                     }
                 }
                 .padding(horizontal = 16.dp, vertical = 8.dp).testTag("${tag}_save"),
@@ -115,6 +119,7 @@ fun DocScreen(backend: Backend, doc: Doc, title: String, about: String?, tag: St
  */
 @Composable
 fun KnowScreen(backend: Backend, onBack: () -> Unit, onInstructions: () -> Unit) {
+    val ctx = LocalContext.current
     var open by remember { mutableStateOf<Note?>(null) }
     var version by remember { mutableIntStateOf(0) }  // reloads after a note was changed or forgotten
     var told by remember { mutableStateOf<String?>(null) }
@@ -126,30 +131,30 @@ fun KnowScreen(backend: Backend, onBack: () -> Unit, onInstructions: () -> Unit)
                 told = frontmatter(backend.read(Doc.INSTRUCTIONS)).second.trim()
                 notes = backend.memory()
             }
-        } catch (e: Exception) { error = e.message ?: "Could not read what I know" }
+        } catch (e: Exception) { error = e.message ?: str(R.string.settings_know_read_failed) }
     }
     open?.let { n ->
         val done: () -> Unit = { open = null; version++ }
         return DocScreen(backend, n.doc, n.title, null, "note", done, onDelete = done)
     }
-    SubScreen("What I know about you", onBack, backTag = "know_close") {
+    SubScreen(stringResource(R.string.settings_know_screen_title), onBack, backTag = "know_close") {
         LazyColumn(Modifier.fillMaxSize().testTag("know"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             item("told") {
-                KitLabel("What you told me", Modifier.padding(top = 0.dp))
+                KitLabel(stringResource(R.string.settings_know_told_label), Modifier.padding(top = 0.dp))
                 Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.surface).clickable(onClick = onInstructions)
                     .padding(horizontal = 18.dp, vertical = 16.dp).testTag("instructions")) {
-                    Text(told?.ifBlank { "Nothing yet. Tell me about yourself, the people and apps you use, and how you like things done." } ?: "…",
+                    Text(told?.ifBlank { stringResource(R.string.settings_know_told_empty) } ?: "…",
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    Text("I read this before every task. Tap to change it.", Modifier.padding(top = 10.dp),
+                    Text(stringResource(R.string.settings_know_told_hint), Modifier.padding(top = 10.dp),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
                 }
             }
-            item("learned") { KitLabel("What I've learned") }
+            item("learned") { KitLabel(stringResource(R.string.settings_know_learned_label)) }
             val list = notes
             when {
                 error != null -> item("error") { Text(error!!, Modifier.padding(vertical = 16.dp), color = P.muted) }
                 list == null -> item("loading") { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Busy(size = 24.dp) } }
-                list.isEmpty() -> item("none") { Text("Nothing yet. I keep notes myself as I work, and they show up here.", Modifier.padding(start = 4.dp, top = 8.dp),
+                list.isEmpty() -> item("none") { Text(stringResource(R.string.settings_know_learned_empty), Modifier.padding(start = 4.dp, top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted) }
                 else -> itemsIndexed(list, key = { _, n -> n.doc.path }) { i, n ->
                     KitRow(n.title, Modifier.testTag("note"), sub = n.about.ifEmpty { null }, lead = { IconTile(R.drawable.ic_notes) }, line = i > 0,

@@ -5,6 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamTest {
+    init { English.use() }
+
     private val sid = "a7542358-62cc-4a9a-b240-5554ffd5c592"
     private val sample = listOf(
         "garbage line",
@@ -36,7 +38,7 @@ class StreamTest {
             """{"type":"result","subtype":"success","is_error":false,"result":"","session_id":"$sid"}""",
         ))
         assertEquals(listOf(Kind.USER, Kind.STEP, Kind.AGENT), c.messages.map { it.kind })
-        assertEquals(COMPACTING, c.messages[1].text)
+        assertEquals("Summing up our chat so far, to make room", c.messages[1].text)
         assertEquals("Made room: I summed up this chat so far (893k → 12k tokens).", c.messages[2].text)
         assertEquals("My memory of this chat was full, so I summed it up.", compactedText(Ev.Compacted(auto = true, before = 0, after = 0)))
     }
@@ -116,7 +118,7 @@ class StreamTest {
 
     @Test fun newSessionIsAStep() {
         val evs = parseLine("""{"type":"agent","pid":1,"display":16,"port":8716,"token":"ab","new_session":true}""")
-        assertEquals(listOf(Ev.Agent(1, 8716, "ab"), Ev.Step(NEW_SESSION)), evs)
+        assertEquals(listOf(Ev.Agent(1, 8716, "ab"), Ev.Step("New session: the agent doesn't remember this chat's earlier messages")), evs)
         assertEquals(listOf(Ev.Agent(1, 8716, "ab")), parseLine("""{"type":"agent","pid":1,"display":16,"port":8716,"token":"ab","new_session":false}"""))
     }
 

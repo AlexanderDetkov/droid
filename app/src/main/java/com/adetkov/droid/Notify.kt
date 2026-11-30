@@ -95,11 +95,11 @@ object Notify {
     @Volatile private var channelsMade = false
 
     /** Its channels, made once a process (Android keeps them). */
-    private fun channels(nm: NotificationManager) {
+    private fun channels(ctx: Context, nm: NotificationManager) {
         if (channelsMade) return
-        nm.createNotificationChannel(NotificationChannel(CH, "From Droid", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(CH_QUIET, "From Droid, quietly", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_URGENT, "From Droid, urgent", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH, ctx.getString(R.string.settings_channel_from_droid), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_QUIET, ctx.getString(R.string.settings_channel_from_droid_quiet), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_URGENT, ctx.getString(R.string.settings_channel_from_droid_urgent), NotificationManager.IMPORTANCE_HIGH))
         nm.deleteNotificationChannel("pages")  // pages as notifications, before droid notify
         channelsMade = true
     }
@@ -110,7 +110,7 @@ object Notify {
         val c = app.store.get(conv) ?: return
         val id = o.optString("id")
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        channels(nm)
+        channels(ctx, nm)
         val ch = when (o.optString("level")) { "quiet" -> CH_QUIET; "urgent" -> CH_URGENT; else -> CH }
         val feel = o.optString("feel").takeIf { it.isNotEmpty() }?.let(Feel::of) ?: lastMood(c.messages)?.feel ?: Feel.IDLE
         val d = ctx.resources.displayMetrics.density
@@ -159,8 +159,8 @@ object Notify {
                 .setAuthenticationRequired(what != "dismiss:").build())  // nothing acts from the lock screen
         }
         o.optString("reply").takeIf { o.has("reply") }?.let { hint ->
-            val input = RemoteInput.Builder(REPLY).setLabel(hint.ifEmpty { "Reply" }).build()
-            b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_send), "Reply", pi(9, "Reply", "", mutable = true))
+            val input = RemoteInput.Builder(REPLY).setLabel(hint.ifEmpty { ctx.getString(R.string.settings_notify_reply) }).build()
+            b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_send), ctx.getString(R.string.settings_notify_reply), pi(9, "Reply", "", mutable = true))
                 .addRemoteInput(input).setAuthenticationRequired(true).build())
         }
         nm.notify(nid(conv, id), b.build())

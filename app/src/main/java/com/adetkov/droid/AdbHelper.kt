@@ -76,8 +76,8 @@ class AdbHelper(private val app: Context) {
     }
 
     private fun start(ask: Boolean): BridgeClient {
-        if (!paired) throw IOException("Pair Droid with Wireless debugging first")
-        if (!canDiscover) throw IOException(NO_LOCAL_NETWORK)
+        if (!paired) throw HelperException(R.string.setup_problem_not_paired)
+        if (!canDiscover) throw HelperException(R.string.setup_problem_no_local_network)
         val cr = app.contentResolver
         // Every port announced: after Wireless debugging restarts, mDNS can still announce its old port beside the new
         // one, and the old one refuses
@@ -97,27 +97,27 @@ class AdbHelper(private val app: Context) {
                 false -> null
             }
             if (port == null && said == true) {
-                if (!onWifi()) throw IOException(NO_WIFI)
-                throw IOException("Wireless debugging didn't answer; check that it's on")
+                if (!onWifi()) throw HelperException(R.string.setup_problem_no_wifi)
+                throw HelperException(R.string.setup_problem_no_answer)
             }
             if (port == null) {
-                if (!onWifi()) throw IOException(NO_WIFI)
-                if (!canToggle) throw IOException("Turn on Wireless debugging in Developer options")
+                if (!onWifi()) throw HelperException(R.string.setup_problem_no_wifi)
+                if (!canToggle) throw HelperException(R.string.setup_problem_turn_on)
                 // On a Wi-Fi it doesn't trust yet, Android asks whether to allow Wireless debugging, and after a restart
                 // nobody may be there to answer: ask once per Wi-Fi connection, and again only when the owner taps Start.
-                if (!ask && wifiConnection() == prefs.getString(UNTRUSTED, null)) throw IOException(UNTRUSTED_WIFI)
+                if (!ask && wifiConnection() == prefs.getString(UNTRUSTED, null)) throw HelperException(R.string.setup_problem_untrusted_wifi)
                 Settings.Global.putInt(cr, DevSettings.ADB_WIFI, 1)
                 turnedOn = true
                 port = found.poll(20, java.util.concurrent.TimeUnit.SECONDS)
                 if (port == null) {
-                    if (!onWifi()) throw IOException(NO_WIFI)
+                    if (!onWifi()) throw HelperException(R.string.setup_problem_no_wifi)
                     // Android switched it straight back off to ask, and nobody allowed it (yet): where Android won't say
                     // whether it's on, that's the likeliest
                     if (DevSettings.read(app, DevSettings.ADB_WIFI) != true) {
                         prefs.edit { putString(UNTRUSTED, wifiConnection()) }
-                        throw IOException(UNTRUSTED_WIFI)
+                        throw HelperException(R.string.setup_problem_untrusted_wifi)
                     }
-                    throw IOException("Wireless debugging didn't answer; check that it's on")
+                    throw HelperException(R.string.setup_problem_no_answer)
                 }
             }
             val tried = mutableSetOf<Int>()
@@ -129,7 +129,7 @@ class AdbHelper(private val app: Context) {
                     Log.i(TAG, "port $port refused, trying another")
                     tried += port!!
                     port = generateSequence { found.poll(5, java.util.concurrent.TimeUnit.SECONDS) }.firstOrNull { it !in tried }
-                        ?: throw IOException("Wireless debugging didn't answer. Turn it off and on again in Developer options.")
+                        ?: throw HelperException(R.string.setup_problem_no_answer_restart)
                 }
             }
             started
@@ -143,8 +143,7 @@ class AdbHelper(private val app: Context) {
         Thread.sleep(1_000)
         if (client.ping() == null) {
             client.quit()
-            throw IOException("Droid's helper stopped right after it started. Check that USB debugging is on in Developer " +
-                "options: Android stops adbd, and the helper with it, when neither USB nor Wireless debugging is on.")
+            throw HelperException(R.string.setup_problem_stopped)
         }
         prefs.edit { putInt(PORT, client.port); putString(TOKEN, client.token); remove(UNTRUSTED) }
         Log.i(TAG, "helper started on port ${client.port}")
@@ -166,9 +165,9 @@ class AdbHelper(private val app: Context) {
         val proven = runCatching { proof?.takeIf { it.exists() }?.readText()?.trim() == nonce }.getOrDefault(false) ||
             HelperProof.await(nonce, 3000)
         proof?.delete()
-        if (!proven) throw IOException("Something other than Android's adbd answered on port $port")
+        if (!proven) throw HelperException(R.string.setup_problem_not_adbd, port)
         val bridgePort = Regex("(?m)^port=(\\d+)").find(out)?.groupValues?.get(1)?.toInt()
-            ?: throw IOException("Droid's helper didn't start:\n${out.takeLast(800)}")
+            ?: throw HelperException(R.string.setup_problem_did_not_start, out.takeLast(800))
         return BridgeClient(bridgePort, token)
     }
 
@@ -212,12 +211,6 @@ class AdbHelper(private val app: Context) {
     companion object {
         /** Manifest.permission.ACCESS_LOCAL_NETWORK, Android 17. */
         const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-        const val NO_LOCAL_NETWORK = "Allow Droid to find devices on your local network (Android asks when you tap Pair or Start): " +
-            "that's how it finds Wireless debugging on this phone."
-        // (a first sentence short enough for Dash to say; the rest goes under him)
-        private const val NO_WIFI = "I need Wi-Fi to start Wireless debugging. Connect to Wi-Fi and I'll start by myself."
-        private const val UNTRUSTED_WIFI = "Wireless debugging needs your OK on this Wi-Fi. Tap Start in Setup, tick Always " +
-            "allow on this network, then Allow."
         private const val TAG = "DroidAdb"
         private const val SERVER = "server"
         private const val PORT = "port"

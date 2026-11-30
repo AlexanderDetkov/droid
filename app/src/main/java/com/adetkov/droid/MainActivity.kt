@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.CompositionLocalProvider
@@ -245,7 +246,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                     if (aloud) { speakAfter += id; speaker.prepare() }
                 }
             },
-            onNothing = { draft = typed; app.runner.dropWarm(); toast("Didn't catch that") },
+            onNothing = { draft = typed; app.runner.dropWarm(); toast(str(R.string.chat_didnt_catch)) },
             onError = { draft = typed; app.runner.dropWarm(); toast(it) },
         )
     }
@@ -282,7 +283,7 @@ private fun Root(request: Request?, modifier: Modifier) {
         haptic()
         val c = app.store.get(id) ?: return
         app.prefs.setNotNow(id, c.messages.lastOrNull()?.ts ?: 0L)
-        snack = Snack("Not now: " + appName(c), undo = { app.prefs.clearNotNow(id) })
+        snack = Snack(str(R.string.chat_not_now_snack, appName(c)), undo = { app.prefs.clearNotNow(id) })
     }
 
     /**
@@ -339,30 +340,30 @@ private fun Root(request: Request?, modifier: Modifier) {
         if (!HomeDay.due(homeOn, made, p.homeAsked)) return@LaunchedEffect
         if (chat != null && chat.id in app.runner.running.value) return@LaunchedEffect
         p.homeAsked = System.currentTimeMillis()
-        startTask(ctx, chat?.id, HomeDay.REQUEST, via = HomeDay.VIA)?.let { p.homeChat = it }
+        startTask(ctx, chat?.id, str(R.string.chat_home_request), via = HomeDay.VIA)?.let { p.homeChat = it }
     }
 
     // Sheets: a chat's menu, and the questions it asks
     toDelete?.let { c ->
-        ConfirmDialog("Delete “${appName(c)}”?", "Its app, its pictures and what I remember of this chat go too. This can't be undone.", "Delete",
+        ConfirmDialog(stringResource(R.string.chat_delete_title, appName(c)), stringResource(R.string.chat_delete_body), stringResource(R.string.chat_delete),
             { deleteChat(ctx, c.id); if (convId == c.id) open(null) }, { toDelete = null }, danger = true)
     }
-    toRename?.let { c -> TextDialog("Rename", appName(c), "Save", { app.store.rename(c.id, it) }) { toRename = null } }
+    toRename?.let { c -> TextDialog(stringResource(R.string.chat_rename), appName(c), stringResource(R.string.chat_save), { app.store.rename(c.id, it) }) { toRename = null } }
     chatMenu?.let { c ->
         ActionSheet({ chatMenu = null }, title = appName(c)) { close ->
             val here = c.id == convId
-            if (here) SheetRow(R.drawable.ic_history, "History", { close(); toHistory() }, tag = "sheet_history")
+            if (here) SheetRow(R.drawable.ic_history, stringResource(R.string.chat_history), { close(); toHistory() }, tag = "sheet_history")
             // from the list, one that needs the owner: set it aside until there's something new
             val aside = !here && appTiles(listOf(c), runningMap.keys, null, within = Long.MAX_VALUE, notNow = notNow).firstOrNull()?.calls == true
-            if (aside) SheetRow(R.drawable.ic_s_dnd, "Not now", { setAside(c.id); close() }, tag = "sheet_not_now")
-            SheetRow(R.drawable.ic_edit, "Rename", { close(); toRename = c }, tag = "sheet_rename", line = here || aside)
-            SheetRow(if (c.pinned) R.drawable.ic_unpin else R.drawable.ic_pin, if (c.pinned) "Unpin" else "Pin",
+            if (aside) SheetRow(R.drawable.ic_s_dnd, stringResource(R.string.chat_not_now), { setAside(c.id); close() }, tag = "sheet_not_now")
+            SheetRow(R.drawable.ic_edit, stringResource(R.string.chat_rename), { close(); toRename = c }, tag = "sheet_rename", line = here || aside)
+            SheetRow(if (c.pinned) R.drawable.ic_unpin else R.drawable.ic_pin, stringResource(if (c.pinned) R.string.chat_unpin else R.string.chat_pin),
                 { app.store.setPinned(c.id, !c.pinned); close() }, tag = "sheet_pin", line = true)
             // the engine's /compact, for a chat it remembers: sums it up so it stays quick (a long chat slows every turn)
             if (here && c.sessionId != null && "compact" in commandLists[c.engine].orEmpty())
-                SheetRow(R.drawable.ic_memory, "Compact", { close(); ownerSend(ctx, c.id, "/compact") }, tag = "sheet_compact", line = true)
-            SheetRow(R.drawable.ic_share, "Share", { shareText(ctx, transcriptText(c), c.title); close() }, tag = "sheet_share", line = true)
-            SheetRow(R.drawable.ic_delete, "Delete", { close(); toDelete = c }, danger = true, tag = "sheet_delete", line = true)
+                SheetRow(R.drawable.ic_memory, stringResource(R.string.chat_compact), { close(); ownerSend(ctx, c.id, "/compact") }, tag = "sheet_compact", line = true)
+            SheetRow(R.drawable.ic_share, stringResource(R.string.chat_share), { shareText(ctx, transcriptText(c), c.title); close() }, tag = "sheet_share", line = true)
+            SheetRow(R.drawable.ic_delete, stringResource(R.string.chat_delete), { close(); toDelete = c }, danger = true, tag = "sheet_delete", line = true)
         }
     }
     comingFor?.let { which ->
@@ -374,16 +375,16 @@ private fun Root(request: Request?, modifier: Modifier) {
                 kotlin.concurrent.thread(isDaemon = true) {
                     // the agent hears it with the owner's next message in that chat, so it doesn't count on it
                     Later.cancel(ctx, p.id)?.let { app.runner.tell(p.conv, "The owner cancelled " +
-                        (if (p.note) "the notification you set for " else "the wake-up you set for ") + whenText(p.at) + ": \u201c${p.text.take(200)}\u201d.") }
+                        (if (p.note) "the notification you set for " else "the wake-up you set for ") + agentTime(p.at) + ": \u201c${p.text.take(200)}\u201d.") }
                 }
-                snack = Snack("Cancelled")
+                snack = Snack(str(R.string.chat_coming_cancelled))
                 if (items.size <= 1) comingFor = null
             })
     }
     if (attaching) AttachSheet(pickers) { attaching = false }
-    if (needVoice) ConfirmDialog("I need to download speech first",
-        "860 MB, once. It stays on your phone, so what you say isn't sent anywhere to be heard.",
-        "Download it", { go(Screen.SETUP) }, { needVoice = false }, dismiss = "Type instead", onSecondary = { typing = true })
+    if (needVoice) ConfirmDialog(stringResource(R.string.chat_need_voice_title),
+        stringResource(R.string.chat_need_voice_body, Speech.downloadMb()),
+        stringResource(R.string.chat_download_it), { go(Screen.SETUP) }, { needVoice = false }, dismiss = stringResource(R.string.chat_type_instead), onSecondary = { typing = true })
 
     // Back: from a chat home, from a search to home, from deeper screens one step toward home
     BackHandler(conv != null && screen == Screen.CHAT && !watching) { open(null) }
@@ -426,8 +427,8 @@ private fun Root(request: Request?, modifier: Modifier) {
             Screen.ACCOUNT -> AccountScreen(onBack = { screen = Screen.SETTINGS }, onSetup = { go(Screen.SETUP) })
             Screen.KNOW -> KnowScreen(app.backend, onBack = { screen = Screen.SETTINGS }, onInstructions = { go(Screen.INSTRUCTIONS) })
             Screen.VOICE_MATCH -> VoiceMatchScreen(onBack = { screen = Screen.SETTINGS }, onSetup = { go(Screen.SETUP) })
-            Screen.INSTRUCTIONS -> DocScreen(app.backend, Doc.INSTRUCTIONS, "What you told me",
-                "I read this before every task. Tell me about yourself, the people and apps you use, and how you like things done.",
+            Screen.INSTRUCTIONS -> DocScreen(app.backend, Doc.INSTRUCTIONS, stringResource(R.string.chat_instructions_title),
+                stringResource(R.string.chat_instructions_sub),
                 "instructions", onClose = { screen = returnTo })
             Screen.ABOUT -> AboutScreen(onBack = { screen = Screen.SETTINGS }, onLicenses = { screen = Screen.LICENSES })
             Screen.LICENSES -> LicensesScreen { screen = Screen.ABOUT }
@@ -445,12 +446,12 @@ private fun Root(request: Request?, modifier: Modifier) {
                     // Where you are: search and Settings on home; back, the app's name, and Stop or its menu in a chat
                     when {
                         home && query != null -> SearchRow(query.orEmpty(), { query = it }, { query = null })
-                        home -> Where(R.drawable.ic_search, "Find a chat", { query = "" }, leftTag = "search_open") {
-                            IconBtn(R.drawable.ic_settings, "Settings", { go(Screen.SETTINGS) }, Modifier.testTag("settings"), size = 48.dp)
+                        home -> Where(R.drawable.ic_search, stringResource(R.string.chat_find_a_chat), { query = "" }, leftTag = "search_open") {
+                            IconBtn(R.drawable.ic_settings, stringResource(R.string.chat_settings), { go(Screen.SETTINGS) }, Modifier.testTag("settings"), size = 48.dp)
                         }
-                        else -> Where(R.drawable.ic_back, "Back", { if (watching) watching = false else open(null) }, remember(conv, running) { chatTitle(conv, running) }) {
+                        else -> Where(R.drawable.ic_back, stringResource(R.string.chat_back), { if (watching) watching = false else open(null) }, remember(conv, running) { chatTitle(conv, running) }) {
                             if (running) StopButton(stopping = conv.id in stopping) { haptic(); stopping = stopping + conv.id; app.runner.stop(conv.id) }
-                            else IconBtn(R.drawable.ic_more, "Chat options", { chatMenu = conv }, Modifier.testTag("overflow"), size = 48.dp)
+                            else IconBtn(R.drawable.ic_more, stringResource(R.string.chat_chat_options), { chatMenu = conv }, Modifier.testTag("overflow"), size = 48.dp)
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -502,7 +503,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                             // the page that handed it over, if the agent waits on it), else it just closes.
                             key(watched) { WatchScreen(info.port, info.token, onClose = { watching = false },
                                 isUp = { convId in app.runner.screens.value }, onTouched = { convId?.let(app.runner::touched) },
-                                onDone = { val back = handoff; watching = false; if (back) convId?.let { ownerSend(ctx, it, HANDED_BACK) } },
+                                onDone = { val back = handoff; watching = false; if (back) convId?.let { ownerSend(ctx, it, str(R.string.chat_handed_back)) } },
                                 taps = remember(watched) { app.runner.taps.filter { it.first == watched }.map { it.second to it.third } },
                                 modifier = Modifier.fillMaxSize()) }
                         }
@@ -514,7 +515,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                         androidx.compose.animation.AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 }, exit = fadeOut(tween(160))) {
                             val sn = remember { mutableStateOf(snack) }.apply { if (snack != null) value = snack }.value
-                            if (sn != null) KitSnack(sn.text, action = sn.undo?.let { "Undo" }, onAction = { sn.undo?.invoke(); snack = null })
+                            if (sn != null) KitSnack(sn.text, action = sn.undo?.let { stringResource(R.string.chat_undo) }, onAction = { sn.undo?.invoke(); snack = null })
                         }
                     }
                     // The bar, except while Dash's screen is in the owner's hands (it has its own: Keyboard, Done, Back)
@@ -532,7 +533,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                         onFinishListening = voice::finish, onCancelListening = { voice.cancel(); app.runner.dropWarm(); draft = typed },
                         // typing instead of talking keeps what Dash heard
                         modifier = Modifier.navigationBarsPadding(), typing = typing, onTyping = { if (it && voice.listening) voice.cancel(); typing = it },
-                        typeOnly = !app.speech.installed,
+                        typeOnly = !setup.voice,
                         commands = commandLists[conv?.engine ?: setup.engineFor(app.prefs.engine.value)].orEmpty(),
                     )
               }

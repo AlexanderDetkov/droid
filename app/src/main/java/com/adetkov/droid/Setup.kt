@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.service.voice.VoiceInteractionService
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +44,36 @@ private const val MOUNTED = 3
 /** The agents besides Claude Code, which Setup adds on request. */
 private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
 
-/** An engine besides Claude Code: installed in the chroot, and usable (signed in, or needing no sign-in). [detail] is for the UI. */
-data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val detail: String = "Not installed")
+/**
+ * An engine besides Claude Code: installed in the chroot, usable (signed in, or needing no sign-in), and what its check
+ * said: Codex's own [line] ("Logged in using ChatGPT"), or how many provider [keys] OpenCode has.
+ */
+data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null) {
+    /** What the UI says of it, in the owner's language. */
+    val detail: String get() = when {
+        !installed -> str(R.string.setup_engine_not_installed)
+        !signedIn -> str(R.string.setup_engine_sign_in_needed)
+        line != null -> line
+        keys == null -> str(R.string.setup_engine_signed_in)
+        keys > 0 -> plural(R.plurals.setup_engine_provider_keys, keys, keys)
+        else -> str(R.string.setup_engine_free_only)
+    }
+}
+
+/** What pairing is doing now ([SetupState.pairing]; see [PairingService]), and what Setup says of it ([words]; none for [STEP]). */
+enum class PairStatus(@StringRes val words: Int?) {
+    /** Waiting on the owner to do a step in Settings, the one at [SetupState.pairStep] ([PairingService.STEPS]). */
+    STEP(null),
+    /** Waiting for the code in Droid's notification. */
+    CODE(R.string.setup_pair_status_code),
+    PAIRING(R.string.setup_pair_status_pairing),
+    STARTING_HELPER(R.string.setup_pair_status_starting),
+    /** The last try failed; the owner opens Pair device with pairing code again. */
+    FAILED(R.string.setup_pair_status_failed),
+}
+
+/** [SetupState.displayError] when the check gave no reason (the screen puts it in words; the diagnostics keep it as it is). */
+const val NO_REASON = "no reason given"
 
 /** How Droid reaches Android: as root, or as the shell user through Wireless debugging (phones without root). */
 enum class Access { ROOT, ADB }
@@ -69,7 +98,7 @@ data class SetupState(
      */
     val secureSettings: Boolean = true,
     /** Without root: what pairing is doing now (see PairingService), or null when it isn't under way. */
-    val pairing: String? = null,
+    val pairing: PairStatus? = null,
     /** Without root, while pairing: how far the owner got in Settings (see [PairingService.STEPS]). */
     val pairStep: Int = 0,
     /** The Linux environment with Claude Code. */
@@ -78,15 +107,15 @@ data class SetupState(
     val linux: Boolean = false,
     val signedIn: Boolean = false,
     val voice: Boolean = false,
-    /** Voice has the newest speech-to-text model (else [Setup.updateSpeechToText] offers it). */
-    val voiceCurrent: Boolean = true,
+    /** What the voice lacks for Droid's language, in MB ([Speech.missingMb]): 0 when it has it all. */
+    val voiceMissing: Int = 0,
     /** The voice match model. */
     val voiceMatch: Boolean = false,
     /** Droid is the digital assistant, through its [AssistService]. */
     val assistant: Boolean = false,
     /** Android hands the assistant a screenshot of the app it opens over ("Use screenshot"). */
     val screenshots: Boolean = false,
-    /** What is running now (e.g. "Installing packages"), or null. */
+    /** What is running now (e.g. "Installing packages"), in words (made when it started), or null. */
     val busy: String? = null,
     /** The sign-in page while a sign-in waits for its code. */
     val signInUrl: String? = null,
@@ -141,9 +170,10 @@ class Setup(private val app: DroidApp) {
     /** Until a check reaches Android, what the last one that did found. */
     val state = MutableStateFlow(SetupState(
         access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false), signedIn = prefs.getBoolean("signedIn", false),
-        email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value,
-        others = OTHERS.filter { prefs.contains("${it.id}.detail") }.associateWith {
-            EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false), prefs.getString("${it.id}.detail", null).orEmpty())
+        email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
+        others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
+            EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
+                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 })
         },
     ))
     private val host get() = app.host
@@ -179,14 +209,14 @@ class Setup(private val app: DroidApp) {
     fun pair() {
         DevSettings.wirelessSeen = null  // (an earlier look's may be over; the pairing's own says, see PairingService)
         val step = PairingService.step(app)
-        state.update { it.copy(error = null, pairing = PairingService.STEPS[step].first, pairStep = step) }
+        state.update { it.copy(error = null, pairing = PairStatus.STEP, pairStep = step) }
         PairingService.start(app)
     }
 
     fun cancelPairing() = PairingService.cancel(app)
 
     /** Called by [PairingService] with what it's doing and how far the owner got, or null when it's over (then [error], if it failed). */
-    fun pairingStatus(status: String?, step: Int? = null, error: String? = null) {
+    fun pairingStatus(status: PairStatus?, step: Int? = null, error: String? = null) {
         state.update { it.copy(pairing = status, pairStep = step ?: it.pairStep, error = error ?: it.error) }
         if (status == null) refresh()
     }
@@ -204,14 +234,14 @@ class Setup(private val app: DroidApp) {
     val autoInstall get() = !prefs.getBoolean("removed", false)
 
     /** Starts Droid's helper now (phones without root), e.g. after the phone restarted while away from Wi-Fi. */
-    fun startHelper() = step("Starting Droid's helper") { check(ask = true) }
+    fun startHelper() = step(R.string.setup_busy_helper) { check(ask = true) }
 
     /**
      * Switches between root and Wireless debugging (the shell user, proot). Each has its own Linux, sign-in and chat
      * history; a chat from the other one goes on in a new session (see phone-agent).
      */
-    fun setAccess(a: Access) = step("Switching") {
-        if (app.runner.running.value.isNotEmpty()) throw IOException("Stop the running chats first")
+    fun setAccess(a: Access) = step(R.string.setup_busy_switching) {
+        if (app.runner.running.value.isNotEmpty()) throw IOException(str(R.string.setup_err_stop_chats))
         app.runner.closeScreens()  // held screens and a warm run belong to the old way in
         app.runner.dropWarm()
         synchronized(checking) {  // a check under way for the old one finishes first
@@ -227,20 +257,20 @@ class Setup(private val app: DroidApp) {
     }
 
     /** Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB). */
-    fun install() = step("Checking") {
+    fun install() = step(R.string.setup_busy_checking) {
         val h = host
         var tarball: File? = null
         if (run("test -x ${h.rootfs}/bin/busybox").code != 0) {
-            busy("Downloading Alpine Linux")
+            busy(R.string.setup_busy_alpine)
             tarball = File(scratch(), "alpine.tar.gz").also { downloadAlpine(it) }
         }
         val src = unpackAssets()
         File(src, "resolv.conf").apply { writeText(resolvConf(networkDns(app), readText())) }
         try {
             val r = run("sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
-                if (line.startsWith("step: ")) busy(line.removePrefix("step: "))
+                if (line.startsWith("step: ")) busy(installStep(line.removePrefix("step: ")))
             })
-            if (r.code != 0) throw installFailed("Setup failed (exit ${r.code}).", r.code, r.out)
+            if (r.code != 0) throw installFailed(str(R.string.setup_err_setup_failed, r.code), r.code, r.out)
         } finally {
             tarball?.delete()
         }
@@ -253,7 +283,7 @@ class Setup(private val app: DroidApp) {
      * `$BROWSER`), and signing in there comes back to it on localhost by itself. It also prints a page for signing in
      * elsewhere, which goes to [SetupState.signInUrl]; that one shows a code, which [submitCode] passes on.
      */
-    fun signIn(console: Boolean) = step("Starting sign-in") {
+    fun signIn(console: Boolean) = step(R.string.setup_busy_sign_in) {
         putBin(unpackAssets(), "droid-browser")  // an install from before it had one gets it now
         val p = host.exec("${host.base}/enter.sh BROWSER=/usr/local/bin/droid-browser claude auth login${if (console) " --console" else ""}")
         signIn = p
@@ -273,8 +303,8 @@ class Setup(private val app: DroidApp) {
             signIn = null
             state.update { it.copy(signInUrl = null) }
         }
-        if (codeRefused) { codeRefused = false; throw IOException("That code didn't work. Tap Open Claude for a new one.") }
-        if (code != 0 && !signInCancelled) throw IOException(out.lines().lastOrNull { it.isNotBlank() }?.substringAfter("> ") ?: "Sign-in failed")
+        if (codeRefused) { codeRefused = false; throw IOException(str(R.string.setup_err_code_refused)) }
+        if (code != 0 && !signInCancelled) throw out.lines().lastOrNull { it.isNotBlank() }?.substringAfter("> ")?.let(::IOException) ?: IOException(str(R.string.setup_err_sign_in_failed))
         check()
         if (code == 0 && state.value.signedIn) comeBack()  // from the browser, where signing in finished
     }
@@ -283,7 +313,7 @@ class Setup(private val app: DroidApp) {
      * Codex's ChatGPT sign-in by device code: `codex login --device-auth` prints a page and a one-time code, then waits
      * until the code is entered there (on this phone or any other device). Nothing to paste back.
      */
-    fun signInCodex() = step("Starting sign-in") {
+    fun signInCodex() = step(R.string.setup_busy_sign_in) {
         val p = host.exec("${host.base}/enter.sh codex login --device-auth")
         p.outputStream.close()
         signIn = p
@@ -304,24 +334,24 @@ class Setup(private val app: DroidApp) {
             signIn = null
             state.update { it.copy(signInUrl = null, deviceCode = null) }
         }
-        if (code != 0 && !signInCancelled) throw IOException(out.lines().lastOrNull { it.isNotBlank() } ?: "Sign-in failed")
+        if (code != 0 && !signInCancelled) throw out.lines().lastOrNull { it.isNotBlank() }?.let(::IOException) ?: IOException(str(R.string.setup_err_sign_in_failed))
         check()
         if (code == 0 && state.value.others[Engine.CODEX]?.signedIn == true) comeBack()  // from the browser, where the code went in
     }
 
     /** Signs Codex in with an OpenAI API key (billed per use), which `codex login --with-api-key` reads from stdin. */
-    fun codexApiKey(key: String) = step("Saving the key") {
+    fun codexApiKey(key: String) = step(R.string.setup_busy_saving_key) {
         val r = run("${host.base}/enter.sh codex login --with-api-key", stdin = key.trim() + "\n")
-        if (r.code != 0) throw IOException(r.out.lines().lastOrNull { it.isNotBlank() } ?: "Could not save the key")
+        if (r.code != 0) throw r.out.lines().lastOrNull { it.isNotBlank() }?.let(::IOException) ?: IOException(str(R.string.setup_err_key_not_saved))
         check()
     }
 
     /** Saves an API key for an OpenCode provider (e.g. "anthropic", "openai", "google", "openrouter") in its auth.json. */
-    fun openCodeKey(provider: String, key: String) = step("Saving the key") {
+    fun openCodeKey(provider: String, key: String) = step(R.string.setup_busy_saving_key) {
         val id = provider.trim().lowercase()
-        if (!Regex("[a-z0-9][a-z0-9._-]{0,40}").matches(id)) throw IOException("A provider id is like anthropic, openai, google or openrouter")
+        if (!Regex("[a-z0-9][a-z0-9._-]{0,40}").matches(id)) throw IOException(str(R.string.setup_err_provider_id))
         val r = run("${host.base}/enter.sh python3 -I -c '$SAVE_KEY' $id", stdin = key.trim() + "\n")
-        if (r.code != 0) throw IOException(r.out.lines().lastOrNull { it.isNotBlank() } ?: "Could not save the key")
+        if (r.code != 0) throw r.out.lines().lastOrNull { it.isNotBlank() }?.let(::IOException) ?: IOException(str(R.string.setup_err_key_not_saved))
         check()
     }
 
@@ -330,10 +360,10 @@ class Setup(private val app: DroidApp) {
      * Only that, not a whole Update, whose package upgrades and Claude Code update have nothing to do with it. Its
      * installer goes in first, as this app has it, by rename as install.sh puts it.
      */
-    fun installEngine(e: Engine) = step("Installing ${e.label}") {
+    fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) {
         putBin(unpackAssets(), "droid-install-engine")
         val r = run("${host.base}/enter.sh droid-install-engine ${e.id}")
-        if (r.code != 0) throw installFailed("Could not install ${e.label} (exit ${r.code}).", r.code, r.out)
+        if (r.code != 0) throw installFailed(str(R.string.setup_err_install_failed, e.label, r.code), r.code, r.out)
         check()
     }
 
@@ -341,12 +371,12 @@ class Setup(private val app: DroidApp) {
     private fun putBin(src: File, name: String) {
         val bin = "${host.rootfs}/usr/local/bin/$name"
         val r = run("cp ${src.path}/bin/$name $bin.new && chmod 755 $bin.new && mv $bin.new $bin")
-        if (r.code != 0) throw IOException("Could not update $name (exit ${r.code}).\n\n${r.out.takeLast(1500)}")
+        if (r.code != 0) throw IOException(str(R.string.setup_err_update_failed, name, r.code) + "\n\n" + r.out.takeLast(1500))
     }
 
     fun submitCode(code: String) {
         val p = signIn ?: return
-        busy("Signing in")
+        busy(R.string.setup_busy_signing_in)
         scope.launch {
             try { p.outputStream.use { it.write((code.trim() + "\n").toByteArray()) } } catch (_: IOException) {}
             // A code Claude Code takes signs in within seconds; one it doesn't leaves it waiting on and on, so end that
@@ -373,31 +403,33 @@ class Setup(private val app: DroidApp) {
      */
     fun finish(assistant: Boolean, voice: Boolean) {
         if (!assistant && !voice) return
-        step(if (assistant) "Setting the assistant" else "Downloading voice") {
+        step(if (assistant) R.string.setup_busy_assistant else R.string.setup_busy_voice) {
             val failed = if (assistant) runCatching { setAssistant() }.exceptionOrNull() else null
-            if (voice) { busy("Downloading voice"); fetchVoice() }
+            if (voice) { busy(R.string.setup_busy_voice); fetchVoice() }
             failed?.let { throw it }
             check()
         }
     }
 
-    /** On-device speech: Silero VAD, Parakeet Unified EN 0.6B (speech-to-text), Smart Turn, Pocket TTS (voice). About 860 MB. */
-    fun downloadVoice() = step("Downloading voice") { fetchVoice(); check() }
+    /** On-device speech: Silero VAD, speech-to-text for Droid's language ([SpeechToText]), Smart Turn, Pocket TTS (voice). */
+    fun downloadVoice() = step(R.string.setup_busy_voice) { fetchVoice(); check() }
 
-    /** Brings speech-to-text up to [Speech.current] (about 500 MB): the newer model and Smart Turn, keeping the rest of the voice. */
-    fun updateSpeechToText() = step("Downloading speech-to-text") {
+    /**
+     * Brings the voice up to Droid's language ([Speech.missingMb]): its speech-to-text model (a newer one, or the owner
+     * changed the language), Smart Turn, and in English Pocket TTS, keeping the rest.
+     */
+    fun updateSpeechToText() = step(R.string.setup_busy_speech_to_text) {
         val models = app.speech.dir
         if (!models.resolve(Speech.TURN).isFile) fetchTurn(models)
-        val dir = models.resolve("parakeet")
-        if (!app.speech.current) {
+        if (Language.english() && !app.speech.speaks) fetchPocket(models, str(R.string.setup_progress_speech_to_text))
+        val dir = models.resolve(Speech.STT)
+        if (app.speech.missingMb() > 0) {
             val tmp = File(dir.path + ".new").apply { deleteRecursively(); mkdirs() }
             try {
-                fetch("$SHERPA/asr-models/${Speech.ASR}.tar.bz2", "Speech-to-text") { untarBz2(it, tmp) }
-                File(tmp, "test_wavs").deleteRecursively()
-                File(tmp, "model.txt").writeText(Speech.ASR)
+                fetchSpeechToText(tmp, str(R.string.setup_progress_speech_to_text))
                 app.speech.release(wait = true)
                 dir.deleteRecursively()
-                if (!tmp.renameTo(dir)) throw IOException("Could not move the speech-to-text model into place")
+                if (!tmp.renameTo(dir)) throw IOException(str(R.string.setup_err_move_speech_to_text))
             } finally {
                 tmp.deleteRecursively()
             }
@@ -405,12 +437,28 @@ class Setup(private val app: DroidApp) {
         check()
     }
 
+    /** The speech-to-text model for Droid's language as [to], marked with its name ([Speech.MARKER]). */
+    private fun fetchSpeechToText(to: File, label: String) {
+        val m = SpeechToText.wanted()
+        fetch("$SHERPA/asr-models/${m.archive}.tar.bz2", label) { untarBz2(it, to) }
+        File(to, "test_wavs").deleteRecursively()
+        File(to, "model.txt").writeText(m.archive)
+    }
+
+    /** Pocket TTS, Droid's English voice, into [dir]`/pocket`, with the voice it imitates. */
+    private fun fetchPocket(dir: File, label: String) {
+        val to = File(dir, "pocket")
+        fetch("$SHERPA/tts-models/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", label) { untarBz2(it, to) }
+        File(to, "test_wavs/bria.wav").renameTo(File(to, "voice.wav"))
+        File(to, "test_wavs").deleteRecursively()
+    }
+
     /** Smart Turn into [dir], checked against its SHA-256. */
-    private fun fetchTurn(dir: File, label: String = "Speech-to-text") {
+    private fun fetchTurn(dir: File, label: String = str(R.string.setup_progress_speech_to_text)) {
         val tmp = File(dir, Speech.TURN + ".new")
         try {
-            if (download(Speech.TURN_URL, tmp, label) != Speech.TURN_SHA256) throw IOException("Smart Turn download is corrupt, try again")
-            if (!tmp.renameTo(File(dir, Speech.TURN))) throw IOException("Could not move Smart Turn into place")
+            if (download(Speech.TURN_URL, tmp, label) != Speech.TURN_SHA256) throw IOException(str(R.string.setup_err_turn_corrupt))
+            if (!tmp.renameTo(File(dir, Speech.TURN))) throw IOException(str(R.string.setup_err_move_turn))
         } finally {
             tmp.delete()
         }
@@ -420,32 +468,30 @@ class Setup(private val app: DroidApp) {
         val dir = app.speech.dir
         val tmp = File(dir.path + ".new").apply { deleteRecursively(); mkdirs() }
         try {
-            download("$SHERPA/asr-models/silero_vad.onnx", File(tmp, "silero_vad.onnx"), "Voice 1/4")
-            fetch("$SHERPA/asr-models/${Speech.ASR}.tar.bz2", "Voice 2/4") { untarBz2(it, File(tmp, "parakeet")) }
-            File(tmp, Speech.MARKER).writeText(Speech.ASR)
-            fetchTurn(tmp, "Voice 3/4")
-            fetch("$SHERPA/tts-models/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", "Voice 4/4") { untarBz2(it, File(tmp, "pocket")) }
-            File(tmp, "pocket/test_wavs/bria.wav").renameTo(File(tmp, "pocket/voice.wav"))  // the voice it imitates
-            listOf("parakeet/test_wavs", "pocket/test_wavs").forEach { File(tmp, it).deleteRecursively() }
+            val parts = if (Language.english()) 4 else 3
+            download("$SHERPA/asr-models/${Speech.VAD}", File(tmp, Speech.VAD), str(R.string.setup_progress_voice_part, 1, parts))
+            fetchSpeechToText(File(tmp, Speech.STT), str(R.string.setup_progress_voice_part, 2, parts))
+            fetchTurn(tmp, str(R.string.setup_progress_voice_part, 3, parts))
+            if (parts == 4) fetchPocket(tmp, str(R.string.setup_progress_voice_part, 4, parts))
             app.speech.release()
             dir.deleteRecursively()
-            if (!tmp.renameTo(dir)) throw IOException("Could not move the voice models into place")
+            if (!tmp.renameTo(dir)) throw IOException(str(R.string.setup_err_move_voice))
         } finally {
-            tmp.deleteRecursively()  // what a failed download left, up to 860 MB (once moved into place, nothing)
+            tmp.deleteRecursively()  // what a failed download left, up to a gigabyte (once moved into place, nothing)
         }
     }
 
     /** The voice match model (NVIDIA TitaNet small), checked against its SHA-256. */
-    fun downloadVoiceMatch() = step("Downloading voice match") {
+    fun downloadVoiceMatch() = step(R.string.setup_busy_voice_match) {
         val model = app.voiceMatch.model
         val tmp = File(model.path + ".new").apply { parentFile?.mkdirs() }
         try {
             // "recongition" is the release tag's own spelling.
-            if (download("$SHERPA/speaker-recongition-models/${VoiceMatch.MODEL}", tmp, "Voice match") != VoiceMatch.MODEL_SHA256) {
-                throw IOException("Voice match download is corrupt (checksum mismatch)")
+            if (download("$SHERPA/speaker-recongition-models/${VoiceMatch.MODEL}", tmp, str(R.string.setup_progress_voice_match)) != VoiceMatch.MODEL_SHA256) {
+                throw IOException(str(R.string.setup_err_voice_match_corrupt))
             }
             app.voiceMatch.release()
-            if (!tmp.renameTo(model)) throw IOException("Could not move the voice match model into place")
+            if (!tmp.renameTo(model)) throw IOException(str(R.string.setup_err_move_voice_match))
         } finally {
             tmp.delete()  // what a failed download left
         }
@@ -456,7 +502,7 @@ class Setup(private val app: DroidApp) {
      * Makes Droid the digital assistant (long-press power), as root or the shell user: Android has no prompt for this role. Also
      * turns on Android's "Use screenshot" for it, so the panel gets the app it was opened over.
      */
-    fun makeAssistant() = step("Setting the assistant") { setAssistant(); check() }
+    fun makeAssistant() = step(R.string.setup_busy_assistant) { setAssistant(); check() }
 
     private suspend fun setAssistant() {
         val role = RoleManager.ROLE_ASSISTANT
@@ -464,7 +510,7 @@ class Setup(private val app: DroidApp) {
         // Holding the role from before Droid had its assistant service: adding it again changes nothing, so drop it first.
         val reset = if (roleHeld() && !serviceActive()) "cmd role remove-role-holder $role $pkg; " else ""
         val r = run("${reset}cmd role add-role-holder $role $pkg && ${screenshotsCmd(true)}")
-        if (r.code != 0) throw IOException(r.out.ifBlank { "Could not set the assistant" })
+        if (r.code != 0) throw r.out.ifBlank { null }?.let(::IOException) ?: IOException(str(R.string.setup_err_assistant))
         for (i in 1..20) if (serviceActive()) break else delay(100)  // Android switches to it in the background
     }
 
@@ -489,12 +535,12 @@ class Setup(private val app: DroidApp) {
      * Deletes the Linux environment (chats' transcripts, sign-in and instructions included). Not while tasks run. With
      * root, the one Droid uses through Wireless debugging goes too: Remove is the step before uninstalling Droid.
      */
-    fun remove() = step("Removing") {
-        if (app.runner.running.value.isNotEmpty()) throw IOException("Stop the running chats first")
+    fun remove() = step(R.string.setup_busy_removing) {
+        if (app.runner.running.value.isNotEmpty()) throw IOException(str(R.string.setup_err_stop_chats))
         // Screens held open after an answer: their agents exit once told to.
         app.runner.closeScreens()
         for (i in 0 until 100) { if (app.runner.screens.value.isEmpty()) break; delay(100) }
-        if (app.runner.screens.value.isNotEmpty()) throw IOException("Droid's screens are still closing; try again in a moment")
+        if (app.runner.screens.value.isNotEmpty()) throw IOException(str(R.string.setup_err_screens_closing))
         app.runner.dropWarm()?.join()  // it removes its display and association on the way out
         val h = host
         val r = if (h == RootHost) {
@@ -507,8 +553,8 @@ class Setup(private val app: DroidApp) {
         }
         when (r.code) {
             0 -> prefs.edit { putBoolean("removed", true) }  // no install by itself on the setup screen that follows
-            MOUNTED -> throw IOException("Something is mounted under ${h.base}; restart the phone and try again")
-            else -> throw IOException("Could not remove Droid's Linux (exit ${r.code}).\n\n${r.out.takeLast(1500)}")
+            MOUNTED -> throw IOException(str(R.string.setup_err_mounted, h.base))
+            else -> throw IOException(str(R.string.setup_err_remove_failed, r.code) + "\n\n" + r.out.takeLast(1500))
         }
         check()
     }
@@ -557,7 +603,7 @@ class Setup(private val app: DroidApp) {
         fun value(key: String) = lines.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
         val notes = lines.filter { it.startsWith("note=") }.map { it.removePrefix("note=") }
         return when {
-            value("error") != null -> DisplayCheck(value("error")!!.ifBlank { "no reason given" }, notes)
+            value("error") != null -> DisplayCheck(value("error")!!.ifBlank { NO_REASON }, notes)
             value("answered") != null -> DisplayCheck(null, notes)
             else -> null
         }
@@ -577,11 +623,11 @@ class Setup(private val app: DroidApp) {
                 val ok = r.code == 0
                 // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
                 last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
-                    ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() ?: "Signed in" else "Installed, sign-in needed")
+                    ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
             } else {
                 // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
                 val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                EngineStatus(true, true, if (n > 0) "Installed, $n provider key${if (n == 1) "" else "s"}" else "Installed, free models only until you add a key")
+                EngineStatus(true, true, keys = n)
             }
             1 -> {}  // not installed
             else -> last[e]?.let { out[e] = it }  // no answer (the helper, say): what the last check found stands
@@ -620,7 +666,7 @@ class Setup(private val app: DroidApp) {
         val secureSettings = !helper || app.adb.canToggle || probe(app.adb.grantCommand).let { app.adb.canToggle }
         val reached = { s: SetupState ->
             s.copy(checked = true, root = root, su = su, access = access, paired = app.adb.paired, helper = helper, helperError = helperError,
-                secureSettings = secureSettings, voice = app.speech.installed, voiceCurrent = app.speech.current, voiceMatch = app.voiceMatch.installed, assistant = assistant,
+                secureSettings = secureSettings, voice = app.speech.installed, voiceMissing = if (app.speech.installed) app.speech.missingMb() else 0, voiceMatch = app.voiceMatch.installed, assistant = assistant,
                 engine = app.prefs.engine.value)
         }
         // Out of reach for now: what the last check found in the Linux stands (see [needed]).
@@ -668,13 +714,20 @@ class Setup(private val app: DroidApp) {
     /** Keeps what a check found of the other agents for the next process, which needs it before its first check. */
     private fun SharedPreferences.Editor.putOthers(others: Map<Engine, EngineStatus>) = OTHERS.forEach { e ->
         val s = others[e]
-        if (s == null) listOf("installed", "signedIn", "detail").forEach { remove("${e.id}.$it") }
-        else { putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn); putString("${e.id}.detail", s.detail) }
+        listOf("installed", "signedIn", "line", "keys", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
+        if (s != null) {
+            putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn)
+            s.line?.let { putString("${e.id}.line", it) }; s.keys?.let { putInt("${e.id}.keys", it) }
+        }
     }
 
     private fun busy(what: String) = state.update { it.copy(busy = what) }
 
+    private fun busy(@StringRes what: Int, vararg args: Any) = busy(str(what, *args))
+
     /** Runs a step in the background. One labelled [what] doesn't start while another step or a sign-in is under way. */
+    private fun step(@StringRes what: Int, vararg args: Any, block: suspend () -> Unit) = step(str(what, *args), block)
+
     private fun step(what: String?, block: suspend () -> Unit) {
         if (what != null) {
             if (state.value.busy != null || signIn != null) return
@@ -726,19 +779,19 @@ class Setup(private val app: DroidApp) {
      * Where the app leaves files for the host to read: its private storage for root, its folder in shared storage for
      * the shell user (who may read Android/data, while other apps may not).
      */
-    private fun scratch(): File = (if (host == RootHost) app.cacheDir else app.externalCacheDir ?: throw IOException("No shared storage")).apply { mkdirs() }
+    private fun scratch(): File = (if (host == RootHost) app.cacheDir else app.externalCacheDir ?: throw IOException(str(R.string.setup_err_no_storage))).apply { mkdirs() }
 
     /** The newest Alpine minirootfs for this CPU, checked against the release index's SHA-256. */
     private fun downloadAlpine(to: File) {
         val arch = when (Build.SUPPORTED_ABIS.firstOrNull()) {
             "arm64-v8a" -> "aarch64"
             "x86_64" -> "x86_64"
-            else -> throw IOException("Droid needs an arm64 or x86_64 device")
+            else -> throw IOException(str(R.string.setup_err_cpu))
         }
-        val (file, sha256) = minirootfs(fetch("$ALPINE/$arch/latest-releases.yaml", "Downloading Alpine Linux") { it.reader().readText() })
-        if (download("$ALPINE/$arch/$file", to, "Downloading Alpine Linux") != sha256) {
+        val (file, sha256) = minirootfs(fetch("$ALPINE/$arch/latest-releases.yaml", str(R.string.setup_busy_alpine)) { it.reader().readText() })
+        if (download("$ALPINE/$arch/$file", to, str(R.string.setup_busy_alpine)) != sha256) {
             to.delete()
-            throw IOException("Alpine download is corrupt (checksum mismatch)")
+            throw IOException(str(R.string.setup_err_alpine_corrupt))
         }
     }
 
@@ -755,7 +808,7 @@ class Setup(private val app: DroidApp) {
         c.connectTimeout = 30_000
         c.readTimeout = 60_000
         try {
-            if (c.responseCode != 200) throw IOException("Download failed (${c.responseCode}): $url")
+            if (c.responseCode != 200) throw IOException(str(R.string.setup_err_download_http, c.responseCode, url))
             return Progress(c.inputStream, c.contentLengthLong, label).use(use)
         } finally {
             c.disconnect()
@@ -773,7 +826,7 @@ class Setup(private val app: DroidApp) {
             val before = done shr 20
             done += n
             val mb = done shr 20
-            if (mb != before) busy(if (total > 0) "$label: $mb / ${total shr 20} MB" else "$label: $mb MB")
+            if (mb != before) busy(if (total > 0) str(R.string.setup_progress_of_total, label, mb, total shr 20) else str(R.string.setup_progress_so_far, label, mb))
         }
     }
 
@@ -878,6 +931,21 @@ private val NETWORK_LOG = Regex("""curl: \((?:6|7|28|35|52|56)\)|Download failed
  */
 internal fun installFailed(said: String, code: Int, out: String): IOException {
     val network = code in NETWORK_EXITS || NETWORK_LOG.containsMatchIn(out.takeLast(4000))
-    return IOException((if (network) "I couldn't download what I need. Check your internet connection, then try again." else said) +
-        "\n\n" + out.takeLast(1500))
+    return IOException((if (network) str(R.string.setup_err_download_failed) else said) + "\n\n" + out.takeLast(1500))
+}
+
+/** install.sh's `step:` line ("update codex") as the owner reads it. */
+internal fun installStep(step: String): String {
+    val engine = step.substringAfter(' ', "").let { id -> Engine.entries.firstOrNull { it.id == id }?.label ?: id }
+    return when (step.substringBefore(' ')) {
+        "unpack" -> str(R.string.setup_step_unpacking)
+        "packages" -> str(R.string.setup_step_packages)
+        "update-claude" -> str(R.string.setup_step_updating_claude)
+        "install-claude" -> str(R.string.setup_step_installing_claude)
+        "update" -> str(R.string.setup_step_updating_engine, engine)
+        "update-failed" -> str(R.string.setup_step_update_failed, engine)
+        "background" -> str(R.string.setup_step_background)
+        "done" -> str(R.string.setup_step_done)
+        else -> step
+    }
 }

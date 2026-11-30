@@ -36,10 +36,13 @@ interface Proc {
 }
 
 /** A text file in Droid's Linux that the owner reads and edits ([path] from the Linux's root). */
-data class Doc(val path: String, val label: String) {
+data class Doc(val path: String, val title: String? = null) {
+    /** What it's called in a sentence, in the owner's language: a note's [title], or the instructions. */
+    val label: String get() = title ?: str(R.string.settings_doc_the_instructions)
+
     companion object {
         /** The owner's instructions: Claude Code's CLAUDE.md, which Codex and OpenCode get too (see phone-agent). */
-        val INSTRUCTIONS = Doc("root/.claude/CLAUDE.md", "the instructions")
+        val INSTRUCTIONS = Doc("root/.claude/CLAUDE.md")
     }
 }
 
@@ -126,7 +129,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         try {
             // The app's instructions for the agent, as they are for this phone, where phone-agent gives them to every
             // engine. Written at each start (one quick call), so a Linux reinstalled meanwhile has them too.
-            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost))
+            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current(app))))
             put(h, "etc/resolv.conf", resolvConf(networkDns(app), asset("setup/resolv.conf")))  // this network's DNS first
             if (migrated != h.base) { migrate(h); migrated = h.base }
             // The scripts the agent's side of the app lives in, as this app has them (Setup's Update installs them
@@ -168,7 +171,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val p = h.exec("[ ! -e $f ] || cat $f", mergeStderr = false)
         p.outputStream.close()
         val text = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        if (p.waitFor() != 0) throw IOException("Could not read ${doc.label}")
+        if (p.waitFor() != 0) throw IOException(str(R.string.settings_doc_read_failed, doc.label))
         return text
     }
 
@@ -179,7 +182,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val p = h.exec("cd ${h.rootfs}/$MEMORY_DIR 2>/dev/null || exit 0; cat MEMORY.md 2>/dev/null; echo; echo $FILES; ls -1", mergeStderr = false)
         p.outputStream.close()
         val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        if (p.waitFor() != 0) throw IOException("Could not read Claude's memory")
+        if (p.waitFor() != 0) throw IOException(str(R.string.settings_know_read_failed))
         val (index, files) = out.substringBeforeLast(FILES) to out.substringAfterLast(FILES, "").lines()
         return notes(index, files)
     }
@@ -191,7 +194,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val line = shellQuote("(${note.path.substringAfterLast('/')})")
         val p = h.exec("rm -f ${shellQuote(f)} && if [ -f $index ]; then grep -vF $line $index > $index.$$; mv $index.$$ $index; fi")
         p.outputStream.close()
-        if (p.waitFor() != 0) throw IOException("Could not delete ${note.label}")
+        if (p.waitFor() != 0) throw IOException(str(R.string.settings_doc_delete_failed, note.label))
     }
 
     /**
@@ -272,9 +275,12 @@ internal fun linuxPath(path: String): String = when {
 
 internal fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-/** The app's instructions ([template]: assets/setup/system.md) for this phone: Droid's Linux with root, or without. */
-internal fun systemInstructions(template: String, root: Boolean): String =
-    template.replace("{where}", if (root) "in a chroot with root" else "under proot")
+/**
+ * The app's instructions ([template]: assets/setup/system.md) for this phone: Droid's Linux with root, or without, and
+ * the [language] Droid is in (its name in English, e.g. "German"), which the agent writes in.
+ */
+internal fun systemInstructions(template: String, root: Boolean, language: String = "English"): String =
+    template.replace("{language}", language).replace("{where}", if (root) "in a chroot with root" else "under proot")
         .replace("{as}", if (root) "as root"
             else "as adb's shell user: it can use apps and change settings, but not read other apps' private data")
 

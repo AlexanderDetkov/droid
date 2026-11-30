@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MarkdownTest {
+    init { English.use() }
+
     @Test fun blocks() {
         val b = parseBlocks("Intro **bold**\n\n- one\n* two\n1. first\n2) second\n\n```kotlin\nval x = 1\n```\n# Title\nend")
         assertEquals(

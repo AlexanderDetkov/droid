@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.AnimatedContent
@@ -158,10 +159,10 @@ fun firstWords(seed: Long, before: Long? = null): String {
     fun at(s: Long) = Math.floorMod(s * 2654435761L, FIRST_WORDS.size.toLong()).toInt()
     var i = at(seed)
     if (before != null && i == at(before)) i = (i + 1) % FIRST_WORDS.size
-    return FIRST_WORDS[i]
+    return str(FIRST_WORDS[i])
 }
 
-private val FIRST_WORDS = listOf("On it!", "Sure!", "Got it.", "Okay!", "One sec.", "Let me look.", "Leave it to me.", "Coming up.")
+private val FIRST_WORDS = listOf(R.string.chat_first_on_it, R.string.chat_first_sure, R.string.chat_first_got_it, R.string.chat_first_okay, R.string.chat_first_one_sec, R.string.chat_first_let_me_look, R.string.chat_first_leave_it, R.string.chat_first_coming_up)
 
 /** How big Dash's line is: big on home and first run, small beside a screen or in a list of turns. */
 enum class DashSize(val box: DpSize, val font: Int, val line: Int) {
@@ -190,7 +191,7 @@ fun StopButton(stopping: Boolean = false, onStop: () -> Unit) {
     Row(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (stopping) Lavender else P.surface).clickable(enabled = !stopping, onClick = onStop)
         .padding(start = 14.dp, end = 16.dp).testTag("stop"), verticalAlignment = Alignment.CenterVertically) {
         if (stopping) Busy(size = 14.dp) else Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(P.text))
-        Text(if (stopping) "Stopping…" else "Stop", Modifier.padding(start = 8.dp), color = if (stopping) CallText else P.text,
+        Text(stringResource(if (stopping) R.string.chat_stopping else R.string.chat_stop), Modifier.padding(start = 8.dp), color = if (stopping) CallText else P.text,
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
     }
 }
@@ -213,7 +214,7 @@ fun DashLine(
         verticalAlignment = Alignment.CenterVertically) {
         when {
             dash != null -> dash(size.box)
-            rig != null -> Dash(rig, Modifier.size(size.box).testTag("dash"), label = if (onPoke != null) "Dash. Tap to hear him" else null,
+            rig != null -> Dash(rig, Modifier.size(size.box).testTag("dash"), label = if (onPoke != null) stringResource(R.string.chat_dash_tap_to_hear) else null,
                 onPoke = onPoke?.let { p -> { rig.poke(); p() } })
         }
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
@@ -265,7 +266,7 @@ fun YouBubble(text: String, modifier: Modifier = Modifier, tap: Boolean = false,
             .let { if (onLongClick != null) it.combinedClickable(onLongClick = onLongClick, onClick = {}) else it }
             .padding(horizontal = if (big) 16.dp else 14.dp, vertical = if (big) 12.dp else 9.dp).testTag("you_said"),
             verticalAlignment = Alignment.CenterVertically) {
-            if (tap) Icon(painterResource(R.drawable.ic_tap), "You tapped", Modifier.padding(end = 7.dp).size(16.dp), tint = P.muted)
+            if (tap) Icon(painterResource(R.drawable.ic_tap), stringResource(R.string.chat_you_tapped), Modifier.padding(end = 7.dp).size(16.dp), tint = P.muted)
             Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = if (big) 20.sp else 16.sp, lineHeight = if (big) 27.sp else 21.sp,
                 fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = if (big) 5 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
@@ -306,16 +307,16 @@ fun NextStep(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 fun TalkBar(onTalk: () -> Unit, onType: () -> Unit, modifier: Modifier = Modifier, onAdd: (() -> Unit)? = null, typeOnly: Boolean = false) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp).height(64.dp).clip(RoundedCornerShape(32.dp)).background(Lavender),
         verticalAlignment = Alignment.CenterVertically) {
-        if (typeOnly) Spacer(Modifier.width(64.dp)) else BarSide(R.drawable.ic_keyboard, "Type instead", "type", CallText, onType)
+        if (typeOnly) Spacer(Modifier.width(64.dp)) else BarSide(R.drawable.ic_keyboard, stringResource(R.string.chat_type_instead), "type", CallText, onType)
         Row(Modifier.weight(1f).height(64.dp).clickable(onClick = if (typeOnly) onType else onTalk).testTag("voice"),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(P.call), contentAlignment = Alignment.Center) {
                 Icon(painterResource(if (typeOnly) R.drawable.ic_keyboard else R.drawable.ic_mic), null, Modifier.size(21.dp), tint = OnCall)
             }
-            Text(if (typeOnly) "Tap to type" else "Tap to talk", Modifier.padding(start = 12.dp),
+            Text(stringResource(if (typeOnly) R.string.chat_tap_to_type else R.string.chat_tap_to_talk), Modifier.padding(start = 12.dp),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = CallText)
         }
-        if (onAdd != null) BarSide(R.drawable.ic_add, "Add a photo, the camera or a file", "attach", CallText, onAdd)
+        if (onAdd != null) BarSide(R.drawable.ic_add, stringResource(R.string.chat_add_attachment), "attach", CallText, onAdd)
         else Spacer(Modifier.width(64.dp))
     }
 }
@@ -325,14 +326,14 @@ fun TalkBar(onTalk: () -> Unit, onType: () -> Unit, modifier: Modifier = Modifie
 fun ListenBar(level: () -> Float, onDone: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, onType: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp).height(64.dp).clip(RoundedCornerShape(32.dp)).background(P.call)
         .testTag("listening"), verticalAlignment = Alignment.CenterVertically) {
-        if (onType != null) BarSide(R.drawable.ic_keyboard, "Type instead", "type_instead", OnCall, onType) else Spacer(Modifier.width(64.dp))
+        if (onType != null) BarSide(R.drawable.ic_keyboard, stringResource(R.string.chat_type_instead), "type_instead", OnCall, onType) else Spacer(Modifier.width(64.dp))
         Row(Modifier.weight(1f).height(64.dp).clickable(onClick = onDone).testTag("done_listen"),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             LevelBars(level, OnCall)
-            Text("Tap when done", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            Text(stringResource(R.string.chat_tap_when_done), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                 color = OnCall)
         }
-        BarSide(R.drawable.ic_close, "Cancel", "cancel_listen", OnCall, onCancel, iconSize = 22.dp)
+        BarSide(R.drawable.ic_close, stringResource(R.string.chat_cancel), "cancel_listen", OnCall, onCancel, iconSize = 22.dp)
     }
 }
 
@@ -428,17 +429,18 @@ fun NotNow(onNotNow: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean
     // (only a deliberate swipe: past 40% of the row)
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * .4f })
     val done by rememberUpdatedState(onNotNow)
+    val notNow = stringResource(R.string.chat_not_now)
     // done, it's back at rest at once: the list keeps a row's swipe for when the row comes back (Undo, or the chat
     // needing the owner again), and a row back still swiped would set itself aside again
     LaunchedEffect(state.currentValue) {
         if (state.currentValue == SwipeToDismissBoxValue.EndToStart) { done(); state.snapTo(SwipeToDismissBoxValue.Settled) }
     }
     SwipeToDismissBox(state, enableDismissFromStartToEnd = false,
-        modifier = modifier.semantics { customActions = listOf(CustomAccessibilityAction("Not now") { done(); true }) },
+        modifier = modifier.semantics { customActions = listOf(CustomAccessibilityAction(notNow) { done(); true }) },
         backgroundContent = {
             Box(Modifier.fillMaxSize().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(P.surface).padding(end = 20.dp),
                 contentAlignment = Alignment.CenterEnd) {
-                Text("Not now", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                Text(notNow, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
             }
         }) { Box(Modifier.background(P.bg)) { content() } }
 }

@@ -16,6 +16,8 @@ import java.net.InetAddress
 import java.nio.file.Files
 
 class SetupTest {
+    init { English.use() }
+
     // Trimmed from https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/latest-releases.yaml
     private val index = """
         ---
@@ -92,7 +94,7 @@ class SetupTest {
     }
 
     @Test fun newChatsGoToThePickedAgentUntilACheckSaysOtherwise() {
-        val codex = mapOf(Engine.CODEX to EngineStatus(installed = true, signedIn = false, detail = "Installed, sign-in needed"))
+        val codex = mapOf(Engine.CODEX to EngineStatus(installed = true, signedIn = false))
         // A new process, before its first check reaches the Linux: the pick stands, whatever was saved.
         assertEquals(Engine.CODEX, SetupState(signedIn = true).engineFor(Engine.CODEX))
         assertEquals(Engine.CODEX, SetupState(signedIn = true, others = codex).engineFor(Engine.CODEX))
@@ -109,5 +111,13 @@ class SetupTest {
         assertEquals("nameserver 192.168.1.1\nnameserver 10.0.0.2\n$public", resolvConf(net, public))
         assertEquals(public, resolvConf(emptyList(), public))
         assertTrue(resolvConf(listOf(InetAddress.getByName("2001:db8::53")), public).startsWith("nameserver 2001:db8:"))
+    }
+
+    @Test fun anEngineIsDescribedFromWhatItsCheckFound() {
+        assertEquals("Not installed", EngineStatus().detail)
+        assertEquals("Installed, sign-in needed", EngineStatus(true, false).detail)
+        assertEquals("Logged in using ChatGPT", EngineStatus(true, true, line = "Logged in using ChatGPT").detail)
+        assertEquals("Installed, 1 provider key", EngineStatus(true, true, keys = 1).detail)
+        assertEquals("Installed, free models only until you add a key", EngineStatus(true, true, keys = 0).detail)
     }
 }

@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
@@ -206,6 +207,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
     val withMic = rememberWithMic { notice = it }
     val convs by app.store.convs.collectAsState()
     val running by app.runner.running.collectAsState()
+    val voiced = app.setup.state.collectAsState().value.voice
     val match = app.voiceMatch
     val scope = rememberCoroutineScope()
 
@@ -240,7 +242,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
             (if (typed) "" else ", and your answer is read aloud to me")
         convId = ownerSend(app, convId, text, listOfNotNull(pic ?: screen), via)
     }
-    fun unlockAndSend(why: String = "Unlock to send") = unlocked({ pending?.let(::send) }, { notice = why })
+    fun unlockAndSend(why: String = getString(R.string.chat_unlock_to_send)) = unlocked({ pending?.let(::send) }, { notice = why })
     fun deliver(text: String, audio: FloatArray) {
         heard = text
         pending = text
@@ -248,7 +250,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
         if (!locked) return unlockAndSend()
         if (!match.available) {
             val paused = match.enabled.value && match.print.value != null && match.misses.value >= VoiceMatch.MAX_MISSES
-            return unlockAndSend(if (paused) "Voice match is paused until you unlock" else "Unlock to send")
+            return unlockAndSend(getString(if (paused) R.string.chat_unlock_voice_paused else R.string.chat_unlock_to_send))
         }
         scope.launch {
             val verdict = withContext(Dispatchers.Default) { match.verify(audio) }
@@ -256,9 +258,8 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
             when (verdict) {
                 VoiceMatch.Verdict.MATCH -> send(text)
                 VoiceMatch.Verdict.NO_MATCH -> unlockAndSend(
-                    if (match.misses.value >= VoiceMatch.MAX_MISSES) "Didn't recognize your voice. Voice match is paused until you unlock"
-                    else "Didn't recognize your voice. Unlock to send")
-                VoiceMatch.Verdict.TOO_SHORT -> unlockAndSend("Too short to recognize your voice. Unlock to send")
+                    getString(if (match.misses.value >= VoiceMatch.MAX_MISSES) R.string.chat_voice_not_recognized_paused else R.string.chat_voice_not_recognized))
+                VoiceMatch.Verdict.TOO_SHORT -> unlockAndSend(getString(R.string.chat_voice_too_short))
                 VoiceMatch.Verdict.UNAVAILABLE -> unlockAndSend()
             }
         }
@@ -275,18 +276,18 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
         voice.start(wav?.let(::WavMic),
             onPartial = { heard = it },
             onFinal = ::deliver,
-            onNothing = { notice = "Didn't catch that"; app.runner.dropWarm() },
+            onNothing = { notice = getString(R.string.chat_didnt_catch); app.runner.dropWarm() },
             onError = { notice = it; app.runner.dropWarm() },
         )
     }
     /** Runs [action] with [permission], asked for through [with]: its dialog doesn't show over the lock screen, so then after the unlock. */
-    fun allowing(permission: String, with: (() -> Unit) -> Unit, what: String, action: () -> Unit) {
+    fun allowing(permission: String, with: (() -> Unit) -> Unit, @androidx.annotation.StringRes what: Int, action: () -> Unit) {
         val allowed = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-        if (allowed || !locked) with(action) else unlocked({ with(action) }, { notice = "Unlock to allow the $what" })
+        if (allowed || !locked) with(action) else unlocked({ with(action) }, { notice = getString(what) })
     }
     /** The keyboard instead of the voice: what was heard so far (or awaits the unlock) is kept, to edit. */
     fun startTyping() {
-        if (app.setup.needed()) { notice = "Open Droid to finish setting it up"; return }
+        if (app.setup.needed()) { notice = getString(R.string.chat_open_droid_to_finish); return }
         draft = if (voice.listening || pending != null) heard else ""
         voice.cancel(); speaker.stop()
         notice = null; pending = null; heard = ""; sentShot = null
@@ -296,9 +297,9 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
     /** Listens, once Droid and its voice are set up and the microphone is allowed; without voice, the keyboard. */
     fun talk(wav: String? = null) {
         when {
-            app.setup.needed() -> notice = "Open Droid to finish setting it up"
-            !app.speech.installed -> { startTyping(); notice = "To talk, set up voice in Droid: Settings → Setup" }
-            else -> allowing(Manifest.permission.RECORD_AUDIO, withMic, "microphone") { listen(wav) }
+            app.setup.needed() -> notice = getString(R.string.chat_open_droid_to_finish)
+            !app.speech.installed -> { startTyping(); notice = getString(R.string.chat_set_up_voice) }
+            else -> allowing(Manifest.permission.RECORD_AUDIO, withMic, R.string.chat_unlock_allow_mic) { listen(wav) }
         }
     }
     /** Sends what was typed, as a spoken request; a voice match can't vouch for it, so when locked it waits for the unlock. */
@@ -309,7 +310,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
         unlockAndSend()
     }
     /** The phone's camera, its picture to go in place of the screen (after the unlock, on the lock screen). */
-    fun openCamera() = unlocked({ allowing(Manifest.permission.CAMERA, withCamera, "camera") { voice.cancel(); camera() } }, { notice = "Unlock to use the camera" })
+    fun openCamera() = unlocked({ allowing(Manifest.permission.CAMERA, withCamera, R.string.chat_unlock_allow_camera) { voice.cancel(); camera() } }, { notice = getString(R.string.chat_unlock_camera) })
     fun openChat() = unlocked({
         startActivity(Intent(this, MainActivity::class.java).putExtra(EXTRA_CONV, convId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         voice.cancel(); speaker.stop(); finish()
@@ -323,7 +324,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
     /** What a page in the panel may do (see [PanelPageActions]). */
     fun pageActions(conv: String, pageId: String?) =
         PanelPageActions(ChatPageActions(this, conv, pageId, onScreen = ::takeOver), { locked }) { then ->
-            runOnUiThread { unlocked(then) { notice = "Unlock to use the page" } }
+            runOnUiThread { unlocked(then) { notice = getString(R.string.chat_unlock_page) } }
         }
 
     LaunchedEffect(invocation) { if (invocation > 0) talk(testWav) }
@@ -386,23 +387,23 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
                     Box(Modifier.align(Alignment.TopCenter).size(36.dp, 4.dp).clip(CircleShape).background(P.hairline))
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         if (working) StopButton { convId?.let(app.runner::stop) }
-                        else if (convId != null) Text("Open", Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = ::openChat)
+                        else if (convId != null) Text(stringResource(R.string.chat_open), Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = ::openChat)
                             .padding(horizontal = 14.dp, vertical = 10.dp).testTag("open_chat"), style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                             color = P.muted)
                     }
                 }
                 val words = when {
-                    voice.listening -> "I'm listening…"
+                    voice.listening -> stringResource(R.string.chat_listening)
                     notice != null && heard.isEmpty() && !typing -> notice!!
-                    pending != null -> "Unlock, and I'll start."
-                    waiting != null -> mood?.words?.takeIf { it.isNotBlank() } ?: "Your turn"
-                    working -> mood?.words?.takeIf { it.isNotBlank() } ?: "On it!"
-                    sent && answer != null -> mood?.words?.takeIf { it.isNotBlank() } ?: if (outcome == Outcome.FAILED) "That didn't work" else "Here you go"
-                    else -> "What should I do?"
+                    pending != null -> stringResource(R.string.chat_unlock_and_start)
+                    waiting != null -> mood?.words?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_your_turn)
+                    working -> mood?.words?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_on_it)
+                    sent && answer != null -> mood?.words?.takeIf { it.isNotBlank() } ?: stringResource(if (outcome == Outcome.FAILED) R.string.chat_didnt_work else R.string.chat_here_you_go)
+                    else -> stringResource(R.string.chat_what_should_i_do)
                 }
                 // while he works his words hold still; what he's doing is the grey line under them
                 DashLine(words, rig = rig, modifier = Modifier.testTag("dash"),
-                    sub = if (working && waiting == null) conv?.let { latestStep(it.messages) } ?: "Getting started" else null)
+                    sub = if (working && waiting == null) conv?.let { latestStep(it.messages) } ?: stringResource(R.string.chat_getting_started) else null)
                 // What goes with the request: before it goes, the screen (over an app) or a picture; then what went.
                 val canTalk = !working
                 val went = sentShot
@@ -445,12 +446,12 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
                     }
                 }
                 Spacer(Modifier.size(14.dp))
-                if (pending != null && !voice.listening) NextStep("Unlock to send", { unlockAndSend() }, tag = "orb")
+                if (pending != null && !voice.listening) NextStep(stringResource(R.string.chat_unlock_to_send), { unlockAndSend() }, tag = "orb")
                 when {
                     voice.listening -> ListenBar({ voice.level }, onDone = voice::finish, onCancel = { voice.cancel(); heard = ""; app.runner.dropWarm() },
                         onType = ::startTyping)
-                    typing -> TypedRequest(draft, { draft = it }, ::submit, onTalk = if (app.speech.installed) ({ talk() }) else null)
-                    else -> TalkBar({ if (speaker.speakingKey != null) speaker.stop(); talk() }, ::startTyping, typeOnly = !app.speech.installed)
+                    typing -> TypedRequest(draft, { draft = it }, ::submit, onTalk = if (voiced) ({ talk() }) else null)
+                    else -> TalkBar({ if (speaker.speakingKey != null) speaker.stop(); talk() }, ::startTyping, typeOnly = !voiced)
                 }
             }
           }
@@ -471,9 +472,9 @@ private fun TypedRequest(text: String, onText: (String) -> Unit, onSend: () -> U
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(30.dp))
         .border(2.dp, P.call, RoundedCornerShape(30.dp)).padding(start = if (onTalk != null) 0.dp else 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (onTalk != null) IconBtn(R.drawable.ic_mic, "Talk instead", onTalk, Modifier.testTag("mic"), tint = CallText, size = 56.dp, iconSize = 22.dp)
+        if (onTalk != null) IconBtn(R.drawable.ic_mic, stringResource(R.string.chat_talk_instead), onTalk, Modifier.testTag("mic"), tint = CallText, size = 56.dp, iconSize = 22.dp)
         Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (field.text.isEmpty()) Text("Message Dash", style = style.copy(color = P.muted))
+            if (field.text.isEmpty()) Text(stringResource(R.string.chat_message_dash), style = style.copy(color = P.muted))
             BasicTextField(field, { field = it; onText(it.text) }, Modifier.fillMaxWidth().focusRequester(focus).testTag("typed"),
                 textStyle = style, cursorBrush = SolidColor(P.call), maxLines = 6,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -481,7 +482,7 @@ private fun TypedRequest(text: String, onText: (String) -> Unit, onSend: () -> U
         }
         Box(Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape).background(if (field.text.isBlank()) P.raised else P.call)
             .clickable(enabled = field.text.isNotBlank(), onClick = onSend).testTag("send"), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_send), "Send", Modifier.size(22.dp), tint = if (field.text.isBlank()) P.faint else OnCall)
+            Icon(painterResource(R.drawable.ic_send), stringResource(R.string.chat_send), Modifier.size(22.dp), tint = if (field.text.isBlank()) P.faint else OnCall)
         }
     }
 }
@@ -494,23 +495,23 @@ private fun ChipThumb(path: String, on: Boolean = true) = Thumb(path, 64, Modifi
 /** The screenshot of the app the panel opened over, a pick: tap to take it off, or to put it back. */
 @Composable
 private fun ScreenChip(shot: Attachment, on: Boolean, onToggle: () -> Unit) =
-    Pick(on, onToggle, Modifier.testTag("screen_chip"), if (on) "Don't send the screen" else "Send the screen") {
+    Pick(on, onToggle, Modifier.testTag("screen_chip"), stringResource(if (on) R.string.chat_dont_send_screen else R.string.chat_send_screen)) {
         ChipThumb(shot.path, on)
-        PickText("Your screen", on)
+        PickText(stringResource(R.string.chat_your_screen), on)
     }
 
 /** The camera, a pick: a tap takes a picture with the phone's camera, which then goes with the request (a tap again drops it). */
 @Composable
 private fun CameraChip(photo: Attachment?, onToggle: () -> Unit) =
-    Pick(photo != null, onToggle, Modifier.testTag("camera_chip"), if (photo != null) "Don't send the picture" else "Take a picture to send") {
+    Pick(photo != null, onToggle, Modifier.testTag("camera_chip"), stringResource(if (photo != null) R.string.chat_dont_send_picture else R.string.chat_take_picture)) {
         if (photo != null) Thumb(photo.path, 96, Modifier.padding(end = 8.dp).size(24.dp).clip(RoundedCornerShape(6.dp)))
         else Icon(painterResource(R.drawable.ic_camera), null, Modifier.padding(end = 8.dp).size(20.dp), tint = P.text)
-        PickText(if (photo != null) "Picture" else "Camera", photo != null)
+        PickText(stringResource(if (photo != null) R.string.chat_picture else R.string.chat_camera), photo != null)
     }
 
 /** What went with the request: the screenshot or the photo. */
 @Composable
 private fun SentChip(a: Attachment, modifier: Modifier) = Pick(true, {}, modifier.testTag("sent_chip")) {
     ChipThumb(a.path)
-    PickText(if (a.source == Source.CAMERA) "Photo" else "Your screen", true)
+    PickText(stringResource(if (a.source == Source.CAMERA) R.string.chat_photo else R.string.chat_your_screen), true)
 }

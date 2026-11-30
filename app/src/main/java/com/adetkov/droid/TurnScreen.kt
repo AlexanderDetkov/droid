@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.ui.draw.shadow
@@ -127,9 +128,13 @@ fun TurnScreen(
         (start until messages.size).lastOrNull { messages[it].kind == Kind.STATUS }?.takeIf { answerAt == null || it > answerAt }
     }
     // a turn that failed: what it means, in Dash's words, and what fixes it (a stop is the owner's own doing)
-    val failed = remember(messages, start, status) { status?.let { messages[it].text }?.takeIf { !live && it != "Stopped" }?.let { plainStatus(it, conv.engine) ?: Plain("That didn't work. " + it.removePrefix("Error: ")) } }
+    val failed = remember(messages, start, status) { status?.let { messages[it].text }?.takeIf { !live && it != STATUS_STOPPED }?.let { plainStatus(it, conv.engine) ?: Plain(str(R.string.setup_err_didnt_work, statusWords(it))) } }
     val (failWords, failRest) = remember(failed) {
-        failed?.text?.let { t -> t.indexOf(". ").takeIf { it > 0 }?.let { t.substring(0, it + 1) to t.substring(it + 2) } ?: (t to null) } ?: (null to null)
+        failed?.text?.let { t ->
+            // the first sentence is Dash's headline, the rest goes under it (sentences by the language's own rules, not by ". ")
+            val bi = java.text.BreakIterator.getSentenceInstance().apply { setText(t) }
+            bi.next().takeIf { it in 1 until t.length }?.let { t.substring(0, it).trim() to t.substring(it).trim() } ?: (t to null)
+        } ?: (null to null)
     }
     // the button tapped on the app, which this turn answers: it shows going while he works on it
     val tapped = remember(messages, start) { messages.getOrNull(start)?.takeIf { it.kind == Kind.USER && it.data != null }?.let(::requestText) }
@@ -150,7 +155,7 @@ fun TurnScreen(
     val calls = remember(messages, running) { lastOutcome(messages, running) == Outcome.ASKS || lastMood(messages)?.calls == true }
     val hands = !live && holds && waiting == null && made == null && failed == null && calls
     // stopped by the owner: it can be tried again
-    val stopped = !live && status?.let { messages[it].text == "Stopped" } == true
+    val stopped = !live && status?.let { messages[it].text == STATUS_STOPPED } == true
     // Do it myself, while he works: offered for a few seconds when the owner taps his screen (so it never nags)
     var offered by remember { mutableStateOf(false) }
     LaunchedEffect(offered) { if (offered) { delay(6000); offered = false } }
@@ -225,7 +230,7 @@ fun TurnScreen(
                         // over his screen's foot, so nothing moves when it comes and goes
                         androidx.compose.animation.AnimatedVisibility(offered && tapped == null, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
                             enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
-                            KitChip("Do it myself", { offered = false; onDoItMyself() }, Modifier.shadow(8.dp, RoundedCornerShape(20.dp)), tag = "do_it_myself")
+                            KitChip(stringResource(R.string.chat_do_it_myself), { offered = false; onDoItMyself() }, Modifier.shadow(8.dp, RoundedCornerShape(20.dp)), tag = "do_it_myself")
                         }
                     }
                     if (tapped != null) NextStep(tapped, {}, busy = true, tag = "tapped")
@@ -234,7 +239,7 @@ fun TurnScreen(
                     if (words != null && !saysAnswer) Text(answerText(words), Modifier.padding(start = 98.dp, end = 24.dp, bottom = 10.dp).testTag("said"),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), color = P.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.weight(1f)) { ScreenBody({ feed?.frame }) }
-                    NextStep("Do it myself", onDoItMyself, tag = "do_it_myself")
+                    NextStep(stringResource(R.string.chat_do_it_myself), onDoItMyself, tag = "do_it_myself")
                 }
                 failed != null -> failRest?.let { FailedBody(it) }
                 // working with no app on his screen: the page is his steps as he goes
@@ -244,9 +249,9 @@ fun TurnScreen(
             }
         }
         if (failed != null) {
-            if (failed.setup && !(failed.helper && helperUp)) NextStep("Open Setup", onSetup, tag = "status_setup")
-            else NextStep("Try again", onRetry, tag = "retry")
-        } else if (stopped) NextStep("Try again", onRetry, tag = "retry")
+            if (failed.setup && !(failed.helper && helperUp)) NextStep(stringResource(R.string.chat_open_setup), onSetup, tag = "status_setup")
+            else NextStep(stringResource(R.string.chat_try_again), onRetry, tag = "retry")
+        } else if (stopped) NextStep(stringResource(R.string.chat_try_again), onRetry, tag = "retry")
     }
     }
     if (stepsOpen && steps != null) StepsSheet(steps, live) { stepsOpen = false }
@@ -274,7 +279,7 @@ private fun HistoryHint(ready: Boolean, progress: Float, modifier: Modifier) {
     Row(modifier.padding(top = 6.dp).graphicsLayer { alpha = progress }.clip(RoundedCornerShape(20.dp)).background(if (ready) Lavender else P.surface)
         .padding(horizontal = 16.dp, vertical = 9.dp).testTag("history_hint"), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_history), null, Modifier.padding(end = 8.dp).size(18.dp), tint = if (ready) CallText else P.muted)
-        Text(if (ready) "Let go for History" else "History", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+        Text(stringResource(if (ready) R.string.chat_let_go_for_history else R.string.chat_history), style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
             color = if (ready) CallText else P.muted)
     }
 }
@@ -297,8 +302,8 @@ private fun BoxScope.Going(on: Boolean, tapped: String?) {
 /** What the owner asked, as the history shows it: their words, or what they sent without any. */
 internal fun requestText(m: Msg): String = m.text.trim().ifEmpty {
     when {
-        m.files.any { it.source == Source.CAMERA } -> "A photo"
-        m.files.any { it.source == Source.SCREEN } -> "My screen"
+        m.files.any { it.source == Source.CAMERA } -> str(R.string.chat_a_photo)
+        m.files.any { it.source == Source.SCREEN } -> str(R.string.chat_my_screen)
         m.files.isNotEmpty() -> m.files.first().name
         else -> "…"
     }
@@ -314,7 +319,7 @@ fun chatTitle(c: Conv, running: Boolean): String {
 internal fun stepsLine(s: Item.Steps): String? {
     val n = s.lines.count { !it.note }
     if (n == 0) return null
-    return (if (n == 1) "1 step" else "$n steps") + " · " + duration(s.end - s.start)
+    return plural(R.plurals.chat_steps_line, n, n, duration(s.end - s.start))
 }
 
 /**
@@ -343,18 +348,18 @@ private fun Headline(
         firstWords(starts.lastOrNull()?.let { messages[it].ts } ?: 0L, starts.dropLast(1).lastOrNull()?.let { messages[it].ts })
     }
     val words = when {
-        listening -> "I'm listening…"
+        listening -> stringResource(R.string.chat_listening)
         working -> own ?: first
         else -> failWords ?: own ?: said ?: when {
-            page != null -> page.ifBlank { "Your turn" }
-            outcome == Outcome.FAILED -> "That didn't work"
-            outcome == Outcome.STOPPED -> "Stopped"
-            outcome == Outcome.ASKS -> "Your turn"
-            else -> "Here you go"
+            page != null -> page.ifBlank { stringResource(R.string.chat_your_turn) }
+            outcome == Outcome.FAILED -> stringResource(R.string.chat_didnt_work)
+            outcome == Outcome.STOPPED -> stringResource(R.string.chat_stopped)
+            outcome == Outcome.ASKS -> stringResource(R.string.chat_your_turn)
+            else -> stringResource(R.string.chat_here_you_go)
         }
     }
     val step = remember(messages) { latestStep(messages) }
-    val sub = if (working) step ?: "Getting started" else steps?.let(::stepsLine)
+    val sub = if (working) step ?: stringResource(R.string.chat_getting_started) else steps?.let(::stepsLine)
     val since = steps?.start?.takeIf { it > 0 }
     val rig = rememberDash("line:${conv.id}", active = active)
     rig.level = level
@@ -381,7 +386,7 @@ private fun Headline(
 private fun Elapsed(since: Long?) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
-    Text(" · " + duration(since?.let { now - it } ?: 0L), style = MaterialTheme.typography.bodyMedium, color = P.muted, maxLines = 1, softWrap = false)
+    Text(stringResource(R.string.chat_elapsed, duration(since?.let { now - it } ?: 0L)), style = MaterialTheme.typography.bodyMedium, color = P.muted, maxLines = 1, softWrap = false)
 }
 
 /** Dash's pose while the agent works: for what it does, a reaction to each thing, his eyes to where it taps. */
@@ -442,9 +447,10 @@ fun RingedScreen(frame: ImageBitmap, width: Dp, modifier: Modifier = Modifier, o
     val density = LocalDensity.current
     val ratio = frame.height.toFloat() / frame.width
     val shape = RoundedCornerShape(with(density) { screenCorner(width.toPx(), density.density).toDp() })
+    val dashScreen = stringResource(R.string.chat_dash_screen_live)
     Box(modifier.size(width, width * ratio).clip(shape).background(P.surface)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .semantics { contentDescription = "Dash's screen, live" }) {
+        .semantics { contentDescription = dashScreen }) {
         Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         Box(Modifier.matchParentSize().border(4.dp, Ring, shape))
     }
@@ -453,7 +459,7 @@ fun RingedScreen(frame: ImageBitmap, width: Dp, modifier: Modifier = Modifier, o
 /** His steps, in a sheet: what he did and said on the way. */
 @Composable
 private fun StepsSheet(steps: Item.Steps, live: Boolean, onDismiss: () -> Unit) {
-    ActionSheet(onDismiss, title = if (live) "Steps so far" else stepsLine(steps) ?: "Steps") {
+    ActionSheet(onDismiss, title = if (live) stringResource(R.string.chat_steps_so_far) else stepsLine(steps) ?: stringResource(R.string.chat_steps)) {
         Box(Modifier.padding(horizontal = 24.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { StepsList(steps.lines, live) }
     }
 }

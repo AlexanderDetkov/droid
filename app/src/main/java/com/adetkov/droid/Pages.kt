@@ -71,7 +71,7 @@ fun List<Msg>.currentApp(): Int = indexOfLast { (it.kind == Kind.AGENT && hasHtm
 fun List<Msg>.appBefore(start: Int): Int? = currentApp().takeIf { at ->
     at in 0..start && (at + 1 until start).none { i ->
         this[i].let { (it.kind == Kind.AGENT && it.text.isNotBlank() && !hasHtml(it.text) && (at + 1 until i).any { j -> this[j].kind.opensTurn }) ||
-            (it.kind == Kind.STATUS && it.text != "Stopped") }
+            (it.kind == Kind.STATUS && it.text != STATUS_STOPPED) }
     }
 }
 

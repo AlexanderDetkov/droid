@@ -160,9 +160,9 @@ fun presentPage(ctx: Context, conv: String, pageId: String) {
         .put("title", info.title.ifEmpty { app.store.get(conv)?.title.orEmpty() }).put("text", text).put("tap", tap)
         .apply { if (info.wait) put("feel", "needs_you").put("level", "urgent") })
     when (info.where) {
-        "full" -> if (app.resumed || canOverlay(ctx)) main.post { ctx.startActivity(pageIntent(ctx, conv, pageId)) } else note("Tap to open it", "page:$pageId")
-        "float" -> if (canOverlay(ctx)) main.post { FloatPage.show(ctx, conv, pageId) } else note("Tap to open it", "page:$pageId")
-        else -> if (info.wait && !app.isVisible(conv)) note("Droid is waiting for your answer", "chat:")
+        "full" -> if (app.resumed || canOverlay(ctx)) main.post { ctx.startActivity(pageIntent(ctx, conv, pageId)) } else note(ctx.getString(R.string.chat_tap_to_open_it), "page:$pageId")
+        "float" -> if (canOverlay(ctx)) main.post { FloatPage.show(ctx, conv, pageId) } else note(ctx.getString(R.string.chat_tap_to_open_it), "page:$pageId")
+        else -> if (info.wait && !app.isVisible(conv)) note(ctx.getString(R.string.chat_waiting_for_answer), "chat:")
     }
 }
 

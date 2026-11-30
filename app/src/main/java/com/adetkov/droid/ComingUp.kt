@@ -1,6 +1,8 @@
 package com.adetkov.droid
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Calendar
+import android.text.format.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /*
  * What Dash set for later, where the owner can see it: a wake-up (`droid later`: he comes back to the chat by himself)
@@ -31,41 +36,49 @@ import java.util.Calendar
  * Coming up; either opens them, each with Cancel.
  */
 
-/** When [at] is, the way a person says it: "today 5:30 PM", "tomorrow 9:00", "Mon 9:00", "Dec 20, 10:00". */
-fun whenText(at: Long, now: Long = System.currentTimeMillis(), is24: Boolean = false): String {
-    val c = Calendar.getInstance().apply { timeInMillis = at }
-    val today = Calendar.getInstance().apply { timeInMillis = now }
-    fun day(x: Calendar) = x.get(Calendar.YEAR) * 400 + x.get(Calendar.DAY_OF_YEAR)
-    val days = run {
-        // whole days between the dates (a year's end in between too)
-        val a = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0) }
-        val b = Calendar.getInstance().apply { timeInMillis = at; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0) }
-        if (day(a) == day(b)) 0 else Math.round((b.timeInMillis - a.timeInMillis) / 86_400_000.0).toInt()
-    }
-    val time = java.text.SimpleDateFormat(if (is24) "H:mm" else "h:mm a", java.util.Locale.getDefault()).format(c.time)
-    return when {
-        days == 0 -> "today $time"
-        days == 1 -> "tomorrow $time"
-        days in 2..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(c.time) + " $time"
-        else -> java.text.SimpleDateFormat(if (c.get(Calendar.YEAR) == today.get(Calendar.YEAR)) "MMM d" else "MMM d, yyyy",
-            java.util.Locale.getDefault()).format(c.time) + ", $time"
+/** When [at] is, the way a person says it, in Droid's language: "today 5:30 PM", "tomorrow 9:00", "Mon 9:00", "Dec 20, 10:00". */
+fun whenText(at: Long, is24: Boolean, now: Long = System.currentTimeMillis()): String {
+    val time = clock(at, is24)
+    return when (-daysAgo(at, now)) {
+        0 -> str(R.string.chat_later_today, time)
+        1 -> str(R.string.chat_later_tomorrow, time)
+        in 2..6 -> str(R.string.chat_later_weekday, dateText(at, "EEE", "EEE"), time)
+        else -> str(R.string.chat_later_date,
+            if (year(at) == year(now)) dateText(at, "MMMd", "MMM d") else dateText(at, "yMMMd", "MMM d, yyyy"), time)
     }
 }
 
+private fun year(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).year
+
 /** What one thing set for later is, in a few words: "I'll check back Mon 9:00 AM", "A reminder today 5:30 PM". */
 fun comingText(p: Later.Pending, is24: Boolean, now: Long = System.currentTimeMillis()): String =
-    (if (p.note) "A reminder " else "I'll check back ") + whenText(p.at, now, is24)
+    str(if (p.note) R.string.chat_coming_reminder else R.string.chat_coming_check_back, whenText(p.at, is24, now))
+
+/** [at]'s time of day as the phone shows it, "5:30 PM" or "17:30". */
+fun clock(at: Long, is24: Boolean) = if (is24) dateText(at, "Hmm", "H:mm") else dateText(at, "hmm", "h:mm a")
+
+/** [at] by the date [skeleton], in Droid's language's own order ("20. Dez.", "12月20日"); [english] where Android has none (unit tests). */
+fun dateText(at: Long, skeleton: String, english: String): String {
+    val loc = Locale.getDefault()
+    val pattern = patterns.getOrPut("$loc $skeleton") { DateFormat.getBestDateTimePattern(loc, skeleton) ?: english }
+    return SimpleDateFormat(pattern, loc).format(at)
+}
+private val patterns = ConcurrentHashMap<String, String>()
+
+/** A time for the agent, the same in any language: "Fri 2026-12-04 10:00". */
+fun agentTime(at: Long): String = SimpleDateFormat("EEE yyyy-MM-dd HH:mm", Locale.US).format(at)
 
 /** Under Dash's words in a chat: its next thing set for later (and how many more), which opens them all. */
 @Composable
 fun ComingUpLine(items: List<Later.Pending>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val first = items.firstOrNull() ?: return
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-    Row(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "See what's coming up", onClick = onClick)
+    Row(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = stringResource(R.string.chat_coming_see), onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp).testTag("coming_up"), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_s_alarm), null, Modifier.size(17.dp), tint = CallText)
         Spacer(Modifier.width(8.dp))
-        Text(comingText(first, is24) + if (items.size > 1) "  ·  ${items.size - 1} more" else "",
+        Text(comingText(first, is24) +
+            if (items.size > 1) "  ·  " + pluralStringResource(R.plurals.chat_coming_more, items.size - 1, items.size - 1) else "",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CallText,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -79,15 +92,15 @@ fun ComingUpLine(items: List<Later.Pending>, onClick: () -> Unit, modifier: Modi
 fun ComingUpSheet(items: List<Later.Pending>, onCancel: (Later.Pending) -> Unit, onDismiss: () -> Unit,
                   chatName: ((String) -> String?)? = null, onOpen: ((String) -> Unit)? = null) {
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-    ActionSheet(onDismiss, title = "Coming up") { close ->
-        if (items.isEmpty()) Text("Nothing now.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = P.muted)
+    ActionSheet(onDismiss, title = stringResource(R.string.chat_coming_up)) { close ->
+        if (items.isEmpty()) Text(stringResource(R.string.chat_coming_nothing), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = P.muted)
         items.forEachIndexed { i, p ->
             Column(Modifier.padding(horizontal = 20.dp)) {
                 KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
                     sub = listOfNotNull(chatName?.invoke(p.conv), p.text.trim().takeIf { it.isNotEmpty() }).joinToString(" · "),
                     lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
                     onClick = onOpen?.let { go -> { close(); go(p.conv) } }) {
-                    KitChip("Cancel", { onCancel(p) }, Modifier.padding(start = 8.dp), tag = "coming_cancel")
+                    KitChip(stringResource(R.string.chat_coming_cancel), { onCancel(p) }, Modifier.padding(start = 8.dp), tag = "coming_cancel")
                 }
             }
         }

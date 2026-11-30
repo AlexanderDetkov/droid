@@ -203,5 +203,8 @@ internal fun keepAside(file: File) {
 /** Chat title from the first prompt: one line, first letter capitalised, trailing punctuation dropped. */
 fun makeTitle(prompt: String): String {
     val t = prompt.replace(Regex("\\s+"), " ").trim().trimEnd { it in ".,;:!?…-–— " }.take(60).trimEnd()
-    return t.replaceFirstChar { it.uppercase() }.ifEmpty { "New chat" } + if (prompt.trim().length > 60) "…" else ""
+    return t.replaceFirstChar { it.uppercase() }.ifEmpty { newChatTitle() } + if (prompt.trim().length > 60) "…" else ""
 }
+
+/** A new chat's title when its first message has no words: in the owner's language, kept with the chat. */
+private fun newChatTitle() = str(R.string.settings_new_chat_title)

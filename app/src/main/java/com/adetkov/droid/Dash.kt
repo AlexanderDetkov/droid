@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -658,7 +659,7 @@ fun headRoomDp(nsDp: Float, hook: Boolean = true): Float = nsDp * (if (hook) 33f
  */
 @Composable
 fun Dash(rig: DashRig, modifier: Modifier = Modifier, screen: ImageBitmap? = null, screenRect: ((Size) -> Rect)? = null,
-         edge: Dp = 3.dp, hook: Boolean = true, label: String? = "Dash", onPoke: (() -> Unit)? = { rig.poke() }) {
+         edge: Dp = 3.dp, hook: Boolean = true, label: String? = stringResource(R.string.chat_dash_name), onPoke: (() -> Unit)? = { rig.poke() }) {
     val tap = remember { MutableInteractionSource() }
     val onLight = P.bg.luminance() > .5f
     // label null: he's decoration beside words that say it, and screen readers skip him
@@ -675,7 +676,7 @@ fun Dash(rig: DashRig, modifier: Modifier = Modifier, screen: ImageBitmap? = nul
  */
 @Composable
 fun DashScreen(rig: DashRig, frame: ImageBitmap?, width: Dp, ratio: Float, modifier: Modifier = Modifier,
-               edge: Dp = 3.dp, hook: Boolean = true, label: String = "Dash's screen, live", onClick: (() -> Unit)? = null,
+               edge: Dp = 3.dp, hook: Boolean = true, label: String = stringResource(R.string.chat_dash_screen_live), onClick: (() -> Unit)? = null,
                /** The scale this will be shown at (Watch growing from the chat), and how much of the hook to show. */
                scale: () -> Float = { 1f }, hookAmt: () -> Float = { if (hook) 1f else 0f }, onLight: Boolean = P.bg.luminance() > .5f) {
     val tap = remember { MutableInteractionSource() }
@@ -711,7 +712,7 @@ object ScreenOrigin {
  */
 @Composable
 fun DashSlot(rig: DashRig, frame: ImageBitmap?, creature: DpSize, width: Dp, ratio: Float, modifier: Modifier = Modifier,
-             gap: Dp = 0.dp, label: String = "Droid's screen", origin: Boolean = false, onClick: (() -> Unit)? = null) {
+             gap: Dp = 0.dp, label: String = stringResource(R.string.chat_droid_screen), origin: Boolean = false, onClick: (() -> Unit)? = null) {
     val tap = remember { MutableInteractionSource() }
     val geo = remember { FloatArray(3) }  // head room, gap, how much of the creature's room is left
     val hairline = P.hairline
@@ -1106,7 +1107,7 @@ fun lookToward(from: Offset, target: Offset, reach: Float): Offset {
 
 /** A small creature Dash for rows and buttons, feeling [feel]. */
 @Composable
-fun DashMini(feel: Feel, size: Dp, modifier: Modifier = Modifier, label: String? = "Dash", active: Boolean = true,
+fun DashMini(feel: Feel, size: Dp, modifier: Modifier = Modifier, label: String? = stringResource(R.string.chat_dash_name), active: Boolean = true,
              /** A working run's latest [Doing]: he reacts to each step. */
              doing: Doing? = null) {
     val rig = rememberDash(feel = feel, active = active)
@@ -1121,7 +1122,7 @@ fun DashMini(feel: Feel, size: Dp, modifier: Modifier = Modifier, label: String?
  * in the box.
  */
 @Composable
-fun DashNotch(rig: DashRig, modifier: Modifier = Modifier, ns: Float = 1.25f, label: String? = "Dash") {
+fun DashNotch(rig: DashRig, modifier: Modifier = Modifier, ns: Float = 1.25f, label: String? = stringResource(R.string.chat_dash_name)) {
     val onLight = P.bg.luminance() > .5f
     Canvas(modifier.size(80.dp, 44.dp).let { m -> if (label == null) m.clearAndSetSemantics {} else m.semantics { contentDescription = label } }) {
         rig.tick.longValue

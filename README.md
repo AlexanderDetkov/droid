@@ -40,7 +40,7 @@ You need Android 14 or later.
    When Android asks, tick **Always allow on this network**, so Droid starts by itself after a restart.
 3. Pick an AI. Setup takes about five minutes.
 
-Droid takes about 350 MB, plus 860 MB for voice, which downloads on Wi-Fi. Without root, it needs Developer options and
+Droid takes about 350 MB, plus about 600 MB for voice (170 MB in Chinese, Japanese and Korean, 890 MB in Hindi and Indonesian), which downloads on Wi-Fi. Without root, it needs Developer options and
 USB debugging left on. Releases are signed with the same key every time (certificate SHA-256
 `82:2F:C0:67:BF:29:8D:07:16:DF:D1:54:0F:13:FF:DB:5D:C7:2D:B9:F3:02:F0:24:9D:25:1A:D2:CE:4E:CF:8F`).
 

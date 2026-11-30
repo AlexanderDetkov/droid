@@ -2,12 +2,15 @@ package com.adetkov.droid
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
 class ItemsTest {
+    init { English.use() }
+
     private fun conv(vararg lines: String): Conv =
         lines.fold(Conv("c", "t", createdAt = 0).add(Kind.USER, "task", 0)) { c, l -> parseLine(l).fold(c) { a, e -> a.apply(e, 1) } }
 
@@ -68,7 +71,7 @@ class ItemsTest {
         assertEquals(2, items.size)
         assertTrue((items[1] as Item.Steps).live)
         assertEquals("Chrome refused to launch, trying again", latestStatus(c.messages))
-        assertEquals("Working…", latestStatus(conv().messages))
+        assertNull(latestStatus(conv().messages))
     }
 
     @Test fun runWithoutResultKeepsNarrationFoldedAndShowsOnlyStatus() {
@@ -98,13 +101,11 @@ class ItemsTest {
         assertEquals(61, makeTitle("a".repeat(80)).length)
     }
 
-    @Test fun dayGroups() {
+    @Test fun daysAgoCountsCalendarDays() {
         val noon = Calendar.getInstance().apply { set(2026, Calendar.OCTOBER, 28, 12, 0, 0) }.timeInMillis
-        fun daysAgo(n: Int) = Calendar.getInstance().apply { timeInMillis = noon; add(Calendar.DAY_OF_YEAR, -n) }.timeInMillis
-        assertEquals(
-            listOf("Today", "Yesterday", "Previous 7 days", "Previous 7 days", "Previous 30 days", "Previous 30 days", "September", "October 2025"),
-            listOf(noon, daysAgo(1), daysAgo(2), daysAgo(7), daysAgo(8), daysAgo(30), daysAgo(31), daysAgo(365)).map { dayGroup(it, noon) },
-        )
+        fun back(n: Int) = Calendar.getInstance().apply { timeInMillis = noon; add(Calendar.DAY_OF_YEAR, -n) }.timeInMillis
+        assertEquals(listOf(0, 1, 2, 7, 365), listOf(noon, back(1), back(2), back(7), back(365)).map { daysAgo(it, noon) })
+        assertEquals(0, daysAgo(noon - 11 * 3600_000L, noon))  // one in the morning: still today
     }
 
     @Test fun durations() {

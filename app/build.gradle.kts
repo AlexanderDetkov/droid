@@ -30,7 +30,12 @@ android {
             keyPassword = keystore.getProperty("keyPassword")
         }
     }
+    // Settings → Apps → Droid → Language lists the languages res/values-* has (English is res/values: resources.properties)
+    androidResources { generateLocaleConfig = true }
     buildTypes {
+        // Debug builds also have Android's pseudolocales (Developer options → Languages: English (XA), AR (XB)): text
+        // still typed into the code shows unaccented, and longer, mirrored text shows what would overflow
+        debug { isPseudoLocalesEnabled = true }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

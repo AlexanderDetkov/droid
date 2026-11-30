@@ -3,8 +3,10 @@ package com.adetkov.droid
 import android.util.Log
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -16,6 +18,7 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import com.k2fsa.sherpa.onnx.WaveData
 import com.k2fsa.sherpa.onnx.WaveReader
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -23,11 +26,42 @@ import kotlin.concurrent.thread
 const val MIC_RATE = 16000
 
 /**
- * The on-device speech models (sherpa-onnx), downloaded into [dir] by [Setup.downloadVoice]:
- * Parakeet Unified EN 0.6B for speech-to-text ([ASR]; a phone set up before it has Parakeet TDT 0.6B v2 until
- * [Setup.updateSpeechToText]), Smart Turn for whether the user is done ([Turn]), Pocket TTS for the voice, Silero for
- * voice activity. The big ones load on first use and are freed by [release]; speech-to-text and the voice each have
- * their own lock so a run can't free them mid-use.
+ * The speech-to-text models, one on a phone: the one for Droid's language ([Language]), picked on public speech
+ * (FLEURS; docs/how-it-works.md, Languages). Each is sherpa-onnx's release archive [archive], about [mb] MB, for
+ * [languages] (Android's codes; Indonesian is "in" in Android's Locale).
+ */
+enum class SpeechToText(val archive: String, val mb: Int, vararg val languages: String) {
+    /** NVIDIA Parakeet Unified EN 0.6B: English, and any language without a model of its own. */
+    PARAKEET_EN("sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming", 500, "en"),
+    /** NVIDIA Parakeet TDT 0.6B v3: 25 European languages, as fast as Unified EN (which is better in English). */
+    PARAKEET_V3("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", 490, "es", "fr", "de", "pt", "it", "ru", "uk", "pl", "nl"),
+    /** Alibaba's SenseVoice Small: Chinese, Japanese and Korean, about 8× faster than Parakeet. */
+    SENSE_VOICE("sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17", 160, "zh", "ja", "ko"),
+    /** Qwen3-ASR 0.6B: the only one that hears Hindi well, and the best in Indonesian; about 2× slower than Parakeet. */
+    QWEN3("sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", 880, "hi", "in", "id");
+
+    /** What it loads, in [Speech.STT]. */
+    val files get() = when (this) {
+        SENSE_VOICE -> listOf("model.int8.onnx", "tokens.txt")
+        QWEN3 -> listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx", "tokenizer/vocab.json")
+        else -> listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+    }
+
+    companion object {
+        /** The model that hears [l]. */
+        fun of(l: Locale) = entries.firstOrNull { l.language in it.languages } ?: PARAKEET_EN
+        /** The model for the language Droid is in. */
+        fun wanted() = of(Language.current())
+    }
+}
+
+/**
+ * The on-device speech models (sherpa-onnx), downloaded into [dir] by [Setup.downloadVoice]: speech-to-text
+ * ([SpeechToText], in [STT]; a phone set up before Unified EN has Parakeet TDT 0.6B v2 until [Setup.updateSpeechToText]),
+ * Smart Turn for whether the user is done ([Turn]), Pocket TTS for the voice (English: on English phones only), Silero
+ * for voice activity.
+ * The big ones load on first use and are freed by [release]; speech-to-text and the voice each have their own lock so a
+ * run can't free them mid-use.
  */
 class Speech(val dir: File) {
     private val asrLock = Any()
@@ -38,9 +72,28 @@ class Speech(val dir: File) {
     private var tts: OfflineTts? = null
     private var voice: WaveData? = null
 
-    val installed get() = FILES.all { dir.resolve(it).isFile }
-    /** Whether speech-to-text is [ASR], not the model before it (which has no marker), and Smart Turn is there. */
-    val current get() = dir.resolve(MARKER).let { it.isFile && it.readText().trim() == ASR } && dir.resolve(TURN).isFile
+    /** The speech-to-text model in [STT], by its [MARKER]; null for none marked (Parakeet TDT 0.6B v2, from before). */
+    private fun marker(): SpeechToText? = dir.resolve(MARKER).takeIf { it.isFile }?.readText()?.trim()
+        ?.let { m -> SpeechToText.entries.firstOrNull { it.archive == m } }
+    /** The speech-to-text model there is (v2 loads as Unified EN does). */
+    private fun model() = marker() ?: SpeechToText.PARAKEET_EN
+
+    /** Whether Droid can hear: voice activity and a speech-to-text model. */
+    val installed get() = dir.resolve(VAD).isFile && model().files.all { dir.resolve("$STT/$it").isFile }
+    /** Whether Droid's own voice, Pocket TTS, is here: it speaks English, so only an English phone has it. */
+    val speaks get() = POCKET.all { dir.resolve("pocket/$it").isFile }
+    /** Whether speech-to-text hears English, so its transcripts' last words can say whether a turn is done ([readsFinished]). */
+    val english get() = model() == SpeechToText.PARAKEET_EN
+
+    /**
+     * What the voice lacks for Droid's language, in MB, which [Setup.updateSpeechToText] downloads: its speech-to-text
+     * model (a newer one, or the language changed), Smart Turn, and in English Pocket TTS; 0 when it has it all.
+     */
+    fun missingMb(): Int {
+        val want = SpeechToText.wanted()
+        return (if (marker() != want) want.mb else 0) + (if (dir.resolve(TURN).isFile) 0 else TURN_MB) +
+            (if (Language.english() && !speaks) POCKET_MB else 0)
+    }
 
     /** The thread every screen's [Voice] transcribes on: one for the app, as one utterance is heard at a time. */
     val transcriber: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "asr").apply { isDaemon = true } }
@@ -61,7 +114,7 @@ class Speech(val dir: File) {
     private fun path(name: String) = dir.resolve(name).path
 
     fun vad() = Vad(config = VadModelConfig(
-        sileroVadModelConfig = SileroVadModelConfig(model = path("silero_vad.onnx"), windowSize = VAD_WINDOW),
+        sileroVadModelConfig = SileroVadModelConfig(model = path(VAD), windowSize = VAD_WINDOW),
         sampleRate = MIC_RATE, numThreads = 1,
     ))
 
@@ -87,9 +140,12 @@ class Speech(val dir: File) {
         val start = System.nanoTime()
         val stream = r.createStream()
         try {
+            // Qwen3-ASR is told the language (else it guesses), and its text is cut where sherpa-onnx 2.0.2 sometimes
+            // goes on past the end (fixed in its next release)
+            qwen3Language?.let { stream.setOption("language", it) }
             stream.acceptWaveform(samples, MIC_RATE)
             r.decode(stream)
-            r.getResult(stream).text.trim()
+            r.getResult(stream).text.substringBefore("<|endoftext|>").trim()
         } finally {
             stream.release()
             used()
@@ -121,14 +177,30 @@ class Speech(val dir: File) {
         if (wait) free() else thread(isDaemon = true) { free() }
     }
 
+    private var qwen3Language: String? = null
+
     private fun recognizer(): OfflineRecognizer = asr ?: timed("speech recognizer") {
-        OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = OfflineModelConfig(
-            transducer = OfflineTransducerModelConfig(
-                encoder = path("parakeet/encoder.int8.onnx"), decoder = path("parakeet/decoder.int8.onnx"),
-                joiner = path("parakeet/joiner.int8.onnx"),
-            ),
-            tokens = path("parakeet/tokens.txt"), modelType = "nemo_transducer", numThreads = THREADS,
-        )))
+        fun stt(name: String) = path("$STT/$name")
+        val m = model()
+        // Droid's language, if the model hears it: SenseVoice and Qwen3-ASR do better told than guessing
+        val language = Language.current().takeIf { it.language in m.languages }
+        qwen3Language = if (m == SpeechToText.QWEN3) language?.let(Language::englishName) else null  // "Hindi"
+        OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = when (m) {
+            SpeechToText.SENSE_VOICE -> OfflineModelConfig(
+                senseVoice = OfflineSenseVoiceModelConfig(model = stt("model.int8.onnx"), language = language?.language.orEmpty(), useInverseTextNormalization = true),
+                tokens = stt("tokens.txt"), numThreads = THREADS,
+            )
+            // room for about 90 s of speech (13 audio tokens a second) and its words; the defaults hold half a minute
+            SpeechToText.QWEN3 -> OfflineModelConfig(
+                qwen3Asr = OfflineQwen3AsrModelConfig(convFrontend = stt("conv_frontend.onnx"), encoder = stt("encoder.int8.onnx"),
+                    decoder = stt("decoder.int8.onnx"), tokenizer = stt("tokenizer"), maxTotalLen = 2048, maxNewTokens = 512),
+                numThreads = THREADS,
+            )
+            else -> OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(encoder = stt("encoder.int8.onnx"), decoder = stt("decoder.int8.onnx"), joiner = stt("joiner.int8.onnx")),
+                tokens = stt("tokens.txt"), modelType = "nemo_transducer", numThreads = THREADS,
+            )
+        }))
     }.also { asr = it }
 
     private fun turn(): Turn? = turn ?: dir.resolve(TURN).takeIf { it.isFile }?.let { timed("turn model") { Turn(it, THREADS) } }
@@ -153,10 +225,15 @@ class Speech(val dir: File) {
     }
 
     companion object {
-        /** The speech-to-text model: sherpa-onnx's name for it, its archive's and the marker's. */
-        const val ASR = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming"
-        /** Names the model in `parakeet/`: [ASR], or none for Parakeet TDT 0.6B v2 (same files, other weights). */
-        const val MARKER = "parakeet/model.txt"
+        /** Where the speech-to-text model is: whichever [SpeechToText] it is (the folder is named for the first). */
+        const val STT = "parakeet"
+        /** Names the model in [STT] by its [SpeechToText.archive]; Parakeet TDT 0.6B v2 had none. */
+        const val MARKER = "$STT/model.txt"
+        const val VAD = "silero_vad.onnx"
+        private const val TURN_MB = 9
+        private const val POCKET_MB = 100
+        /** The voice download's size in MB, for Droid's language: Silero (1 MB), speech-to-text, Smart Turn, in English Pocket TTS. */
+        fun downloadMb() = 1 + SpeechToText.wanted().mb + TURN_MB + if (Language.english()) POCKET_MB else 0
         /** Pipecat's Smart Turn v3.2 (int8), pinned to a revision of its Hugging Face repo and checked against its SHA-256. */
         const val TURN = "smart-turn-v3.2-cpu.onnx"
         const val TURN_URL = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/$TURN"
@@ -166,11 +243,9 @@ class Speech(val dir: File) {
         /** How long the models stay loaded unused (see [used]). */
         private const val IDLE_MS = 3 * 60_000L
         private const val TAG = "Droid"
-        private val FILES = listOf(
-            "silero_vad.onnx",
-            "parakeet/encoder.int8.onnx", "parakeet/decoder.int8.onnx", "parakeet/joiner.int8.onnx", "parakeet/tokens.txt",
-            "pocket/lm_flow.int8.onnx", "pocket/lm_main.int8.onnx", "pocket/encoder.onnx", "pocket/decoder.int8.onnx",
-            "pocket/text_conditioner.onnx", "pocket/vocab.json", "pocket/token_scores.json", "pocket/voice.wav",
+        private val POCKET = listOf(
+            "lm_flow.int8.onnx", "lm_main.int8.onnx", "encoder.onnx", "decoder.int8.onnx",
+            "text_conditioner.onnx", "vocab.json", "token_scores.json", "voice.wav",
         )
     }
 }

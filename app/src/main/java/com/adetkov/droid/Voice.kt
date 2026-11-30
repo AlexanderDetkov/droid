@@ -2,6 +2,7 @@ package com.adetkov.droid
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -32,8 +33,9 @@ import kotlin.math.sqrt
 
 /**
  * Speech-to-text on the phone: records until the user has finished talking, showing a live transcript, then
- * transcribes the whole utterance with Parakeet. Silero VAD hears the pauses; at each one, Smart Turn ([Turn]) and the
- * transcript decide whether that's the end: then 0.9 s of silence ends it, if neither thinks so 2.5 s, else 1.2 s.
+ * transcribes the whole utterance ([Speech]). Silero VAD hears the pauses; at each one, Smart Turn ([Turn]) and the
+ * transcript decide whether that's the end: then 0.9 s of silence ends it, if neither thinks so 2.5 s, else 1.2 s. In
+ * other languages than English Smart Turn decides alone, between 1.2 s and 2.5 s ([readsFinished] knows English words).
  * Call from the main thread; callbacks arrive there.
  */
 class Voice(private val speech: Speech, private val audio: AudioManager) {
@@ -58,7 +60,7 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
         onPause: () -> Unit = {},
     ) {
         cancel()
-        if (!speech.installed) { onError("Set up voice in Droid: Settings → Setup"); return }
+        if (!speech.installed) { onError(str(R.string.settings_voice_not_installed)); return }
         listening = true
         session = Session(mic, onPartial, onFinal, onNothing, onError, onPause).also { thread(name = "mic") { it.run() } }
     }
@@ -88,7 +90,10 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
         /** For the pause after the speech ending at the first number: how much silence ends the turn (see [judge]). */
         @Volatile private var ending: Pair<Int, Int>? = null
 
-        /** How much silence ends the turn at a pause, from Smart Turn's [p] and the [text] up to it. */
+        /** Whether what's heard is English, whose last words can say a turn is done ([readsFinished]); set as it starts. */
+        private var english = true
+
+        /** How much silence ends the turn at a pause, from Smart Turn's [p] and the [text] up to it (none in other languages). */
         private fun judge(p: Float?, text: String?, asked: Long): Int {
             p ?: return END_SILENCE
             val sounds = p > 0.5f
@@ -111,9 +116,10 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
         fun run() {
             // the voice detector before the microphone: one that won't load (a model cut short) ends the session, with
             // no microphone left open
-            val vad = try { speech.vad() } catch (e: Exception) { Log.w("Droid", "voice detector", e); return close { onError("Voice isn't ready") } }
-            val mic = source ?: AudioMic.open(audio) ?: run { vad.release(); return close { onError("The microphone is busy") } }
+            val vad = try { speech.vad() } catch (e: Exception) { Log.w("Droid", "voice detector", e); return close { onError(str(R.string.settings_voice_not_ready)) } }
+            val mic = source ?: AudioMic.open(audio) ?: run { vad.release(); return close { onError(str(R.string.settings_voice_mic_busy)) } }
             asr.execute { speech.warmUp() }
+            english = speech.english
             val audio = Samples()
             val frame = FloatArray(Speech.VAD_WINDOW)
             var speechFrames = 0      // frames the VAD called speech
@@ -180,12 +186,12 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
                     sounds?.let { (spoke, p) ->
                         val text = partial?.takeIf { it.first == spoke }?.second
                         if (spoke != lastSpeech) sounds = null
-                        else if (p.isDone && (text != null || !transcribe)) { sounds = null; ending = spoke to judge(p.get(), text, soundsAsked) }
+                        else if (p.isDone && (text != null || !transcribe || !english)) { sounds = null; ending = spoke to judge(p.get(), text?.takeIf { english }, soundsAsked) }
                     }
                 }
             } catch (e: Exception) {
                 Log.w("Droid", "voice input failed", e)
-                return close { onError("Voice input failed") }
+                return close { onError(str(R.string.settings_voice_failed)) }
             } finally {
                 mic.close()
                 vad.release()
@@ -198,7 +204,7 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
                 val done = partial?.takeIf { it.first >= lastSpeech }?.second
                 val text = done ?: try { speech.transcribe(audio.slice(firstSpeech - LEAD, lastSpeech + SETTLE)) } catch (e: Exception) {
                     Log.w("Droid", "transcription failed", e)
-                    return@execute close { onError("Couldn't transcribe that") }
+                    return@execute close { onError(str(R.string.settings_voice_cant_transcribe)) }
                 }
                 close { if (text.isEmpty()) onNothing() else onFinal(text, clip) }
             }
@@ -269,7 +275,7 @@ fun rememberWith(permission: String, denied: ((String) -> Unit)? = null): (() ->
         val action = waiting[0]
         waiting[0] = null
         if (granted) action?.invoke()
-        else deniedNotice(permission).let { denied?.invoke(it) ?: Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+        else deniedNotice(ctx, permission).let { denied?.invoke(it) ?: Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
     }
     return { action ->
         if (ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED) action()
@@ -278,13 +284,13 @@ fun rememberWith(permission: String, denied: ((String) -> Unit)? = null): (() ->
 }
 
 /** What to tell the owner when Android won't let Droid use [permission]. */
-private fun deniedNotice(permission: String): String {
-    val what = when (permission) {
-        Manifest.permission.RECORD_AUDIO -> "the microphone"
-        Manifest.permission.CAMERA -> "the camera"
-        else -> "this permission"
+private fun deniedNotice(ctx: Context, permission: String): String {
+    val sentence = when (permission) {
+        Manifest.permission.RECORD_AUDIO -> R.string.settings_permission_mic
+        Manifest.permission.CAMERA -> R.string.settings_permission_camera
+        else -> R.string.settings_permission_other
     }
-    return "Droid needs $what for this. Allow it in Android's Settings → Apps → Droid → Permissions"
+    return ctx.getString(sentence)
 }
 
 /** A growable float buffer. */

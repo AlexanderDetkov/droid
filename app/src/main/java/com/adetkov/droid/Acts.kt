@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -91,9 +92,6 @@ private fun act(m: MatchResult): Act? {
     }
 }
 
-/** What Done sends after the owner took over a screen the agent handed them (droid.screen). */
-const val HANDED_BACK = "I'm done on your screen."
-
 /** The acts in an answer, in order. */
 fun acts(text: String): List<Act> = LINK.findAll(text).mapNotNull(::act).toList()
 
@@ -166,7 +164,7 @@ fun ShownFile(path: String, caption: String, modifier: Modifier = Modifier) {
         }
         Column(Modifier.padding(start = 10.dp)) {
             Text(caption.ifBlank { f.name.substringAfter('-') }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (f.isFile) f.extension.uppercase().ifEmpty { "FILE" } else "Not available",
+            Text(if (f.isFile) f.extension.uppercase().ifEmpty { stringResource(R.string.chat_file_kind_none) } else stringResource(R.string.chat_not_available),
                 style = MaterialTheme.typography.labelSmall, color = P.muted)
         }
     }
@@ -196,9 +194,9 @@ private fun PictureViewer(bmp: ImageBitmap, f: File, caption: String, onClose: (
             Image(bmp, caption.ifBlank { null }, Modifier.fillMaxSize().systemBarsPadding().padding(top = 60.dp, bottom = 56.dp)
                 .padding(horizontal = 12.dp).graphicsLayer { scaleX = scale; scaleY = scale; translationX = pan.x; translationY = pan.y })
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                ViewerButton(R.drawable.ic_close, "Close", onClose)
+                ViewerButton(R.drawable.ic_close, stringResource(R.string.chat_close), onClose)
                 Spacer(Modifier.weight(1f))
-                ViewerButton(R.drawable.ic_share, "Share") { shareFile(ctx, f) }
+                ViewerButton(R.drawable.ic_share, stringResource(R.string.chat_share)) { shareFile(ctx, f) }
             }
             if (caption.isNotBlank() && scale == 1f) Text(caption, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
                 color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -229,7 +227,7 @@ fun openFile(ctx: Context, f: File) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(f))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(ctx, "No app opens ${f.extension.uppercase().ifEmpty { "this file" }}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, f.extension.uppercase().let { if (it.isEmpty()) ctx.getString(R.string.chat_no_app_opens_file) else ctx.getString(R.string.chat_no_app_opens, it) }, Toast.LENGTH_SHORT).show()
     }
 }
 

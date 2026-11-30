@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,10 +51,11 @@ fun ScreenWindow(frame: ImageBitmap, width: Dp, modifier: Modifier = Modifier, o
     val ratio = frame.height.toFloat() / frame.width
     val density = LocalDensity.current
     val shape = RoundedCornerShape(with(density) { screenCorner(width.toPx(), density.density).toDp() })
+    val left = stringResource(R.string.chat_screen_as_left)
     Box(
         modifier.size(width, width * ratio).clip(shape).background(P.surface)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .semantics { contentDescription = "Droid's screen as it left it" },
+            .semantics { contentDescription = left },
     ) {
         Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Box(Modifier.matchParentSize().border(1.dp, P.hairline, shape))

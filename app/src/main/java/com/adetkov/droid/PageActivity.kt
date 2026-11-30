@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -101,10 +102,10 @@ private fun PageScreen(conv: String, pageId: String?, at: Int, onClose: () -> Un
     }
     Column(Modifier.fillMaxSize().background(P.bg).systemBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(R.drawable.ic_back, "Back to the chat", { openChat(ctx, conv, handoff = false); onClose() }, size = 48.dp)
+            IconBtn(R.drawable.ic_back, stringResource(R.string.chat_back_to_chat), { openChat(ctx, conv, handoff = false); onClose() }, size = 48.dp)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(info.title.ifEmpty { c.title }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (waits) Text("Your turn", style = MaterialTheme.typography.bodySmall, color = P.call)
+                if (waits) Text(stringResource(R.string.chat_your_turn), style = MaterialTheme.typography.bodySmall, color = P.call)
             }
         }
         key(m.text, dark) {
@@ -113,7 +114,7 @@ private fun PageScreen(conv: String, pageId: String?, at: Int, onClose: () -> Un
             else FillPage("full:a$i:${m.text.hashCode()}:$dark", chatOrigin(conv), { cx -> answerDocument(cx, m.text, dark, PageMode.FULL) },
                 namedPaths(m.text), actions, Modifier.weight(1f).fillMaxWidth(), live = live)
         }
-        PageComposer("Message Dash") { text -> pageSend(ctx, conv, pageId, text, null); openChat(ctx, conv, handoff = false); onClose() }
+        PageComposer(stringResource(R.string.chat_message_dash)) { text -> pageSend(ctx, conv, pageId, text, null); openChat(ctx, conv, handoff = false); onClose() }
     }
 }
 
@@ -140,7 +141,7 @@ fun PageComposer(hint: String, onSend: (String) -> Unit) {
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text, fontSize = 18.sp), cursorBrush = SolidColor(P.call),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
         }
-        IconBtn(R.drawable.ic_send, "Send", { send() }, Modifier.clip(RoundedCornerShape(24.dp)).background(P.call.copy(alpha = if (text.isBlank()) .4f else 1f)),
+        IconBtn(R.drawable.ic_send, stringResource(R.string.chat_send), { send() }, Modifier.clip(RoundedCornerShape(24.dp)).background(P.call.copy(alpha = if (text.isBlank()) .4f else 1f)),
             tint = OnCall, size = 48.dp, iconSize = 22.dp, enabled = text.isNotBlank())
     }
 }

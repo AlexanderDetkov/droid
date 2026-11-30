@@ -1,5 +1,8 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -50,12 +53,10 @@ import kotlinx.coroutines.delay
 
 /** Starting points on a first visit: a tap sends the request. The quick ones, so a first try answers within a minute. */
 private val STARTERS = listOf(
-    Triple(R.drawable.ic_s_calendar, "What's on my calendar?", "What's on my calendar today and tomorrow?"),
-    Triple(R.drawable.ic_s_alarm, "Set a 10-minute timer", "Set a timer for 10 minutes"),
-    Triple(R.drawable.ic_s_dnd, "Quiet my phone till morning", "Quiet my phone until tomorrow morning"),
+    Triple(R.drawable.ic_s_calendar, R.string.chat_starter_calendar, R.string.chat_starter_calendar_request),
+    Triple(R.drawable.ic_s_alarm, R.string.chat_starter_timer, R.string.chat_starter_timer_request),
+    Triple(R.drawable.ic_s_dnd, R.string.chat_starter_quiet, R.string.chat_starter_quiet_request),
 )
-
-private val COUNTS = listOf("No", "One", "Two", "Three", "Four", "Five", "Six")
 
 @Composable
 fun HomeScreen(
@@ -87,13 +88,13 @@ fun HomeScreen(
     val needs = tiles.filter { it.calls }
     val pinned = tiles.filter { !it.calls && byId[it.conv]?.pinned == true }
     val rest = tiles.filter { !it.calls && byId[it.conv]?.pinned != true }
+    val numberWords = stringArrayResource(R.array.chat_number_words)
     val words = when {
-        listening -> "I'm listening…"
-        needs.size == 1 -> "One thing needs you."
-        needs.size > 1 -> "${COUNTS.getOrElse(needs.size) { needs.size.toString() }} things need you."
-        preparing -> "Getting your day ready…"
-        tiles.isEmpty() -> "Hi! I'm Dash. What should I do?"
-        else -> "Hi! What should I do?"
+        listening -> stringResource(R.string.chat_listening)
+        needs.isNotEmpty() -> pluralStringResource(R.plurals.chat_needs_you, needs.size, numberWords.getOrElse(needs.size - 2) { needs.size.toString() }, needs.size)
+        preparing -> stringResource(R.string.chat_preparing)
+        tiles.isEmpty() -> stringResource(R.string.chat_hi_first)
+        else -> stringResource(R.string.chat_hi)
     }
     // (Dash spans the width, as on every screen; the list keeps 20 dp from the edges)
     val side = Modifier.padding(horizontal = 20.dp)
@@ -102,9 +103,9 @@ fun HomeScreen(
             if (q.isEmpty()) return@LazyColumn
             if (found.isEmpty()) item("none") {
                 Column(side.padding(top = 18.dp)) {
-                    Text("Nothing about “$q” yet.", Modifier.padding(start = 4.dp, bottom = 14.dp),
+                    Text(stringResource(R.string.chat_nothing_about, q), Modifier.padding(start = 4.dp, bottom = 14.dp),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = P.muted)
-                    KitChip("Ask me about “$q”", { onAsk(q) }, tag = "ask_instead")
+                    KitChip(stringResource(R.string.chat_ask_me_about, q), { onAsk(q) }, tag = "ask_instead")
                 }
             }
             itemsIndexed(found, key = { _, f -> f.tile.conv }) { i, f ->
@@ -117,14 +118,15 @@ fun HomeScreen(
         }
         item("dash") { DashLine(words, size = DashSize.BIG, rig = rig) }
         if (tiles.isEmpty()) {
-            item("try") { KitLabel("Try saying", side) }
+            item("try") { KitLabel(stringResource(R.string.chat_try_saying), side) }
             itemsIndexed(STARTERS, key = { _, s -> s.second }) { i, (icon, label, request) ->
-                KitRow(label, side.testTag("suggestion"), lead = { IconTile(icon) }, line = i > 0, onClick = { onAsk(request) })
+                val ask = stringResource(request)
+                KitRow(stringResource(label), side.testTag("suggestion"), lead = { IconTile(icon) }, line = i > 0, onClick = { onAsk(ask) })
             }
             return@LazyColumn
         }
         if (needs.isNotEmpty()) {
-            item("needs") { KitLabel("Needs you", side) }
+            item("needs") { KitLabel(stringResource(R.string.chat_needs_you_heading), side) }
             itemsIndexed(needs, key = { _, t -> "n:${t.conv}" }) { i, t ->
                 NotNow({ onNotNow(t.conv) }, side.animateItem()) { AppRow(t, i > 0, byId, onOpen, onMenu) }
             }
@@ -132,7 +134,7 @@ fun HomeScreen(
         // what he'll do by himself later: when, and in which chat (the rest behind "N more")
         val coming = comingUp.filter { byId.containsKey(it.conv) }
         if (coming.isNotEmpty()) {
-            item("coming") { KitLabel("Coming up", side) }
+            item("coming") { KitLabel(stringResource(R.string.chat_coming_up), side) }
             itemsIndexed(coming.take(3), key = { _, p -> "c:${p.id}" }) { i, p ->
                 val is24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
                 KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, side.testTag("coming_row").animateItem(),
@@ -140,15 +142,15 @@ fun HomeScreen(
                     onClick = { onOpen(p.conv) }, onLongClick = onComingUp)
             }
             if (coming.size > 3) item("coming_more") {
-                KitRow("${coming.size - 3} more", side, lead = { IconTile(R.drawable.ic_s_alarm) }, line = true, onClick = onComingUp) { Chevron() }
+                KitRow(pluralStringResource(R.plurals.chat_coming_more, coming.size - 3, coming.size - 3), side, lead = { IconTile(R.drawable.ic_s_alarm) }, line = true, onClick = onComingUp) { Chevron() }
             }
         }
         if (pinned.isNotEmpty()) {
-            item("pinned") { KitLabel("Pinned", side) }
+            item("pinned") { KitLabel(stringResource(R.string.chat_pinned), side) }
             item("tiles") { Box(side) { PinnedTiles(pinned, byId, onOpen, onMenu) } }
         }
         if (rest.isNotEmpty()) {
-            item("recent") { KitLabel("Recent", side) }
+            item("recent") { KitLabel(stringResource(R.string.chat_recent), side) }
             itemsIndexed(rest, key = { _, t -> "r:${t.conv}" }) { i, t -> AppRow(t, i > 0, byId, onOpen, onMenu, side.animateItem()) }
         }
     }
@@ -213,15 +215,15 @@ fun SearchRow(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(R.drawable.ic_back, "Back", onClose, Modifier.testTag("search_close"), size = 48.dp, iconSize = 24.dp)
+        IconBtn(R.drawable.ic_back, stringResource(R.string.chat_back), onClose, Modifier.testTag("search_close"), size = 48.dp, iconSize = 24.dp)
         Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(P.surface).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Find a chat", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = P.muted)
+                if (query.isEmpty()) Text(stringResource(R.string.chat_find_a_chat), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = P.muted)
                 BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus).testTag("search"), singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text, fontSize = 17.sp), cursorBrush = SolidColor(P.call))
             }
-            if (query.isNotEmpty()) IconBtn(R.drawable.ic_close, "Clear", { onQuery("") }, size = 40.dp, iconSize = 18.dp, tint = P.muted)
+            if (query.isNotEmpty()) IconBtn(R.drawable.ic_close, stringResource(R.string.chat_clear), { onQuery("") }, size = 40.dp, iconSize = 18.dp, tint = P.muted)
         }
     }
 }

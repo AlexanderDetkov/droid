@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,69 +84,72 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
     BackHandler(s.ready) { onClose() }
 
     if (confirmRemove) ConfirmDialog(
-        "Remove Droid's Linux?", "Deletes Alpine, the agents, their sign-ins, the agent's instructions and its chat transcripts from the phone" +
-            if (s.access == Access.ROOT) ": root's Linux, and the one Droid uses through Wireless debugging." else ".",
-        "Remove", { setup.remove() }, { confirmRemove = false }, danger = true,
+        stringResource(R.string.setup_remove_title),
+        if (s.access == Access.ROOT) stringResource(R.string.setup_remove_message_root) else stringResource(R.string.setup_remove_message),
+        stringResource(R.string.setup_remove_confirm), { setup.remove() }, { confirmRemove = false }, danger = true,
     )
 
     Column(Modifier.fillMaxSize().background(P.bg).imePadding()) {
-        Where(R.drawable.ic_back, "Back", onClose, "Setup", leftTag = "setup_close")
+        Where(R.drawable.ic_back, stringResource(R.string.setup_back), onClose, stringResource(R.string.setup_title), leftTag = "setup_close")
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 if (s.access == Access.ROOT) {
-                    Step(1, "Root access", if (s.root) "Granted" else "Needs Magisk, KernelSU or APatch. Allow Droid when asked.", s.root) {
-                        if (!s.root) Action("Check", idle, primary = true) { setup.refresh() }
+                    Step(1, stringResource(R.string.setup_root_title), stringResource(if (s.root) R.string.setup_root_granted else R.string.setup_root_needs), s.root) {
+                        if (!s.root) Action(stringResource(R.string.setup_action_check), "setup_check", idle, primary = true) { setup.refresh() }
                     }
                 } else {
                     val detail = when {
-                        s.helper -> "Connected. Leave Developer options and USB debugging on: Droid needs them."
-                        s.paired -> s.helperError ?: "Paired. Droid starts its helper on Wi-Fi."
-                        else -> "No root needed: pair Droid with Android's Wireless debugging, once."
+                        s.helper -> stringResource(R.string.setup_adb_connected)
+                        s.paired -> s.helperError ?: stringResource(R.string.setup_adb_paired)
+                        else -> stringResource(R.string.setup_adb_unpaired)
                     }
-                    Step(1, "Wireless debugging", detail, s.helper) {
-                        if (!s.paired && s.pairing == null) Action("Pair", idle, primary = true) { withPermissions { pair(setup, ctx) } }
-                        else if (s.paired && !s.helper) Action("Start", idle, primary = true) { withPermissions(setup::startHelper) }
+                    Step(1, stringResource(R.string.setup_wireless_title), detail, s.helper) {
+                        if (!s.paired && s.pairing == null) Action(stringResource(R.string.setup_action_pair), "setup_pair", idle, primary = true) { withPermissions { pair(setup, ctx) } }
+                        else if (s.paired && !s.helper) Action(stringResource(R.string.setup_action_start), "setup_start", idle, primary = true) { withPermissions(setup::startHelper) }
                     }
                     SecureSettings(s)
                     AnimatedVisibility(s.pairing != null) { Pairing(s, setup) }
                     if (s.paired && s.pairing == null && !s.helper) TextButton({ withPermissions { pair(setup, ctx) } }, Modifier.padding(start = 54.dp), enabled = idle) {
-                        Text("Pair again", color = P.muted, style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.setup_action_pair_again), color = P.muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 AccessSwitch(setup, s, idle)
                 Line()
-                Step(2, "Linux and Claude Code", if (s.installed) "Installed" else "Alpine Linux with Claude Code, about 350 MB", s.installed) {
-                    if (s.connected) Action(if (s.installed) "Update" else "Install", idle, primary = !s.installed) { setup.install() }
+                Step(2, stringResource(R.string.setup_linux_title), stringResource(if (s.installed) R.string.setup_installed else R.string.setup_linux_detail), s.installed) {
+                    if (s.connected) Action(stringResource(if (s.installed) R.string.setup_action_update else R.string.setup_action_install),
+                        if (s.installed) "setup_update" else "setup_install", idle, primary = !s.installed) { setup.install() }
                 }
                 Line()
                 // with another AI set up for new chats (Free, ChatGPT), a Claude account is one more choice, not a step left
                 val engine by (ctx.applicationContext as DroidApp).prefs.engine.collectAsState()
                 val otherAi = engine != Engine.CLAUDE && s.others[engine]?.signedIn == true
-                Step(3, "Claude account", s.email ?: if (s.signedIn) "Signed in" else "Your Claude subscription, or a Console account billed per use",
+                Step(3, stringResource(R.string.setup_claude_title), s.email ?: stringResource(if (s.signedIn) R.string.setup_signed_in else R.string.setup_claude_detail),
                     s.signedIn, optional = otherAi) {
                     if (s.installed && s.signInUrl == null) {
-                        Action(if (s.signedIn) "Switch" else "Sign in", idle, primary = !s.signedIn && !otherAi) { setup.signIn(console = false) }
+                        Action(stringResource(if (s.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in), if (s.signedIn) "setup_switch" else "setup_sign_in",
+                            idle, primary = !s.signedIn && !otherAi) { setup.signIn(console = false) }
                     }
                 }
                 if (s.installed && !s.signedIn && s.signInUrl == null) TextButton({ setup.signIn(console = true) },
                     Modifier.padding(start = 54.dp).testTag("setup_console"), enabled = idle) {
-                    Text("Use an Anthropic Console account instead", color = P.muted, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.setup_use_console), color = P.muted, style = MaterialTheme.typography.bodySmall)
                 }
                 AnimatedVisibility(s.signInUrl != null && s.deviceCode == null) { s.signInUrl?.let { SignIn(it, setup) } }
                 Line()
-                Step(4, "Voice", when {
-                    !s.voice -> "Talk to Droid and hear answers, all on the phone. 860 MB."
-                    !s.voiceCurrent -> "Installed. Better speech-to-text is out: 500 MB"
-                    else -> "Installed"
+                Step(4, stringResource(R.string.setup_voice_title), when {
+                    !s.voice -> stringResource(R.string.setup_voice_detail, Speech.downloadMb())
+                    s.voiceMissing > 0 -> stringResource(R.string.setup_voice_update_stt, s.voiceMissing)
+                    else -> stringResource(R.string.setup_installed)
                 }, s.voice, optional = true) {
-                    if (s.voice && !s.voiceCurrent) Action("Update", idle) { setup.updateSpeechToText() }
-                    else Action(if (s.voice) "Redownload" else "Download", idle, primary = false) { setup.downloadVoice() }
+                    if (s.voiceMissing > 0) Action(stringResource(R.string.setup_action_update), "setup_update", idle) { setup.updateSpeechToText() }
+                    else Action(stringResource(if (s.voice) R.string.setup_action_redownload else R.string.setup_action_download),
+                        if (s.voice) "setup_redownload" else "setup_download", idle, primary = false) { setup.downloadVoice() }
                 }
                 Line()
-                Step(5, "Assistant", if (s.assistant) "Long-press power to talk to Droid" else "Open Droid by long-pressing power", s.assistant, optional = true) {
-                    if (s.connected && !s.assistant) Action("Set", idle) { setup.makeAssistant() }
+                Step(5, stringResource(R.string.setup_assistant_title), stringResource(if (s.assistant) R.string.setup_assistant_on else R.string.setup_assistant_off), s.assistant, optional = true) {
+                    if (s.connected && !s.assistant) Action(stringResource(R.string.setup_action_set), "setup_set", idle) { setup.makeAssistant() }
                 }
             }
 
@@ -163,10 +167,10 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                 Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, P.danger.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = P.danger)
-                        Text("Something went wrong", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
+                        Text(stringResource(R.string.setup_error_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
                     }
                     Text(err, Modifier.padding(top = 8.dp).testTag("setup_error"), style = MaterialTheme.typography.bodySmall, color = P.muted)
-                    TextButton(setup::dismissError, Modifier.align(Alignment.End)) { Text("Dismiss", color = P.text) }
+                    TextButton(setup::dismissError, Modifier.align(Alignment.End)) { Text(stringResource(R.string.setup_error_dismiss), color = P.text) }
                 }
             }
 
@@ -174,10 +178,7 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), tint = P.muted)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(
-                        (if (s.access == Access.ROOT) "Droid gives the agent a root shell on this phone, with web access. "
-                        else "Droid gives the agent a shell on this phone with adb's rights (your apps and settings, not their private data), with web access. ") +
-                            "Anything it reads (web pages, messages, files) could try to steer it, so give it tasks you'd trust it with." +
-                            (if (s.access == Access.ROOT) "" else " Without root, Droid keeps USB debugging on, which some banking apps refuse to run with."),
+                        stringResource(if (s.access == Access.ROOT) R.string.setup_warning_root else R.string.setup_warning_adb),
                         style = MaterialTheme.typography.bodySmall, color = P.muted,
                     )
                     // With root, whether the agent may change Android's /dev too (enter.sh), from its next task
@@ -188,9 +189,8 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { prefs.setProtectDev(!protect) }.testTag("setup_protect_dev"),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Protect Android's /dev", style = MaterialTheme.typography.bodyMedium, color = P.text)
-                                Text(if (protect) "The agent uses its devices, but can't add, delete or replace them"
-                                    else "The agent can change it too: one wrong command can break Android until a restart",
+                                Text(stringResource(R.string.setup_protect_dev_title), style = MaterialTheme.typography.bodyMedium, color = P.text)
+                                Text(stringResource(if (protect) R.string.setup_protect_dev_on else R.string.setup_protect_dev_off),
                                     style = MaterialTheme.typography.bodySmall, color = P.muted)
                             }
                             KitSwitch(protect, prefs::setProtectDev)
@@ -201,7 +201,7 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
 
             // Whatever is there, even half installed, but only while Droid can reach it
             if (s.linux && s.connected) TextButton({ confirmRemove = true }, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), enabled = idle) {
-                Text("Remove Droid's Linux", color = P.danger)
+                Text(stringResource(R.string.setup_remove_button), color = P.danger)
             }
             CopyDiagnostics(setup, Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(24.dp))
@@ -307,24 +307,24 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     // Back on All set! is Let's go: leaving there would skip its last step (long-press power wouldn't be Droid's)
     BackHandler(page == Page.READY) { letsGo() }
     val words = when (page) {
-        Page.HELLO -> Words("Hi, I'm Dash", "I can use your apps for you.")
+        Page.HELLO -> Words(stringResource(R.string.setup_hello_headline), stringResource(R.string.setup_hello_line))
         Page.CONNECT -> when {
-            !s.checked -> Words("One moment", progress = true)
-            s.access == Access.ROOT -> Words("Allow me when asked")
-            pairing && s.pairStep < PairingService.CODE_STEP -> Words(PairingService.STEPS[s.pairStep].first)
-            pairing && s.pairStep == PairingService.CODE_STEP -> Words("Type the code in my notification")
-            pairing -> Words("Connecting", progress = true)
-            s.paired -> Words("Almost there", s.helperError)
-            else -> Words("A few switches, once", "They let me tap and type in your apps. My notification shows each step.")
+            !s.checked -> Words(stringResource(R.string.setup_one_moment), progress = true)
+            s.access == Access.ROOT -> Words(stringResource(R.string.setup_allow_me))
+            pairing && s.pairStep < PairingService.CODE_STEP -> Words(stringResource(PairingService.STEPS[s.pairStep].title))
+            pairing && s.pairStep == PairingService.CODE_STEP -> Words(stringResource(R.string.setup_type_code_headline))
+            pairing -> Words(stringResource(R.string.setup_connecting), progress = true)
+            s.paired -> Words(stringResource(R.string.setup_almost_there), s.helperError)
+            else -> Words(stringResource(R.string.setup_switches_headline), stringResource(R.string.setup_switches_line))
         }
-        Page.PICK -> Words("Which AI should I use?", progress = s.busy != null)
-        Page.WAIT -> Words("Getting ready", progress = true)
-        Page.CHATGPT -> Words("Enter this code", "It's copied for you.", code = s.deviceCode)
-        Page.CLAUDE -> if (paste) Words("Paste the code", progress = s.busy != null) else Words("Sign in to Claude", progress = s.busy != null)
-        Page.FIX -> Words("One more switch", makerFix())
-        Page.SCREEN -> Words("My own screen won't open", SCREEN_FAILED)
-        Page.TROUBLE -> Words("Something went wrong", s.error?.trim()?.lineSequence()?.firstOrNull())
-        Page.READY -> Words("All set!", "Hold the power button to talk to me from any app.")
+        Page.PICK -> Words(stringResource(R.string.setup_pick_headline), progress = s.busy != null)
+        Page.WAIT -> Words(stringResource(R.string.setup_getting_ready), progress = true)
+        Page.CHATGPT -> Words(stringResource(R.string.setup_enter_code_headline), stringResource(R.string.setup_enter_code_line), code = s.deviceCode)
+        Page.CLAUDE -> if (paste) Words(stringResource(R.string.setup_paste_code_headline), progress = s.busy != null) else Words(stringResource(R.string.setup_sign_in_claude_headline), progress = s.busy != null)
+        Page.FIX -> Words(stringResource(R.string.setup_fix_headline), makerFix())
+        Page.SCREEN -> Words(stringResource(R.string.setup_screen_headline), stringResource(R.string.setup_screen_failed))
+        Page.TROUBLE -> Words(stringResource(R.string.setup_error_title), s.error?.trim()?.lineSequence()?.firstOrNull())
+        Page.READY -> Words(stringResource(R.string.setup_ready_headline), stringResource(R.string.setup_ready_line))
     }
     val feel = when (page) {
         Page.HELLO -> Feel.HAPPY
@@ -363,61 +363,67 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                 AnimatedContent(page, Modifier.fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "buttons") { p ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         when (p) {
-                            Page.HELLO -> Big("Start", "setup_start") { started = true }
+                            Page.HELLO -> {
+                                Big(stringResource(R.string.setup_action_start), "setup_start") { started = true }
+                                // the language first: the rest of Setup, Dash and voice follow it
+                                var picking by remember { mutableStateOf(false) }
+                                Small(Language.name(Language.current(ctx)), "language", icon = R.drawable.ic_language) { picking = true }
+                                if (picking) LanguageSheet { picking = false }
+                            }
                             Page.CONNECT -> when {
                                 // (at the code, Settings must stay on it: opening it again would close the code and its port)
                                 !s.checked || pairing && s.pairStep >= PairingService.CODE_STEP -> Big("", "setup_wait", enabled = false, hidden = true) {}
-                                s.access == Access.ROOT -> Big("Try again", "setup_retry", enabled = idle) { setup.refresh() }
-                                pairing -> Big("Open Settings", "setup_open_settings") { openDeveloperOptions(ctx, PairingService.WIRELESS_KEY) }
-                                s.paired -> Big("Try again", "setup_retry", enabled = idle) { withPermissions(setup::startHelper) }
-                                else -> Big("Open Settings", "setup_open_settings", enabled = idle) { withPermissions { pair(setup, ctx) } }
+                                s.access == Access.ROOT -> Big(stringResource(R.string.setup_try_again), "setup_retry", enabled = idle) { setup.refresh() }
+                                pairing -> Big(stringResource(R.string.setup_first_open_settings), "setup_open_settings") { openDeveloperOptions(ctx, PairingService.WIRELESS_KEY) }
+                                s.paired -> Big(stringResource(R.string.setup_try_again), "setup_retry", enabled = idle) { withPermissions(setup::startHelper) }
+                                else -> Big(stringResource(R.string.setup_first_open_settings), "setup_open_settings", enabled = idle) { withPermissions { pair(setup, ctx) } }
                             }
                             Page.PICK -> {
-                                Choice("Free", "For simple jobs. No account.", "setup_free", primary = true) { pick(Brain.FREE) }
-                                Choice("ChatGPT", "Smarter. A free account works.", "setup_chatgpt") { pick(Brain.CHATGPT) }
-                                Choice("Claude", "Works best with me. Paid plan.", "setup_claude") { pick(Brain.CLAUDE) }
+                                Choice(stringResource(R.string.setup_choice_free), stringResource(R.string.setup_choice_free_detail), "setup_free", primary = true) { pick(Brain.FREE) }
+                                Choice("ChatGPT", stringResource(R.string.setup_choice_chatgpt_detail), "setup_chatgpt") { pick(Brain.CHATGPT) }
+                                Choice("Claude", stringResource(R.string.setup_choice_claude_detail), "setup_claude") { pick(Brain.CLAUDE) }
                             }
                             Page.WAIT -> Big("", "setup_wait", enabled = false, hidden = true) {}
-                            Page.CHATGPT -> Big("Open ChatGPT", "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
+                            Page.CHATGPT -> Big(stringResource(R.string.setup_action_open_chatgpt), "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
                             Page.CLAUDE -> if (paste && s.signInUrl != null) {
                                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).border(1.5.dp, P.hairline, RoundedCornerShape(28.dp))
                                     .padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
-                                    if (code.isEmpty()) Text("Code", style = MaterialTheme.typography.bodyLarge, color = P.muted)
+                                    if (code.isEmpty()) Text(stringResource(R.string.setup_code_hint), style = MaterialTheme.typography.bodyLarge, color = P.muted)
                                     BasicTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("setup_code"), singleLine = true,
                                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text))
                                 }
-                                Big("Continue", "setup_submit", enabled = code.isNotBlank() && s.busy == null) { setup.submitCode(code) }
-                            } else Big("Open Claude", "setup_sign_in", enabled = s.signInUrl != null || idle) {
+                                Big(stringResource(R.string.setup_action_continue), "setup_submit", enabled = code.isNotBlank() && s.busy == null) { setup.submitCode(code) }
+                            } else Big(stringResource(R.string.setup_action_open_claude), "setup_sign_in", enabled = s.signInUrl != null || idle) {
                                 if (s.signInUrl == null) setup.signIn(console = false) else open(s.signInUrl)
                             }
-                            Page.FIX -> Big("Open Settings", "setup_fix") { openDeveloperOptions(ctx) }
-                            Page.SCREEN -> Big("Try again", "setup_screen_retry", enabled = idle) { setup.refresh() }
-                            Page.TROUBLE -> Big("Try again", "setup_retry") { autoInstalled = false; setup.dismissError() }
-                            Page.READY -> Big("Let's go", "setup_done") { letsGo() }
+                            Page.FIX -> Big(stringResource(R.string.setup_first_open_settings), "setup_fix") { openDeveloperOptions(ctx) }
+                            Page.SCREEN -> Big(stringResource(R.string.setup_try_again), "setup_screen_retry", enabled = idle) { setup.refresh() }
+                            Page.TROUBLE -> Big(stringResource(R.string.setup_try_again), "setup_retry") { autoInstalled = false; setup.dismissError() }
+                            Page.READY -> Big(stringResource(R.string.setup_lets_go), "setup_done") { letsGo() }
                         }
                         // A quiet way out, in a place of its own under the main button (empty when there's none)
                         Row(Modifier.height(44.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             when (p) {
                                 Page.CONNECT -> when {
                                     !s.checked || pairing && s.pairStep > PairingService.CODE_STEP -> {}
-                                    s.access == Access.ROOT -> Small("Use without root", "setup_access", enabled = idle) { setup.setAccess(Access.ADB) }
-                                    pairing -> Small("Cancel", "setup_cancel") { setup.cancelPairing() }
-                                    s.paired -> Small("Pair again", "setup_pair_again", enabled = idle) { withPermissions { pair(setup, ctx) } }
-                                    s.su -> Small("Use root instead", "setup_access", enabled = idle) { setup.setAccess(Access.ROOT) }
+                                    s.access == Access.ROOT -> Small(stringResource(R.string.setup_use_without_root), "setup_access", enabled = idle) { setup.setAccess(Access.ADB) }
+                                    pairing -> Small(stringResource(R.string.setup_cancel), "setup_cancel") { setup.cancelPairing() }
+                                    s.paired -> Small(stringResource(R.string.setup_action_pair_again), "setup_pair_again", enabled = idle) { withPermissions { pair(setup, ctx) } }
+                                    s.su -> Small(stringResource(R.string.setup_use_root_instead), "setup_access", enabled = idle) { setup.setAccess(Access.ROOT) }
                                 }
-                                Page.CHATGPT -> Small("Pick another", "setup_another") { another() }
+                                Page.CHATGPT -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
                                 Page.CLAUDE -> when {
-                                    paste && s.signInUrl != null -> Small("Back", "setup_back") { paste = false }
+                                    paste && s.signInUrl != null -> Small(stringResource(R.string.setup_back), "setup_back") { paste = false }
                                     s.signInUrl != null -> {
-                                        Small("Paste a code", "setup_paste") { paste = true }
-                                        Small("Pick another", "setup_another") { another() }
+                                        Small(stringResource(R.string.setup_paste_a_code), "setup_paste") { paste = true }
+                                        Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
                                     }
-                                    else -> Small("Pick another", "setup_another") { another() }
+                                    else -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
                                 }
-                                Page.FIX -> Small("Skip", "setup_skip") { skipFix = true }
+                                Page.FIX -> Small(stringResource(R.string.setup_skip), "setup_skip") { skipFix = true }
                                 Page.SCREEN -> {
                                     CopyDiagnostics(setup, Modifier)
-                                    Small("Skip", "setup_screen_skip") { skipScreen = true }
+                                    Small(stringResource(R.string.setup_skip), "setup_screen_skip") { skipScreen = true }
                                 }
                                 Page.TROUBLE -> CopyDiagnostics(setup, Modifier)
                                 else -> {}
@@ -466,8 +472,9 @@ private fun Choice(label: String, detail: String, tag: String, primary: Boolean 
 
 /** A quiet way out under the main button. */
 @Composable
-private fun Small(label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Small(label: String, tag: String, enabled: Boolean = true, icon: Int? = null, onClick: () -> Unit) {
     TextButton(onClick, Modifier.height(44.dp).testTag(tag), enabled = enabled) {
+        icon?.let { Icon(painterResource(it), null, Modifier.padding(end = 8.dp).size(18.dp), tint = P.muted) }
         Text(label, color = P.muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -476,9 +483,7 @@ private fun Small(label: String, tag: String, enabled: Boolean = true, onClick: 
 @Composable
 private fun SecureSettings(s: SetupState) {
     if (s.access == Access.ADB && s.helper && !s.secureSettings) Text(
-        "Android didn't let Droid switch Wireless debugging on by itself, which it needs to start again after a " +
-            "restart. In Developer options, turn on \"USB debugging (Security settings)\" on Xiaomi, Redmi or POCO, " +
-            "or \"Disable permission monitoring\" on OPPO, OnePlus or realme, then come back here.",
+        stringResource(R.string.setup_secure_settings),
         Modifier.padding(start = 54.dp, end = 16.dp, bottom = 14.dp).testTag("setup_secure_settings"),
         style = MaterialTheme.typography.bodySmall, color = P.danger,
     )
@@ -495,7 +500,7 @@ private fun pair(setup: Setup, ctx: android.content.Context) {
 private fun AccessSwitch(setup: Setup, s: SetupState, idle: Boolean) {
     if (s.pairing == null && (s.access == Access.ROOT || s.su)) TextButton({ setup.setAccess(if (s.access == Access.ROOT) Access.ADB else Access.ROOT) },
         Modifier.padding(start = 54.dp).testTag("setup_access"), enabled = idle) {
-        Text(if (s.access == Access.ROOT) "Use Wireless debugging instead of root" else "Use root instead",
+        Text(if (s.access == Access.ROOT) stringResource(R.string.setup_use_adb_instead) else stringResource(R.string.setup_use_root_instead),
             color = P.muted, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -503,31 +508,32 @@ private fun AccessSwitch(setup: Setup, s: SetupState, idle: Boolean) {
 /** Codex and OpenCode in Settings → Setup (a first run offers them as brains to pick). */
 @Composable
 private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
-    Text("Other agents", Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.labelLarge, color = P.muted)
+    Text(stringResource(R.string.setup_other_agents), Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.labelLarge, color = P.muted)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.surface)) {
         val codex = s.others[Engine.CODEX]
-        Step(1, "Codex", codex?.detail ?: "OpenAI's coding agent, about 120 MB. Sign in with ChatGPT or an API key.", codex?.signedIn == true, optional = true) {
-            if (codex == null) Action("Install", idle) { setup.installEngine(Engine.CODEX) }
+        Step(1, Engine.CODEX.label, codex?.detail ?: stringResource(R.string.setup_codex_detail), codex?.signedIn == true, optional = true) {
+            if (codex == null) Action(stringResource(R.string.setup_action_install), "setup_install", idle) { setup.installEngine(Engine.CODEX) }
             else if (s.signInUrl == null) {
-                Action(if (codex.signedIn) "Switch" else "Sign in", idle, primary = !codex.signedIn) { setup.signInCodex() }
+                Action(stringResource(if (codex.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in), if (codex.signedIn) "setup_switch" else "setup_sign_in",
+                    idle, primary = !codex.signedIn) { setup.signInCodex() }
             }
         }
         if (codex != null && s.signInUrl == null) {
-            KeyEntry("Use an OpenAI API key instead", idle, null) { _, key -> setup.codexApiKey(key) }
+            KeyEntry(stringResource(R.string.setup_use_openai_key), "setup_codex_key", idle, null) { _, key -> setup.codexApiKey(key) }
         }
         AnimatedVisibility(s.signInUrl != null && s.deviceCode != null) {
             DeviceSignIn(s.signInUrl.orEmpty(), s.deviceCode.orEmpty(), setup)
         }
         Line()
         val oc = s.others[Engine.OPENCODE]
-        Step(2, "OpenCode", oc?.detail ?: "Open-source agent, about 80 MB. Free models with no account, or a key for Anthropic, OpenAI, Google, OpenRouter or a local model.", oc != null, optional = true) {
-            if (oc == null) Action("Install", idle) { setup.installEngine(Engine.OPENCODE) }
+        Step(2, Engine.OPENCODE.label, oc?.detail ?: stringResource(R.string.setup_opencode_detail), oc != null, optional = true) {
+            if (oc == null) Action(stringResource(R.string.setup_action_install), "setup_install", idle) { setup.installEngine(Engine.OPENCODE) }
         }
-        if (oc != null) KeyEntry("Add a provider API key", idle, "Provider (anthropic, openai, google, openrouter)") { provider, key ->
+        if (oc != null) KeyEntry(stringResource(R.string.setup_add_provider_key), "setup_opencode_key", idle, stringResource(R.string.setup_provider_hint)) { provider, key ->
             setup.openCodeKey(provider.orEmpty(), key)
         }
     }
-    Text("Pick the agent for new chats in Settings. A chat keeps the agent it started with.", Modifier.padding(start = 4.dp, top = 8.dp),
+    Text(stringResource(R.string.setup_pick_agent_note), Modifier.padding(start = 4.dp, top = 8.dp),
         style = MaterialTheme.typography.bodySmall, color = P.muted)
 }
 
@@ -541,7 +547,7 @@ private fun Step(
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (done) Icon(painterResource(R.drawable.ic_done_circle), "Done", Modifier.size(24.dp), tint = P.text)
+            if (done) Icon(painterResource(R.drawable.ic_done_circle), stringResource(R.string.setup_done), Modifier.size(24.dp), tint = P.text)
             else Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, P.faint, CircleShape), contentAlignment = Alignment.Center) {
                 Text("$n", style = MaterialTheme.typography.labelSmall, color = P.muted)
             }
@@ -549,11 +555,12 @@ private fun Step(
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
             // "Optional" goes along in the title's text, so with the phone's largest type it wraps as words do
             val optionalStyle = MaterialTheme.typography.labelSmall.toSpanStyle().copy(color = P.faint)
+            val optionalWord = stringResource(R.string.setup_optional)
             Text(androidx.compose.ui.text.buildAnnotatedString {
                 append(title)
-                if (optional && !done) { pushStyle(optionalStyle); append("  Optional"); pop() }
+                if (optional && !done) { pushStyle(optionalStyle); append("  $optionalWord"); pop() }
             }, style = MaterialTheme.typography.titleSmall, color = if (upcoming) P.muted else P.text)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = if (upcoming) P.faint else P.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = if (upcoming) P.faint else P.muted)
             if (progress) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(2.dp)), color = P.call, trackColor = P.raised)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
@@ -561,13 +568,13 @@ private fun Step(
 }
 
 @Composable
-private fun Action(label: String, enabled: Boolean, primary: Boolean = false, onClick: () -> Unit) {
+private fun Action(label: String, tag: String, enabled: Boolean, primary: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
         label,
         Modifier.clip(shape).then(if (primary) Modifier.background(if (enabled) P.call else P.raised) else Modifier.border(1.5.dp, P.hairline, shape))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("setup_" + label.lowercase().replace(' ', '_')),
+            .testTag(tag),
         style = MaterialTheme.typography.labelLarge,
         color = when { !enabled -> P.faint; primary -> OnCall; else -> P.text },
     )
@@ -581,10 +588,11 @@ private fun openDeveloperOptions(ctx: android.content.Context, key: String? = nu
  * The switch some makers keep off in Developer options, which adb needs to tap, type and change settings (Xiaomi's is
  * documented by scrcpy; OPPO's, OnePlus', realme's and vivo's go by another name).
  */
+@Composable
 private fun makerFix() = when (android.os.Build.MANUFACTURER.lowercase()) {
-    "xiaomi" -> "In Developer options, turn on USB debugging (Security settings), then restart the phone. Xiaomi asks you to sign in to a Xiaomi account first."
-    "oppo", "oneplus", "realme", "vivo" -> "In Developer options, turn on Disable permission monitoring."
-    else -> "Look in Developer options for a switch that lets USB debugging control the phone."
+    "xiaomi" -> stringResource(R.string.setup_fix_xiaomi)
+    "oppo", "oneplus", "realme", "vivo" -> stringResource(R.string.setup_fix_oppo)
+    else -> stringResource(R.string.setup_fix_other)
 }
 
 /** Android refused Droid's test tap ([makerFix]). */
@@ -596,17 +604,14 @@ private fun InputBlocked() {
         .padding(16.dp).testTag("setup_input_blocked")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = P.danger)
-            Text("The agent can't tap or type", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
+            Text(stringResource(R.string.setup_input_blocked_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
         }
-        Text("This phone refused Droid's test tap. $fix", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
+        Text(stringResource(R.string.setup_input_blocked_text, fix), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-            Action("Open settings", true, primary = true) { openDeveloperOptions(ctx) }
+            Action(stringResource(R.string.setup_action_open_settings), "setup_open_settings", true, primary = true) { openDeveloperOptions(ctx) }
         }
     }
 }
-
-/** What the first run and Setup say when a task's hidden display won't start ([SetupState.displayError]). */
-private const val SCREEN_FAILED = "I work on a screen of my own, and this phone won't open it. Copy the diagnostics for a bug report."
 
 /** A task's hidden display won't start on this phone: why, and the diagnostics to report it with. */
 @Composable
@@ -615,9 +620,9 @@ private fun DisplayFailed(why: String, setup: Setup) {
         .padding(16.dp).testTag("setup_display_failed")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = P.danger)
-            Text("The agent's screen won't open", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
+            Text(stringResource(R.string.setup_display_failed_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
         }
-        Text("$SCREEN_FAILED\n\n$why", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
+        Text(stringResource(R.string.setup_screen_failed) + "\n\n" + if (why == NO_REASON) stringResource(R.string.setup_display_no_reason) else why, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) { CopyDiagnostics(setup, Modifier) }
     }
 }
@@ -633,7 +638,7 @@ private fun CopyDiagnostics(setup: Setup, modifier: Modifier) {
         state = 1
         scope.launch { copy(withContext(Dispatchers.IO) { setup.diagnostics() }); state = 2 }
     }, modifier.testTag("setup_diagnostics"), enabled = state == 0) {
-        Text(when (state) { 1 -> "Collecting diagnostics…"; 2 -> "Diagnostics copied"; else -> "Copy diagnostics for a bug report" },
+        Text(stringResource(when (state) { 1 -> R.string.setup_diagnostics_collecting; 2 -> R.string.setup_diagnostics_copied; else -> R.string.setup_diagnostics_copy }),
             color = P.muted, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -646,29 +651,27 @@ private fun CopyDiagnostics(setup: Setup, modifier: Modifier) {
 @Composable
 private fun Pairing(s: SetupState, setup: Setup) {
     val ctx = LocalContext.current
-    val steps = PairingService.STEPS + ("Enter the pairing code" to "Type the six digits Settings shows into Droid's notification.")
+    val steps = PairingService.STEPS + PairingService.ENTER_CODE
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        steps.forEachIndexed { i, (title, how) ->
+        steps.forEachIndexed { i, step ->
             val done = i < s.pairStep
             val now = i == s.pairStep
             Row(Modifier.testTag("pair_step_$i")) {
                 Box(Modifier.padding(top = 1.dp).size(18.dp), contentAlignment = Alignment.Center) {
-                    if (done) Icon(painterResource(R.drawable.ic_done_circle), "Done", Modifier.size(18.dp), tint = P.success)
+                    if (done) Icon(painterResource(R.drawable.ic_done_circle), stringResource(R.string.setup_done), Modifier.size(18.dp), tint = P.success)
                     else Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = if (now) P.text else P.faint)
                 }
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, color = if (now) P.text else P.muted)
-                    if (now) Text(how, style = MaterialTheme.typography.bodySmall, color = P.muted)
+                    Text(stringResource(step.title), style = MaterialTheme.typography.bodyMedium, color = if (now) P.text else P.muted)
+                    if (now) Text(stringResource(step.how), style = MaterialTheme.typography.bodySmall, color = P.muted)
                 }
             }
         }
         // what comes after the code, or why the last try failed
-        s.pairing?.takeIf { status -> steps.none { it.first == status } }?.let {
-            Text(it, Modifier.testTag("setup_pairing"), style = MaterialTheme.typography.bodySmall, color = P.muted)
-        }
+        s.pairing?.words?.let { Text(stringResource(it), Modifier.testTag("setup_pairing"), style = MaterialTheme.typography.bodySmall, color = P.muted) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(setup::cancelPairing) { Text("Cancel", color = P.muted) }
-            if (s.pairStep < PairingService.CODE_STEP) Action("Open settings", true, primary = true) { openDeveloperOptions(ctx, PairingService.WIRELESS_KEY) }
+            TextButton(setup::cancelPairing) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
+            if (s.pairStep < PairingService.CODE_STEP) Action(stringResource(R.string.setup_action_open_settings), "setup_open_settings", true, primary = true) { openDeveloperOptions(ctx, PairingService.WIRELESS_KEY) }
         }
     }
 }
@@ -687,28 +690,28 @@ private fun SignIn(url: String, setup: Setup) {
     fun open() = try { uri.openUri(url) } catch (_: Exception) {}  // no app handles web links
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!paste) {
-            Text("Sign in on the Claude page in your browser. Droid comes back by itself when you're done.",
+            Text(stringResource(R.string.setup_signin_wait),
                 Modifier.testTag("setup_signin_wait"), style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ paste = true }, Modifier.testTag("setup_paste")) { Text("Paste a code instead", color = P.muted) }
-                TextButton(setup::cancelSignIn) { Text("Cancel", color = P.muted) }
+                TextButton({ paste = true }, Modifier.testTag("setup_paste")) { Text(stringResource(R.string.setup_paste_instead), color = P.muted) }
+                TextButton(setup::cancelSignIn) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
             }
             return@Column
         }
-        Text("Open this page, sign in, then paste the code it shows.", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.setup_signin_paste_prompt), style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(url, Modifier.weight(1f).testTag("setup_url"), style = MaterialTheme.typography.bodySmall, color = P.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton({ copy(url) }) { Text("Copy", color = P.text) }
-            TextButton(::open) { Text("Open", color = P.text) }
+            TextButton({ copy(url) }) { Text(stringResource(R.string.setup_copy), color = P.text) }
+            TextButton(::open) { Text(stringResource(R.string.setup_open), color = P.text) }
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
-            if (code.isEmpty()) Text("Paste the code", style = MaterialTheme.typography.bodyLarge, color = P.muted)
+            if (code.isEmpty()) Text(stringResource(R.string.setup_paste_code_hint), style = MaterialTheme.typography.bodyLarge, color = P.muted)
             BasicTextField(code, { code = it }, Modifier.fillMaxWidth().testTag("setup_code"), singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(setup::cancelSignIn) { Text("Cancel", color = P.muted) }
-            Action("Continue", code.isNotBlank(), primary = true) { setup.submitCode(code) }
+            TextButton(setup::cancelSignIn) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
+            Action(stringResource(R.string.setup_action_continue), "setup_continue", code.isNotBlank(), primary = true) { setup.submitCode(code) }
         }
     }
 }
@@ -722,25 +725,25 @@ private fun DeviceSignIn(url: String, code: String, setup: Setup) {
     fun open() = try { uri.openUri(url) } catch (_: Exception) {}
     LaunchedEffect(url) { if (!opened) { opened = true; open() } }
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Open the page, sign in to ChatGPT and enter this code. It finishes by itself.", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.setup_device_prompt), style = MaterialTheme.typography.bodyMedium)
         Text(code, Modifier.testTag("setup_device_code"), style = MaterialTheme.typography.headlineSmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(url, Modifier.weight(1f).testTag("setup_url"), style = MaterialTheme.typography.bodySmall, color = P.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton({ copy(code) }) { Text("Copy code", color = P.text) }
-            TextButton(::open) { Text("Open", color = P.text) }
+            TextButton({ copy(code) }) { Text(stringResource(R.string.setup_copy_code), color = P.text) }
+            TextButton(::open) { Text(stringResource(R.string.setup_open), color = P.text) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(setup::cancelSignIn) { Text("Cancel", color = P.muted) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(setup::cancelSignIn) { Text(stringResource(R.string.setup_cancel), color = P.muted) } }
     }
 }
 
 /** A link that opens fields for an API key (and, if [providerHint] is given, the provider it is for). */
 @Composable
-private fun KeyEntry(label: String, enabled: Boolean, providerHint: String?, save: (provider: String?, key: String) -> Unit) {
-    var open by rememberSaveable(label) { mutableStateOf(false) }
-    var provider by rememberSaveable(label) { mutableStateOf("") }
-    var key by remember(label) { mutableStateOf("") }  // not saved with the screen's state
+private fun KeyEntry(label: String, tag: String, enabled: Boolean, providerHint: String?, save: (provider: String?, key: String) -> Unit) {
+    var open by rememberSaveable(tag) { mutableStateOf(false) }
+    var provider by rememberSaveable(tag) { mutableStateOf("") }
+    var key by remember(tag) { mutableStateOf("") }  // not saved with the screen's state
     if (!open) {
-        TextButton({ open = true }, Modifier.padding(start = 54.dp).testTag("setup_key_" + label.take(6).lowercase().replace(' ', '_')), enabled = enabled) {
+        TextButton({ open = true }, Modifier.padding(start = 54.dp).testTag(tag), enabled = enabled) {
             Text(label, color = P.muted, style = MaterialTheme.typography.bodySmall)
         }
         return
@@ -756,10 +759,10 @@ private fun KeyEntry(label: String, enabled: Boolean, providerHint: String?, sav
         }
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (providerHint != null) field(provider, providerHint, "setup_provider") { provider = it }
-        field(key, "Paste the API key", "setup_apikey", secret = true) { key = it }
+        field(key, stringResource(R.string.setup_api_key_hint), "setup_apikey", secret = true) { key = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ open = false; key = "" }) { Text("Cancel", color = P.muted) }
-            Action("Save", enabled && key.isNotBlank() && (providerHint == null || provider.isNotBlank()), primary = true) {
+            TextButton({ open = false; key = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
+            Action(stringResource(R.string.setup_action_save), "setup_save", enabled && key.isNotBlank() && (providerHint == null || provider.isNotBlank()), primary = true) {
                 save(provider.takeIf { providerHint != null }, key); open = false; key = ""
             }
         }

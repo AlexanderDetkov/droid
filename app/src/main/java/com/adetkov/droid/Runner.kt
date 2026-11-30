@@ -340,7 +340,7 @@ class Runner(
         val l = Later.pending.value.filter { it.conv == id }
         if (l.isEmpty()) return ""
         return l.joinToString("; ", "\n\n[Set for later in this chat: ", "]") {
-            (if (it.note) "a notification " else "a wake-up ") + whenText(it.at) + ", \u201c" + it.text.take(160) + "\u201d (id ${it.id.take(8)})"
+            (if (it.note) "a notification " else "a wake-up ") + agentTime(it.at) + ", \u201c" + it.text.take(160) + "\u201d (id ${it.id.take(8)})"
         }
     }
 
@@ -588,7 +588,7 @@ class Runner(
             if (runs[id] !== run) return@CoroutineExceptionHandler  // it had ended
             // Said first: whoever sees the chat stop running reads why.
             endWaits(id)
-            store.update(id) { it.add(Kind.STATUS, "Failed: ${e.message ?: e}").copy(running = false).waitingOn(null, false) }
+            store.update(id) { it.add(Kind.STATUS, (if (e is HelperException) HELPER else FAILED) + (e.message ?: e)).copy(running = false).waitingOn(null, false) }
             runs.remove(id); running.update { it - id }; screens.update { it - id }; doing.update { it - id }
             run.closer?.cancel(); run.exitTimer?.cancel(); run.leaser?.cancel(); run.stdinOpen = false
             if (run.deleted) forget = run.session
@@ -612,7 +612,7 @@ class Runner(
             // Known before the start, so a chat deleted meanwhile forgets its session even if the start fails.
             synchronized(lock) { if (conv != null) { run.engine = e; run.session = session } }
             val proc = try { takeWarm(e, session, m) ?: backend.start(session, m, e) } catch (e: Exception) {
-                store.update(id) { it.add(Kind.STATUS, "Failed: ${e.message}") }
+                store.update(id) { it.add(Kind.STATUS, (if (e is HelperException) HELPER else FAILED) + e.message) }
                 synchronized(lock) { run.queue.clear() }
                 batch = next(id, run); continue
             }
@@ -646,7 +646,7 @@ class Runner(
                     gotResult || stopped -> c  // its answer, or "Stopped" (see stop), is in already
                     // Clean exit without a result: the last narration is the answer. Anything else is a failure.
                     exit == 0 -> c.apply(Ev.Result(false, ""))
-                    else -> c.add(Kind.STATUS, if (proc.error.isEmpty()) "Failed" else "Failed: ${proc.error}")
+                    else -> c.add(Kind.STATUS, if (proc.error.isEmpty()) STATUS_FAILED else FAILED + proc.error)
                 }.waitingOn(null, false)
             }
             batch = next(id, run)

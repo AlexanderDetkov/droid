@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +53,7 @@ class DroidApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Strings.app = this
         keepGoingOnBackgroundErrors()
         prefs = Prefs(this).also { it.applyTheme() }
         store = Store(filesDir.resolve("conversations.json"))
@@ -90,16 +90,11 @@ class DroidApp : Application() {
     }
 
     /**
-     * Says [text] out loud for the agent (`droid say`), with Droid's own voice when it's set up, else the phone's
-     * text-to-speech, so it can talk to anyone. Main thread.
+     * Says [text] out loud for the agent (`droid say`): Droid's own voice when it's set up and speaks the language, else
+     * the phone's text-to-speech ([Speaker]), so it can talk to anyone. Main thread.
      */
-    private fun say(text: String) {
-        if (speech.installed) return voice.speak("say", text)  // (its voice is freed once unused a while: see Speech.used)
-        tts?.let { it.speak(text, TextToSpeech.QUEUE_ADD, null, "say"); return }
-        tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "say") }
-    }
+    private fun say(text: String) = voice.speak("say", text)  // (its voice is freed once unused a while: see Speech.used)
     private val voice by lazy { Speaker(this, speech) }
-    private var tts: TextToSpeech? = null
 
     // The speech models free themselves once unused a while (see Speech.used). Voice match's goes a while after the app
     // leaves the screen, so asking again soon doesn't wait for it to load.

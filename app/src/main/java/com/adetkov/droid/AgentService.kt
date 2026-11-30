@@ -128,8 +128,8 @@ class AgentService : Service() {
             return START_NOT_STICKY
         }
         if (id == null) { stopSelf(startId); return START_NOT_STICKY }
-        nm.createNotificationChannel(NotificationChannel(CH_RUN, "Running chats", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_DONE, "Finished chats", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_RUN, getString(R.string.settings_channel_running), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_DONE, getString(R.string.settings_channel_done), NotificationManager.IMPORTANCE_DEFAULT))
         tracked += id
         if (fgId == null || fgId !in app.runner.screens.value) fgId = id
         startForeground(nid(fgId!!), ongoing(fgId!!), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -217,16 +217,16 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_RUN)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(true, app.runner.doing.value[id], null, waiting = page != null))
-            .apply { if (page != null) setSubText("Your turn") }
+            .apply { if (page != null) setSubText(getString(R.string.settings_notify_your_turn)) }
             .setContentTitle(conv?.title ?: "Droid")
-            .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { "Droid is waiting for your answer" } } ?: conv?.let { latestStatus(it.messages) } ?: "Working…")
+            .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { getString(R.string.settings_notify_waiting) } } ?: conv?.let { latestStatus(it.messages) } ?: getString(R.string.settings_notify_working))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setUsesChronometer(true)
             .setShowWhen(true)
             .setWhen(app.runner.running.value[id]?.started ?: System.currentTimeMillis())
             .setContentIntent(open(id, false))
-            .addAction(action(R.drawable.ic_stop, "Stop", stop(id)))
+            .addAction(action(R.drawable.ic_stop, getString(R.string.settings_notify_stop), stop(id)))
             .build()
             .also { it.flags = it.flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT }
     }
@@ -242,13 +242,12 @@ class AgentService : Service() {
             .dash(mood?.feel ?: if (outcome == Outcome.ASKS) Feel.NEEDS_YOU else Feel.IDLE)
             .apply { turnLabel(outcome, mood)?.let { setSubText(it) } }
             .setContentTitle(conv?.title ?: "Droid")
-            .setContentText(if (closesAt != null) "Keeping my screen open for your reply, or for you to do it yourself"
-                else "Keeping my screen open while it's yours")
+            .setContentText(getString(if (closesAt != null) R.string.settings_notify_holding_timed else R.string.settings_notify_holding))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .apply { if (closesAt != null) setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setWhen(closesAt) else setShowWhen(false) }
             .setContentIntent(open(id, false))
-            .addAction(action(R.drawable.ic_close, "Close", stop(id)))
+            .addAction(action(R.drawable.ic_close, getString(R.string.settings_notify_close), stop(id)))
             .build()
             .also { it.flags = it.flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT }
     }
@@ -264,7 +263,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, lastOutcome(messages, false), lastMood(messages)))
             .setContentTitle(conv?.title ?: "Droid")
-            .setContentText("Finishing up…")
+            .setContentText(getString(R.string.settings_notify_finishing))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -278,7 +277,7 @@ class AgentService : Service() {
         val conv = app.store.get(id) ?: return null
         val last = conv.messages.lastOrNull { it.kind == Kind.AGENT || it.kind == Kind.STATUS || it.kind == Kind.NOTE }
         // A failure says what it means, as the chat does (see plainStatus)
-        val text = last?.let { m -> if (m.kind == Kind.STATUS) plainStatus(m.text, conv.engine)?.text ?: m.text else m.text } ?: "Done"
+        val text = last?.let { m -> if (m.kind == Kind.STATUS) plainStatus(m.text, conv.engine)?.text ?: m.text else m.text } ?: getString(R.string.settings_notify_done)
         val outcome = lastOutcome(conv.messages, false)
         val mood = lastMood(conv.messages)
         return Notification.Builder(this, CH_DONE)

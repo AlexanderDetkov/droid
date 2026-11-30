@@ -20,14 +20,11 @@ sealed interface Ev {
     data class Compacted(val auto: Boolean, val before: Int, val after: Int) : Ev
 }
 
-internal const val NEW_SESSION = "New session: the agent doesn't remember this chat's earlier messages"
-internal const val COMPACTING = "Summing up our chat so far, to make room"
-
-/** What a chat says once its engine summed it up (see [Ev.Compacted]). */
+/** What a chat says once its engine summed it up (see [Ev.Compacted]), in the owner's language. */
 internal fun compactedText(ev: Ev.Compacted): String {
     fun k(n: Int) = if (n >= 1000) "${(n + 500) / 1000}k" else "$n"
-    val sizes = if (ev.before > 0 && ev.after > 0) " (${k(ev.before)} → ${k(ev.after)} tokens)" else ""
-    return if (ev.auto) "My memory of this chat was full, so I summed it up$sizes." else "Made room: I summed up this chat so far$sizes."
+    val sizes = if (ev.before > 0 && ev.after > 0) str(R.string.chat_compacted_sizes, k(ev.before), k(ev.after)) else ""
+    return str(if (ev.auto) R.string.chat_compacted_auto else R.string.chat_compacted, sizes)
 }
 
 /**
@@ -48,14 +45,14 @@ fun parseLine(line: String): List<Ev> {
         "agent" -> {
             out += Ev.Agent(o.optInt("pid", -1), o.optInt("port", -1), o.optString("token").ifEmpty { null })
             // The chat's session wasn't in this Linux (see phone-agent): the agent starts over, and the chat says so.
-            if (o.optBoolean("new_session")) out += Ev.Step(NEW_SESSION)
+            if (o.optBoolean("new_session")) out += Ev.Step(str(R.string.chat_step_new_session))
         }
         "system" -> when (o.optString("subtype")) {
             "init" -> {
                 o.optString("session_id").takeIf { it.isNotEmpty() }?.let { out += Ev.Session(it) }
                 o.optJSONArray("slash_commands")?.let { a -> out += Ev.Commands((0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }) }
             }
-            "status" -> if (o.optString("status") == "compacting") out += Ev.Step(COMPACTING, Work.THINK)
+            "status" -> if (o.optString("status") == "compacting") out += Ev.Step(str(R.string.chat_step_compacting), Work.THINK)
             "compact_boundary" -> o.optJSONObject("compact_metadata").let { m ->
                 out += Ev.Compacted(m?.optString("trigger") == "auto", m?.optInt("pre_tokens") ?: 0, m?.optInt("post_tokens") ?: 0)
             }
@@ -143,18 +140,18 @@ private fun stepText(tool: JSONObject): String {
     val file = input?.optString("file_path").orEmpty().substringAfterLast('/').lowercase()
     if (file.isNotEmpty()) when (name) {
         "Read" -> return when {
-            file.startsWith("shot") || file == "screen.png" -> "Looking at the screen"
-            file.substringAfterLast('.') in setOf("png", "jpg", "jpeg", "webp", "gif", "heic") -> "Looking at a picture"
-            else -> "Checking my notes"
+            file.startsWith("shot") || file == "screen.png" -> str(R.string.chat_step_screen)
+            file.substringAfterLast('.') in setOf("png", "jpg", "jpeg", "webp", "gif", "heic") -> str(R.string.chat_step_picture)
+            else -> str(R.string.chat_step_notes_read)
         }
-        "Write", "Edit", "MultiEdit" -> return if (file.endsWith(".html") || file.endsWith(".htm")) "Making your page" else "Taking notes"
+        "Write", "Edit", "MultiEdit" -> return if (file.endsWith(".html") || file.endsWith(".htm")) str(R.string.chat_step_page) else str(R.string.chat_step_notes_write)
     }
     when (name) {
-        "Grep", "Glob" -> return "Searching my notes"
-        "TodoWrite" -> return "Making a plan"
-        "WebSearch" -> return "Searching the web"
-        "WebFetch" -> return "Reading a web page"
-        "Task", "Agent" -> return "Getting help with it"
+        "Grep", "Glob" -> return str(R.string.chat_step_notes_search)
+        "TodoWrite" -> return str(R.string.chat_step_plan)
+        "WebSearch" -> return str(R.string.chat_step_web_search)
+        "WebFetch" -> return str(R.string.chat_step_web_page)
+        "Task", "Agent" -> return str(R.string.chat_step_help)
     }
     val cmd = input?.optString("command").orEmpty().replace(Regex("\\s+"), " ").trim().take(60)
     return if (cmd.isEmpty()) name else "$name $cmd"
@@ -171,7 +168,7 @@ fun Conv.apply(ev: Ev, now: Long = System.currentTimeMillis()): Conv = when (ev)
     is Ev.Commands -> this  // the app keeps them (see Runner.commands)
     is Ev.Compacted -> add(Kind.NOTE, compactedText(ev), now)  // after a /compact, its answer
     is Ev.Result ->
-        if (ev.isError) add(Kind.STATUS, "Error: " + ev.text.ifBlank { "Failed" }, now) else finishTurn(ev.text, now)
+        if (ev.isError) add(Kind.STATUS, ERROR + ev.text.ifBlank { STATUS_FAILED }, now) else finishTurn(ev.text, now)
 }
 
 /** The result text becomes the turn's answer: the last narration note if it matches, else a new message. */

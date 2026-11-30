@@ -19,7 +19,7 @@ class Prefs(private val ctx: Context) {
         sp.getString(modelKey(e), "").orEmpty().takeIf(e::validModel).orEmpty()
     })
     /** Read the answer aloud when the request was spoken. */
-    val speakReplies = MutableStateFlow(sp.getBoolean("speak", true))
+    val speakReplies = MutableStateFlow(sp.getBoolean("speak", false))
     /** Dash makes the home page each day: the owner's day at a glance (see [HomeDay]). */
     val homePage = MutableStateFlow(sp.getBoolean("home_page", false))  // off until the owner turns it on
     /** With root, the agent can't create, delete or replace files in Android's /dev (see enter.sh); on unless the owner turns it off. */

@@ -1,6 +1,8 @@
 package com.adetkov.droid
 
 import android.app.Activity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.LineBreak
 import android.content.ClipData
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -106,9 +108,10 @@ private val AppFont: FontFamily = try {
     })
 } catch (_: Exception) { FontFamily.Default }
 
-private fun type(): Typography {
+private fun type(phrases: Boolean = false): Typography {
     val base = Typography()
-    fun TextStyle.f() = copy(fontFamily = AppFont)
+    // Japanese and Korean break lines between phrases, not inside words (Android 13+); other languages as before
+    fun TextStyle.f() = copy(fontFamily = AppFont).let { if (phrases) it.copy(lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)) else it }
     return Typography(
         displayLarge = base.displayLarge.f(), displayMedium = base.displayMedium.f(), displaySmall = base.displaySmall.f(),
         headlineLarge = base.headlineLarge.f(), headlineMedium = base.headlineMedium.f(),
@@ -126,6 +129,7 @@ private fun type(): Typography {
 }
 
 private val AppType = type()
+private val PhraseType = type(phrases = true)
 
 @Composable
 fun DroidTheme(content: @Composable () -> Unit) {
@@ -154,7 +158,7 @@ fun DroidTheme(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalPalette provides p) {
-        MaterialTheme(colorScheme = scheme, typography = AppType) {
+        MaterialTheme(colorScheme = scheme, typography = if (LocalConfiguration.current.locales[0].language in setOf("ja", "ko")) PhraseType else AppType) {
             // Text outside a Surface takes this color; without it, it would be black in the dark theme.
             CompositionLocalProvider(
                 LocalContentColor provides p.text,

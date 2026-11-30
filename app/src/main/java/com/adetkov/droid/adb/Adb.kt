@@ -3,6 +3,8 @@ package com.adetkov.droid.adb
 import android.net.ssl.SSLSockets
 import java.io.DataInputStream
 import java.io.EOFException
+import com.adetkov.droid.HelperException
+import com.adetkov.droid.R
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -79,7 +81,7 @@ object Adb {
             try {
                 tls.startHandshake()
             } catch (e: IOException) {
-                throw IOException("adbd refused Droid's key: pair again (${e.message})", e)
+                throw HelperException(R.string.setup_problem_key_refused, e.message.orEmpty()).apply { initCause(e) }
             }
             val seen = AdbKey.fingerprint(tls.session.peerCertificates.first() as X509Certificate)
             val input = DataInputStream(tls.inputStream)

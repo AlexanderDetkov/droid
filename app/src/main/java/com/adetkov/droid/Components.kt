@@ -1,5 +1,6 @@
 package com.adetkov.droid
 
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -149,7 +150,7 @@ fun SheetRow(icon: Int, label: String, onClick: () -> Unit, danger: Boolean = fa
 @Composable
 fun ConfirmDialog(
     title: String, text: String?, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
-    danger: Boolean = false, dismiss: String = "Cancel", onSecondary: (() -> Unit)? = null,
+    danger: Boolean = false, dismiss: String = stringResource(R.string.chat_cancel), onSecondary: (() -> Unit)? = null,
 ) {
     ActionSheet(onDismiss) { close ->
         SheetQuestion(title, text)
