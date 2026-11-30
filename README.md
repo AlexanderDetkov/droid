@@ -14,11 +14,14 @@ Say what you need, and it does the job on your Android phone while you keep usin
 
 <br>
 
-<p align="center"><img src="docs/readme/screens.png" width="760" alt="Droid's home screen; Dash reading the Tahoe group chat on his own screen; the app he made: Sam owes you $206.62, with Ask Sam to pay"></p>
+<p align="center"><img src="docs/readme/demo.gif" width="300" alt="Droid filling out a form, finding photos and answering in a small app, while the phone stays free"></p>
 
 <br>
 
 ## What it does
+
+<p align="center"><img src="docs/readme/screens.png" width="760" alt="Droid's home screen; Dash reading the Tahoe group chat on his own screen; the app he made: Sam owes you $206.62, with Ask Sam to pay"></p>
+
 
 - **Uses your apps.** It taps and types the way you do, on a screen of its own, so it works with almost any app.
 - **Does the whole job.** It finds what it needs across your apps and acts in them.
