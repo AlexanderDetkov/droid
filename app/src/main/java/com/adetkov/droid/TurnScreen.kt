@@ -110,6 +110,8 @@ fun TurnScreen(
     helperUp: Boolean = false,
     /** What Dash set for later in this chat (see [ComingUpLine]), and what opens it. */
     comingUp: List<Later.Pending> = emptyList(), onComingUp: () -> Unit = {},
+    /** Closes his screen, held after answering (see [HeldLine]). */
+    onCloseScreen: () -> Unit = {},
 ) {
     val messages = conv.messages
     val start = remember(messages) { messages.indexOfLast { it.kind.opensTurn }.coerceAtLeast(0) }
@@ -199,6 +201,8 @@ fun TurnScreen(
         }
         // under his words: that he'll be back by himself, and when (a wake-up or a notification he set)
         if (comingUp.isNotEmpty() && !live) ComingUpLine(comingUp, onComingUp, Modifier.padding(start = 88.dp, top = 2.dp))
+        // and that his screen is still open after answering, for how long (it keeps the phone awake)
+        if (held && !live && closesAt != null) HeldLine(closesAt, onCloseScreen, Modifier.padding(start = 88.dp))
         if (inWords && words != null) WordsBody(words, Modifier.padding(top = 14.dp))
         else Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp).then(if (app == null && waiting == null) pulls else Modifier)) {
             when {

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,5 +92,25 @@ fun ComingUpSheet(items: List<Later.Pending>, onCancel: (Later.Pending) -> Unit,
                 }
             }
         }
+    }
+}
+
+/**
+ * Under Dash's words after an answer, while his screen stays open for the owner's reply (it keeps the phone from
+ * sleeping): how much longer, and Close. Minutes, not a ticking clock: it's calm.
+ */
+@Composable
+fun HeldLine(closesAt: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), closesAt) {
+        while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) }
+    }
+    val min = ((closesAt - now + 59_999) / 60_000).coerceAtLeast(1)
+    Row(modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("held_line"), verticalAlignment = Alignment.CenterVertically) {
+        Text("My screen stays open $min more min", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("  ·  ", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.faint)
+        Text("Close", Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Close my screen", onClick = onClose)
+            .padding(horizontal = 4.dp, vertical = 2.dp).testTag("held_close"),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CallText)
     }
 }

@@ -478,7 +478,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                                         // up past the top: the turns before this one (none: nothing to go to)
                                         onHistory = if (turns > 1) ({ toHistory() }) else null,
                                         onShown = { shownNow = conv.id to it }, helperUp = setup.access != Access.ADB || setup.helper,
-                                        comingUp = comingUp.filter { it.conv == conv.id }, onComingUp = { comingFor = conv.id })
+                                        comingUp = comingUp.filter { it.conv == conv.id }, onComingUp = { comingFor = conv.id },
+                                        onCloseScreen = { app.runner.stop(conv.id) })
                                     DisposableEffect(Unit) { onDispose { if (shownNow?.first == conv.id) shownNow = null } }
                                 }
                             }

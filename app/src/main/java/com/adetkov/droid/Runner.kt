@@ -51,6 +51,9 @@ private fun <T> requests() = MutableSharedFlow<T>(extraBufferCapacity = Int.MAX_
 
 /** Put before the next message when the user used the hidden screen (Watch's take over) since the agent's last turn. */
 internal const val TOOK_OVER = "[I used your hidden screen myself since your last turn, so it may have changed.]\n\n"
+/** Told at once when the owner takes the hidden screen while the agent works (Watch's Do it myself), and gives it back. */
+internal const val HANDS_ON = "[I'm using your hidden screen myself right now. Leave it alone until I give it back.]"
+internal const val HANDS_OFF = "[I'm done with your hidden screen: it's yours again, and it may have changed.]"
 
 /**
  * A chat's run: its process id, and the port and token of its live view, once the run reports them. [started]: when the
@@ -159,6 +162,8 @@ class Runner(
         var touched = false
         /** When its held screen closes ([hold]); null while working or watched. */
         var closesAt: Long? = null
+        /** The owner has its screen in their hands while it works, and it was told so (see [touched]). */
+        var handsOn = false
         /** Its screen was told it's held (see [tellHeld]). */
         var heldScreen = false
         /** Renews its process's lease while the run is wanted (see [lease]). */
@@ -327,6 +332,10 @@ class Runner(
         synchronized(lock) {
             val r = runs[id] ?: return
             r.watched = on
+            if (!on && r.handsOn) {
+                r.handsOn = false
+                if (!r.gotResult && r.stdinOpen) r.proc?.write(userLine(HANDS_OFF))
+            }
             if (r.idle && r.stdinOpen) hold(id, r)
         }
     }
@@ -373,7 +382,12 @@ class Runner(
     }
 
     fun touched(id: String) {
-        synchronized(lock) { runs[id]?.touched = true }
+        synchronized(lock) {
+            val r = runs[id] ?: return
+            r.touched = true
+            // at work: it hears at once, so it stops using the screen in the owner's hands (told again once they let go)
+            if (!r.gotResult && r.stdinOpen && !r.handsOn) { r.handsOn = true; r.proc?.write(userLine(HANDS_ON)) }
+        }
     }
 
     /** Deletes the chat, its attachments and its Claude Code transcript (once its run has exited, if it is running). */

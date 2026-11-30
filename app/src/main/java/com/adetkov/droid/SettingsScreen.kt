@@ -186,7 +186,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 KitLabel("How hard it thinks")
                 val current = choices.indexOfFirst { it.alias == models[engine].orEmpty() }.coerceAtLeast(0)
                 Box(Modifier.padding(top = 8.dp)) { Segmented(choices.map { it.label }, current) { prefs.setModel(engine, choices[it].alias) } }
-                Text(choices[current].detail + ". A chat keeps what it started with.", Modifier.padding(start = 4.dp, top = 10.dp),
+                Text(choices[current].detail + ". Every chat uses it from its next message.", Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
                 Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }
