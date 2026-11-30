@@ -50,6 +50,7 @@
     <string name="chat_files">文件</string>
     <string name="chat_home_request">帮我做今天的页面</string>
     <string name="chat_getting_started">正在准备</string>
+    <string name="chat_row_waiting">正在等待您的回复</string>
     <string name="chat_couldnt_finish">未能完成</string>
     <string name="chat_your_turn">轮到您了</string>
     <string name="chat_your_turn_words">轮到您了 · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d 分 %2$02d 秒</string>
     <string name="chat_duration_hours">%1$d 小时 %2$02d 分</string>
     <string name="chat_stopped">已停止</string>
+    <string name="chat_okay_i_stopped">好的，我停下了。</string>
     <string name="chat_failed">失败</string>
     <string name="chat_do_it_myself">我自己来</string>
     <string name="chat_open_setup">打开配置</string>
@@ -189,6 +191,17 @@
     <string name="chat_later_today">今天 %1$s</string>
     <string name="chat_later_tomorrow">明天 %1$s</string>
     <string name="chat_later_weekday">%1$s %2$s</string>
+    <string name="chat_coming_kind_reminder">提醒</string>
+    <string name="chat_coming_kind_reminder_text">提醒：%1$s</string>
+    <string name="chat_coming_kind_check_back">我会回来查看</string>
+    <string name="chat_coming_kind_check_back_text">我会回来查看：%1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="other">屏幕还会开启 %1$d 分钟</item>
+    </plurals>
+    <string name="chat_held_close_label">关闭我的屏幕</string>
+    <string name="chat_back_to_app">返回 %1$s</string>
+    <string name="chat_back_to_the_app">返回应用</string>
+    <string name="chat_step_notified">已通知您：%1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
 
     <string name="chat_cmd_compact">总结这个对话，腾出空间</string>

@@ -59,7 +59,7 @@
     <string name="settings_ai_chatgpt_not_set_up">Jeszcze nie skonfigurowano: Twoje konto ChatGPT, darmowe lub płatne</string>
     <string name="settings_ai_free_not_set_up">Jeszcze nie skonfigurowano: bez konta, tylko proste zadania</string>
     <string name="settings_how_hard">Jak intensywnie myśli</string>
-    <string name="settings_model_keeps">%1$s. Czat zachowuje model, z którym go zaczęto.</string>
+    <string name="settings_model_next_message">%1$s. Każdy czat używa go od następnej wiadomości.</string>
     <string name="settings_other_sign_in">Inne sposoby logowania</string>
     <string name="settings_other_sign_in_detail">Klucze API, konto Console</string>
 

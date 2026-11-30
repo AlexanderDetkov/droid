@@ -50,6 +50,7 @@
     <string name="chat_files">Arquivos</string>
     <string name="chat_home_request">Monte minha página de hoje</string>
     <string name="chat_getting_started">Começando</string>
+    <string name="chat_row_waiting">Esperando sua resposta</string>
     <string name="chat_couldnt_finish">Não consegui terminar</string>
     <string name="chat_your_turn">Sua vez</string>
     <string name="chat_your_turn_words">Sua vez · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d h %2$02d min</string>
     <string name="chat_stopped">Interrompido</string>
+    <string name="chat_okay_i_stopped">Tudo bem, parei.</string>
     <string name="chat_failed">Falhou</string>
     <string name="chat_do_it_myself">Deixa que eu faço</string>
     <string name="chat_open_setup">Abrir Instalação</string>
@@ -195,6 +197,19 @@
     <string name="chat_later_today">hoje às %1$s</string>
     <string name="chat_later_tomorrow">amanhã às %1$s</string>
     <string name="chat_later_weekday">%1$s às %2$s</string>
+    <string name="chat_coming_kind_reminder">Lembrete</string>
+    <string name="chat_coming_kind_reminder_text">Lembrete: %1$s</string>
+    <string name="chat_coming_kind_check_back">Volto para conferir</string>
+    <string name="chat_coming_kind_check_back_text">Volto para conferir: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Tela aberta por mais %1$d min</item>
+        <item quantity="many">Tela aberta por mais %1$d min</item>
+        <item quantity="other">Tela aberta por mais %1$d min</item>
+    </plurals>
+    <string name="chat_held_close_label">Fechar minha tela</string>
+    <string name="chat_back_to_app">Voltar para %1$s</string>
+    <string name="chat_back_to_the_app">Voltar para o app</string>
+    <string name="chat_step_notified">Notifiquei você: %1$s</string>
     <string name="chat_later_date">em %1$s às %2$s</string>
 
     <string name="chat_cmd_compact">Resumir esta conversa para liberar espaço</string>

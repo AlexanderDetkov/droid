@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Je hebt je gebruikslimiet van Claude bereikt.</string>
     <string name="setup_err_claude_limit_today">Je hebt je gebruikslimiet van Claude bereikt. Die wordt om %1$s gereset.</string>
     <string name="setup_err_claude_limit_day">Je hebt je gebruikslimiet van Claude bereikt. Die wordt op %1$s om %2$s gereset.</string>
+    <string name="setup_err_failed_silently">Dat lukte niet, en ik kon niet zien waarom. Opnieuw proberen?</string>
+    <string name="setup_err_busy">%1$s heeft het nu te druk. Probeer het over een minuut opnieuw.</string>
+    <string name="setup_err_offline">Ik verloor halverwege de internetverbinding. Probeer het opnieuw zodra je online bent.</string>
+    <string name="setup_err_too_many_requests">%1$s kreeg te veel verzoeken tegelijk. Probeer het over een minuut opnieuw.</string>
+    <string name="setup_err_server">Er was een probleem aan de kant van %1$s. Probeer het over een minuut opnieuw.</string>
+    <string name="setup_err_their_side">Er ging iets mis aan de kant van %1$s. Probeer het opnieuw.</string>
     <string name="setup_err_didnt_work">Dat is niet gelukt. %1$s</string>
 
     <string name="setup_problem_not_paired">Koppel Droid eerst met Draadloze foutopsporing</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Kan het spraakherkenningsmodel niet op zijn plek zetten</string>
     <string name="setup_err_turn_corrupt">Download van Smart Turn is beschadigd, probeer het opnieuw</string>
     <string name="setup_err_move_turn">Kan Smart Turn niet op zijn plek zetten</string>
+    <string name="setup_err_vad_corrupt">Download van de spraakdetector is beschadigd, probeer het opnieuw</string>
+    <string name="setup_err_move_vad">Kan de spraakdetector niet op zijn plek zetten</string>
     <string name="setup_err_move_voice">Kan de spraakmodellen niet op hun plek zetten</string>
     <string name="setup_err_voice_match_corrupt">Download van stemherkenning is beschadigd (checksum klopt niet)</string>
     <string name="setup_err_move_voice_match">Kan het stemherkenningsmodel niet op zijn plek zetten</string>

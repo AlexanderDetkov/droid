@@ -57,8 +57,14 @@ class PageActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (!show(intent)) { finish(); return }
-        setContent { DroidTheme { shown?.let { (conv, page, at) -> key(conv, page, at) { PageScreen(conv, page, at, ::finish) } } } }
+        setContent { DroidTheme { shown?.let { (conv, page, at) -> key(conv, page, at) { PageScreen(conv, page, at, ::close) } } } }
     }
+
+    /**
+     * Done: shown over another app (a task of its own, see the manifest), the owner is back where they were, not in
+     * whatever chat Droid last had open; opened from the chat, back in the chat.
+     */
+    private fun close() { if (isTaskRoot) finishAndRemoveTask() else finish() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

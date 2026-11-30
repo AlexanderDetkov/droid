@@ -82,7 +82,19 @@ object Notify {
         if (at > System.currentTimeMillis() + 1000) Later.schedule(ctx, Wake(conv, at, o.optString("title"), note = o.toString())) else post(ctx, conv, o)
     }
 
+    private const val PROGRESS = "droid.progress"
+
     fun cancel(ctx: Context, conv: String, id: String) = ctx.getSystemService(NotificationManager::class.java).cancel(nid(conv, id))
+
+    /**
+     * Chat [conv]'s run ended: a notification of its that shows progress is over too (one left at "3 of 10" stayed
+     * on after its run). Its other notifications stay: the agent posted them to last.
+     */
+    fun endProgress(ctx: Context, conv: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.activeNotifications.filter { it.notification.extras.getString(CONV) == conv && it.notification.extras.getBoolean(PROGRESS) }
+            .forEach { nm.cancel(it.id) }
+    }
 
     /** A chat was deleted: its notifications go, and so do those it set for later, and the files they kept. */
     fun forget(ctx: Context, conv: String) {
@@ -111,10 +123,13 @@ object Notify {
         val id = o.optString("id")
         val nm = ctx.getSystemService(NotificationManager::class.java)
         channels(ctx, nm)
+        // Android won't show it: the agent hears so with the owner's next message, rather than count on it
+        if (!nm.areNotificationsEnabled()) app.runner.tell(conv, "Your notification \u201c${o.optString("title").take(60)}\u201d wasn't shown: " +
+            "Droid's notifications are off in Android's settings.")
         val ch = when (o.optString("level")) { "quiet" -> CH_QUIET; "urgent" -> CH_URGENT; else -> CH }
         val feel = o.optString("feel").takeIf { it.isNotEmpty() }?.let(Feel::of) ?: lastMood(c.messages)?.feel ?: Feel.IDLE
         val d = ctx.resources.displayMetrics.density
-        val title = o.optString("title").ifEmpty { c.title }
+        val title = o.optString("title").ifEmpty { appName(c) }
         val text = o.optString("text")
         val ongoing = o.optBoolean("ongoing")
         val posted = System.currentTimeMillis()
@@ -130,7 +145,8 @@ object Notify {
         }
         fun pi(i: Int, label: String, what: String, mutable: Boolean = false) = pending(ctx, conv, id, i, label, what, ongoing, posted, mutable)
         val b = Notification.Builder(ctx, ch)
-            .addExtras(Bundle().apply { putString(CONV, conv) })  // whose it is, for when the chat is deleted
+            // whose it is, for when the chat is deleted; and whether it shows work going on, which ends with its run
+            .addExtras(Bundle().apply { putString(CONV, conv); if (o.has("progress")) putBoolean(PROGRESS, true) })
             .setSmallIcon(R.drawable.ic_notify)
             .setLargeIcon(dashPortrait(feel, (64 * d).toInt(), d, lightShade(ctx)))
             .setContentTitle(title)
@@ -141,7 +157,8 @@ object Notify {
             .setContentIntent(pi(-1, "tap", page(o.optString("tap").ifEmpty { "chat:" })))
             .setDeleteIntent(pi(-2, SWIPED, ""))
         if (text.isNotEmpty()) b.setContentText(text.replace(Regex("\\s+"), " "))
-        b.setSubText(appName(c))  // the app it's from, as its header says (Dash's look says whose turn it is)
+        // the app it's from, as its header says (Dash's look says whose turn it is): not when that's its title already
+        if (title != appName(c)) b.setSubText(appName(c))
         val image = o.optString("imageFile").takeIf { it.isNotEmpty() }?.let { picture(it) }
         if (image != null) b.setStyle(Notification.BigPictureStyle().bigPicture(image).apply { if (text.isNotEmpty()) setSummaryText(text) })
         else if (text.isNotEmpty()) b.setStyle(Notification.BigTextStyle().bigText(text))
@@ -214,8 +231,14 @@ object Notify {
             !ongoing || what == "dismiss:" -> cancel(ctx, conv, id)
         }
         if (what.startsWith("run:")) scope.launch {
-            try { app.backend.run(what.removePrefix("run:")).let { (out, code) -> Log.i("Droid", "note run exit=$code ${out.take(200)}") } }
-            catch (e: Exception) { Log.w("Droid", "note run: ${e.message}") }
+            // a command that failed: the agent hears it with the owner's next message (it believes the button works)
+            val failed = try {
+                app.backend.run(what.removePrefix("run:")).let { (out, code) ->
+                    Log.i("Droid", "note run exit=$code ${out.take(200)}")
+                    if (code != 0) "exited $code: ${out.trim().takeLast(160)}" else null
+                }
+            } catch (e: Exception) { Log.w("Droid", "note run: ${e.message}"); e.message ?: "couldn't run" }
+            if (failed != null) app.runner.tell(conv, "Your notification's \u201c${label.take(40)}\u201d button ran its command, which failed ($failed).")
         }
         if (what.startsWith("page:")) return
         val reply = JSONObject().put("button", if (typed != null) "reply" else label).put("text", typed ?: what)

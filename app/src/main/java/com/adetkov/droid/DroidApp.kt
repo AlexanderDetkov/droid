@@ -87,6 +87,7 @@ class DroidApp : Application() {
         listen(runner.looks) { l -> LookPage.handle(this, l) }
         bg.launch { Later.restore(this@DroidApp) }  // this process may be the phone starting again
         bg.launch { Updates.check(this@DroidApp) }
+        runner.keepChats(now = true)  // the agent's text of every chat, as this app has them
     }
 
     /**

@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Du hast dein Claude-Nutzungslimit erreicht.</string>
     <string name="setup_err_claude_limit_today">Du hast dein Claude-Nutzungslimit erreicht. Es wird um %1$s zurückgesetzt.</string>
     <string name="setup_err_claude_limit_day">Du hast dein Claude-Nutzungslimit erreicht. Es wird am %1$s um %2$s zurückgesetzt.</string>
+    <string name="setup_err_failed_silently">Das hat nicht geklappt, und ich konnte nicht herausfinden, warum. Noch mal versuchen?</string>
+    <string name="setup_err_busy">%1$s ist gerade zu ausgelastet. Versuch es in einer Minute noch mal.</string>
+    <string name="setup_err_offline">Mir ist mittendrin das Internet weggebrochen. Versuch es noch mal, sobald du online bist.</string>
+    <string name="setup_err_too_many_requests">%1$s hat zu viele Anfragen auf einmal bekommen. Versuch es in einer Minute noch mal.</string>
+    <string name="setup_err_server">Bei %1$s gab es ein Problem. Versuch es in einer Minute noch mal.</string>
+    <string name="setup_err_their_side">Bei %1$s ist etwas schiefgelaufen. Versuch es noch mal.</string>
     <string name="setup_err_didnt_work">Das hat nicht geklappt. %1$s</string>
 
     <string name="setup_problem_not_paired">Kopple Droid zuerst mit „Debugging über WLAN“</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Das Spracherkennungsmodell konnte nicht an seinen Platz verschoben werden</string>
     <string name="setup_err_turn_corrupt">Der Smart-Turn-Download ist beschädigt, versuch es noch mal</string>
     <string name="setup_err_move_turn">Smart Turn konnte nicht an seinen Platz verschoben werden</string>
+    <string name="setup_err_vad_corrupt">Der Download des Sprachdetektors ist beschädigt, versuch es noch mal</string>
+    <string name="setup_err_move_vad">Der Sprachdetektor konnte nicht an seinen Platz verschoben werden</string>
     <string name="setup_err_move_voice">Die Sprachpakete konnten nicht an ihren Platz verschoben werden</string>
     <string name="setup_err_voice_match_corrupt">Der Download der Stimmerkennung ist beschädigt (Prüfsumme stimmt nicht)</string>
     <string name="setup_err_move_voice_match">Das Modell für die Stimmerkennung konnte nicht an seinen Platz verschoben werden</string>

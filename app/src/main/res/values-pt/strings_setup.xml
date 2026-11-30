@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Você atingiu seu limite de uso do Claude.</string>
     <string name="setup_err_claude_limit_today">Você atingiu seu limite de uso do Claude. Ele é renovado às %1$s.</string>
     <string name="setup_err_claude_limit_day">Você atingiu seu limite de uso do Claude. Ele é renovado %1$s às %2$s.</string>
+    <string name="setup_err_failed_silently">Não deu certo, e não consegui saber por quê. Tentar de novo?</string>
+    <string name="setup_err_busy">%1$s está ocupado demais agora. Tente de novo em um minuto.</string>
+    <string name="setup_err_offline">Perdi a internet no meio do caminho. Tente de novo quando estiver on-line.</string>
+    <string name="setup_err_too_many_requests">%1$s recebeu pedidos demais de uma vez. Tente de novo em um minuto.</string>
+    <string name="setup_err_server">%1$s teve um problema do lado dele. Tente de novo em um minuto.</string>
+    <string name="setup_err_their_side">Algo deu errado do lado de %1$s. Tente de novo.</string>
     <string name="setup_err_didnt_work">Não deu certo. %1$s</string>
 
     <string name="setup_problem_not_paired">Primeiro, pareie o Droid com a Depuração por Wi-Fi</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Não foi possível colocar o modelo de reconhecimento de fala no lugar</string>
     <string name="setup_err_turn_corrupt">O download do Smart Turn está corrompido. Tente de novo</string>
     <string name="setup_err_move_turn">Não foi possível colocar o Smart Turn no lugar</string>
+    <string name="setup_err_vad_corrupt">O download do detector de voz está corrompido. Tente de novo</string>
+    <string name="setup_err_move_vad">Não foi possível colocar o detector de voz no lugar</string>
     <string name="setup_err_move_voice">Não foi possível colocar os modelos de voz no lugar</string>
     <string name="setup_err_voice_match_corrupt">O download da identificação por voz está corrompido (a soma de verificação não confere)</string>
     <string name="setup_err_move_voice_match">Não foi possível colocar o modelo de identificação por voz no lugar</string>

@@ -57,8 +57,10 @@ object Later {
             w.note?.let { dropNote(ctx, w.conv, JSONObject(it).optString("id")) }  // a notification set again replaces the one set before
             val o = JSONObject().put("id", UUID.randomUUID().toString()).put("conv", w.conv).put("at", w.at).put("text", w.text)
             if (w.note != null) o.put("note", w.note)
-            // kept only if Android takes the alarm (it won't past 500 of an app's)
+            // kept only if Android takes the alarm (it won't past 500 of an app's); else the agent hears so
             if (arm(ctx, o)) save(ctx, load(ctx) + o)
+            else (ctx.applicationContext as DroidApp).runner.tell(w.conv, "Android refused the alarm for what you set for " +
+                agentTime(w.at) + " (\u201c${w.text.take(80)}\u201d), so it won't happen.")
         }
     }
 

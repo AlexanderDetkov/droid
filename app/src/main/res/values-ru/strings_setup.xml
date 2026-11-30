@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Вы достигли лимита использования Claude.</string>
     <string name="setup_err_claude_limit_today">Вы достигли лимита использования Claude. Он обновится в %1$s.</string>
     <string name="setup_err_claude_limit_day">Вы достигли лимита использования Claude. Он обновится: %1$s, %2$s.</string>
+    <string name="setup_err_failed_silently">Не получилось, и я не смог понять почему. Попробовать ещё раз?</string>
+    <string name="setup_err_busy">%1$s сейчас перегружен. Попробуйте ещё раз через минуту.</string>
+    <string name="setup_err_offline">Посреди работы пропал интернет. Попробуйте ещё раз, когда будете в сети.</string>
+    <string name="setup_err_too_many_requests">%1$s получил слишком много запросов сразу. Попробуйте ещё раз через минуту.</string>
+    <string name="setup_err_server">На стороне %1$s возникла проблема. Попробуйте ещё раз через минуту.</string>
+    <string name="setup_err_their_side">На стороне %1$s что-то пошло не так. Попробуйте ещё раз.</string>
     <string name="setup_err_didnt_work">Не получилось. %1$s</string>
 
     <string name="setup_problem_not_paired">Сначала подключите Droid в разделе «Отладка по Wi-Fi»</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Не удалось установить модель распознавания речи</string>
     <string name="setup_err_turn_corrupt">Скачанный Smart Turn повреждён, попробуйте ещё раз</string>
     <string name="setup_err_move_turn">Не удалось установить Smart Turn</string>
+    <string name="setup_err_vad_corrupt">Скачанный детектор голоса повреждён, попробуйте ещё раз</string>
+    <string name="setup_err_move_vad">Не удалось установить детектор голоса</string>
     <string name="setup_err_move_voice">Не удалось установить голосовые модели</string>
     <string name="setup_err_voice_match_corrupt">Скачанная модель узнавания голоса повреждена (контрольная сумма не совпадает)</string>
     <string name="setup_err_move_voice_match">Не удалось установить модель узнавания голоса</string>

@@ -50,6 +50,7 @@
     <string name="chat_files">Файлы</string>
     <string name="chat_home_request">Сделай мою страницу на сегодня</string>
     <string name="chat_getting_started">Начинаю</string>
+    <string name="chat_row_waiting">Ждёт вашего ответа</string>
     <string name="chat_couldnt_finish">Не смог доделать</string>
     <string name="chat_your_turn">Ваш ход</string>
     <string name="chat_your_turn_words">Ваш ход · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d мин %2$02d с</string>
     <string name="chat_duration_hours">%1$d ч %2$02d мин</string>
     <string name="chat_stopped">Остановлено</string>
+    <string name="chat_okay_i_stopped">Хорошо, я остановился.</string>
     <string name="chat_failed">Не удалось</string>
     <string name="chat_do_it_myself">Сделать вручную</string>
     <string name="chat_open_setup">Открыть «Установку»</string>
@@ -198,6 +200,20 @@
     <string name="chat_later_today">сегодня в %1$s</string>
     <string name="chat_later_tomorrow">завтра в %1$s</string>
     <string name="chat_later_weekday">%1$s в %2$s</string>
+    <string name="chat_coming_kind_reminder">Напоминание</string>
+    <string name="chat_coming_kind_reminder_text">Напоминание: %1$s</string>
+    <string name="chat_coming_kind_check_back">Вернусь сюда позже</string>
+    <string name="chat_coming_kind_check_back_text">Вернусь позже: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Экран открыт ещё %1$d мин</item>
+        <item quantity="few">Экран открыт ещё %1$d мин</item>
+        <item quantity="many">Экран открыт ещё %1$d мин</item>
+        <item quantity="other">Экран открыт ещё %1$d мин</item>
+    </plurals>
+    <string name="chat_held_close_label">Закрыть мой экран</string>
+    <string name="chat_back_to_app">Назад в %1$s</string>
+    <string name="chat_back_to_the_app">Назад в приложение</string>
+    <string name="chat_step_notified">Отправил вам уведомление: %1$s</string>
     <string name="chat_later_date">%1$s в %2$s</string>
 
     <string name="chat_cmd_compact">Подытожить чат и освободить место</string>

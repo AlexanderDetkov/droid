@@ -50,6 +50,7 @@
     <string name="chat_files">파일</string>
     <string name="chat_home_request">오늘 내 페이지 만들어 줘</string>
     <string name="chat_getting_started">시작하는 중</string>
+    <string name="chat_row_waiting">답변을 기다리는 중</string>
     <string name="chat_couldnt_finish">끝내지 못했어요</string>
     <string name="chat_your_turn">응답 필요</string>
     <string name="chat_your_turn_words">응답 필요 · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d분 %2$02d초</string>
     <string name="chat_duration_hours">%1$d시간 %2$02d분</string>
     <string name="chat_stopped">중지됨</string>
+    <string name="chat_okay_i_stopped">네, 멈췄어요.</string>
     <string name="chat_failed">실패</string>
     <string name="chat_do_it_myself">직접 하기</string>
     <string name="chat_open_setup">셋업 열기</string>
@@ -189,6 +191,17 @@
     <string name="chat_later_today">오늘 %1$s</string>
     <string name="chat_later_tomorrow">내일 %1$s</string>
     <string name="chat_later_weekday">%1$s요일 %2$s</string>
+    <string name="chat_coming_kind_reminder">알림</string>
+    <string name="chat_coming_kind_reminder_text">알림: %1$s</string>
+    <string name="chat_coming_kind_check_back">다시 확인할게요</string>
+    <string name="chat_coming_kind_check_back_text">다시 확인할게요: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="other">화면이 %1$d분 더 열려 있어요</item>
+    </plurals>
+    <string name="chat_held_close_label">내 화면 닫기</string>
+    <string name="chat_back_to_app">%1$s(으)로 돌아가기</string>
+    <string name="chat_back_to_the_app">앱으로 돌아가기</string>
+    <string name="chat_step_notified">알림을 보냈어요: %1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
 
     <string name="chat_cmd_compact">이 채팅을 요약해서 공간 확보</string>

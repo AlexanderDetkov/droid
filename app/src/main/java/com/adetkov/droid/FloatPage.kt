@@ -110,6 +110,15 @@ object FloatPage {
                 }
                 return super.dispatchTouchEvent(ev)
             }
+            // The tap that made it focusable also put the cursor in a field, before the window had focus, so the
+            // keyboard it asked for never came (a second tap brought it): once the window has focus, it comes.
+            override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+                super.onWindowFocusChanged(hasWindowFocus)
+                if (!hasWindowFocus) return
+                val v = findFocus() ?: return
+                val imm = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                v.post { imm.restartInput(v); imm.showSoftInput(v, 0) }
+            }
         }
 
         init {

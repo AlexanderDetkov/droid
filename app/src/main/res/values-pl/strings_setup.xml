@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Osiągnięto limit użycia Claude.</string>
     <string name="setup_err_claude_limit_today">Osiągnięto limit użycia Claude. Odnowi się o %1$s.</string>
     <string name="setup_err_claude_limit_day">Osiągnięto limit użycia Claude. Odnowi się: %1$s o %2$s.</string>
+    <string name="setup_err_failed_silently">Nie udało się, a nie mogłem ustalić dlaczego. Spróbować jeszcze raz?</string>
+    <string name="setup_err_busy">%1$s jest teraz przeciążony. Spróbuj ponownie za minutę.</string>
+    <string name="setup_err_offline">W trakcie straciłem internet. Spróbuj ponownie, gdy będziesz online.</string>
+    <string name="setup_err_too_many_requests">%1$s dostał za dużo zapytań naraz. Spróbuj ponownie za minutę.</string>
+    <string name="setup_err_server">Po stronie %1$s wystąpił problem. Spróbuj ponownie za minutę.</string>
+    <string name="setup_err_their_side">Coś poszło nie tak po stronie %1$s. Spróbuj ponownie.</string>
     <string name="setup_err_didnt_work">Nie udało się. %1$s</string>
 
     <string name="setup_problem_not_paired">Najpierw sparuj Droida przez Debugowanie bezprzewodowe</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Nie udało się przenieść modelu zamiany mowy na tekst na miejsce</string>
     <string name="setup_err_turn_corrupt">Pobrany Smart Turn jest uszkodzony, spróbuj ponownie</string>
     <string name="setup_err_move_turn">Nie udało się przenieść Smart Turn na miejsce</string>
+    <string name="setup_err_vad_corrupt">Pobrany detektor głosu jest uszkodzony, spróbuj ponownie</string>
+    <string name="setup_err_move_vad">Nie udało się przenieść detektora głosu na miejsce</string>
     <string name="setup_err_move_voice">Nie udało się przenieść modeli głosu na miejsce</string>
     <string name="setup_err_voice_match_corrupt">Pobrany model rozpoznawania głosu jest uszkodzony (niezgodna suma kontrolna)</string>
     <string name="setup_err_move_voice_match">Nie udało się przenieść modelu rozpoznawania głosu na miejsce</string>

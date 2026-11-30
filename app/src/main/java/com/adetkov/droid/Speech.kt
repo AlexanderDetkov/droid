@@ -59,7 +59,7 @@ enum class SpeechToText(val archive: String, val mb: Int, vararg val languages: 
  * The on-device speech models (sherpa-onnx), downloaded into [dir] by [Setup.downloadVoice]: speech-to-text
  * ([SpeechToText], in [STT]; a phone set up before Unified EN has Parakeet TDT 0.6B v2 until [Setup.updateSpeechToText]),
  * Smart Turn for whether the user is done ([Turn]), Pocket TTS for the voice (English: on English phones only), Silero
- * for voice activity.
+ * for voice activity ([VAD]; v4 on a phone set up before it, until the same update).
  * The big ones load on first use and are freed by [release]; speech-to-text and the voice each have their own lock so a
  * run can't free them mid-use.
  */
@@ -79,7 +79,7 @@ class Speech(val dir: File) {
     private fun model() = marker() ?: SpeechToText.PARAKEET_EN
 
     /** Whether Droid can hear: voice activity and a speech-to-text model. */
-    val installed get() = dir.resolve(VAD).isFile && model().files.all { dir.resolve("$STT/$it").isFile }
+    val installed get() = (dir.resolve(VAD).isFile || dir.resolve(OLD_VAD).isFile) && model().files.all { dir.resolve("$STT/$it").isFile }
     /** Whether Droid's own voice, Pocket TTS, is here: it speaks English, so only an English phone has it. */
     val speaks get() = POCKET.all { dir.resolve("pocket/$it").isFile }
     /** Whether speech-to-text hears English, so its transcripts' last words can say whether a turn is done ([readsFinished]). */
@@ -87,12 +87,13 @@ class Speech(val dir: File) {
 
     /**
      * What the voice lacks for Droid's language, in MB, which [Setup.updateSpeechToText] downloads: its speech-to-text
-     * model (a newer one, or the language changed), Smart Turn, and in English Pocket TTS; 0 when it has it all.
+     * model (a newer one, or the language changed), Smart Turn, Silero [VAD], and in English Pocket TTS; 0 when it has
+     * it all.
      */
     fun missingMb(): Int {
         val want = SpeechToText.wanted()
         return (if (marker() != want) want.mb else 0) + (if (dir.resolve(TURN).isFile) 0 else TURN_MB) +
-            (if (Language.english() && !speaks) POCKET_MB else 0)
+            (if (dir.resolve(VAD).isFile) 0 else VAD_MB) + (if (Language.english() && !speaks) POCKET_MB else 0)
     }
 
     /** The thread every screen's [Voice] transcribes on: one for the app, as one utterance is heard at a time. */
@@ -113,10 +114,15 @@ class Speech(val dir: File) {
 
     private fun path(name: String) = dir.resolve(name).path
 
-    fun vad() = Vad(config = VadModelConfig(
-        sileroVadModelConfig = SileroVadModelConfig(model = path(VAD), windowSize = VAD_WINDOW),
-        sampleRate = MIC_RATE, numThreads = 1,
-    ))
+    /** The voice detector: Silero [VAD], or on a phone set up before it, v4 until [Setup.updateSpeechToText]. */
+    fun vad(): Detector {
+        val newer = dir.resolve(VAD).isFile
+        val vad = Vad(config = VadModelConfig(
+            sileroVadModelConfig = SileroVadModelConfig(model = path(if (newer) VAD else OLD_VAD), windowSize = VAD_WINDOW),
+            sampleRate = MIC_RATE, numThreads = 1,
+        ))
+        return Detector(vad::compute, vad::release, context = if (newer) VAD_CONTEXT else 0)
+    }
 
     /** Loads the recognizer (and Smart Turn) ahead of [transcribe], so it is ready by the time the user stops talking. */
     fun warmUp() { synchronized(asrLock) { recognizer() }; synchronized(turnLock) { turn() }; used() }
@@ -229,16 +235,28 @@ class Speech(val dir: File) {
         const val STT = "parakeet"
         /** Names the model in [STT] by its [SpeechToText.archive]; Parakeet TDT 0.6B v2 had none. */
         const val MARKER = "$STT/model.txt"
-        const val VAD = "silero_vad.onnx"
+        private const val VAD_MB = 2
         private const val TURN_MB = 9
         private const val POCKET_MB = 100
-        /** The voice download's size in MB, for Droid's language: Silero (1 MB), speech-to-text, Smart Turn, in English Pocket TTS. */
-        fun downloadMb() = 1 + SpeechToText.wanted().mb + TURN_MB + if (Language.english()) POCKET_MB else 0
+        /** The voice download's size in MB, for Droid's language: Silero, speech-to-text, Smart Turn, in English Pocket TTS. */
+        fun downloadMb() = VAD_MB + SpeechToText.wanted().mb + TURN_MB + if (Language.english()) POCKET_MB else 0
         /** Pipecat's Smart Turn v3.2 (int8), pinned to a revision of its Hugging Face repo and checked against its SHA-256. */
         const val TURN = "smart-turn-v3.2-cpu.onnx"
         const val TURN_URL = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/$TURN"
         const val TURN_SHA256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
         const val VAD_WINDOW = 512  // 32 ms at 16 kHz
+        /**
+         * Silero VAD v6.2 (MIT, 2 MB), from its repository at that tag, checked against its SHA-256. Over a Bluetooth
+         * headset's narrowband mic it hears far more of the speech than v4, which sherpa-onnx ships, and cuts fewer
+         * requests short; on the phone's own mic they're alike (docs/how-it-works.md, End of turn).
+         */
+        const val VAD = "silero_vad_v6.2.onnx"
+        const val VAD_URL = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad.onnx"
+        const val VAD_SHA256 = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+        /** From v5 on, Silero's model takes each window with the 64 samples before it in front (see [Detector]). */
+        private const val VAD_CONTEXT = 64
+        /** Silero v4 (sherpa-onnx's export), on phones whose voice was set up before [VAD]. */
+        private const val OLD_VAD = "silero_vad.onnx"
         private const val THREADS = 4
         /** How long the models stay loaded unused (see [used]). */
         private const val IDLE_MS = 3 * 60_000L
@@ -248,4 +266,21 @@ class Speech(val dir: File) {
             "text_conditioner.onnx", "vocab.json", "token_scores.json", "voice.wav",
         )
     }
+}
+
+/**
+ * Silero VAD's speech probability for each [Speech.VAD_WINDOW] samples, its state carried from window to window. From v5
+ * on, Silero's model takes each window with the [context] samples before it in front, as Silero's own code gives them;
+ * sherpa-onnx's compute hands the model just what it's given, so they're put in front here (v4: none).
+ */
+class Detector(private val compute: (FloatArray) -> Float, private val free: () -> Unit, private val context: Int) {
+    private val input = FloatArray(context + Speech.VAD_WINDOW)
+
+    /** The probability that [frame] ([Speech.VAD_WINDOW] samples, following the last) is speech. */
+    fun speech(frame: FloatArray): Float {
+        frame.copyInto(input, context)
+        return compute(input).also { input.copyInto(input, 0, Speech.VAD_WINDOW, input.size) }
+    }
+
+    fun release() = free()
 }

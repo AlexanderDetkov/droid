@@ -59,7 +59,7 @@
     <string name="settings_ai_chatgpt_not_set_up">Ещё не настроено: ваш аккаунт ChatGPT, бесплатный или платный</string>
     <string name="settings_ai_free_not_set_up">Ещё не настроено: без аккаунта, только простые задачи</string>
     <string name="settings_how_hard">Глубина размышлений</string>
-    <string name="settings_model_keeps">%1$s. Чат сохраняет модель, с которой начат.</string>
+    <string name="settings_model_next_message">%1$s. Каждый чат переходит на неё со следующего сообщения.</string>
     <string name="settings_other_sign_in">Другие способы входа</string>
     <string name="settings_other_sign_in_detail">API-ключи, аккаунт Console</string>
 

@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,13 +97,40 @@ fun ComingUpSheet(items: List<Later.Pending>, onCancel: (Later.Pending) -> Unit,
         if (items.isEmpty()) Text(stringResource(R.string.chat_coming_nothing), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = P.muted)
         items.forEachIndexed { i, p ->
             Column(Modifier.padding(horizontal = 20.dp)) {
-                KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
-                    sub = listOfNotNull(chatName?.invoke(p.conv), p.text.trim().takeIf { it.isNotEmpty() }).joinToString(" · "),
+                // when first (it's short, so the Cancel beside it never cuts it), then what, and on home which chat
+                KitRow(whenText(p.at, is24 = is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
+                    sub = listOfNotNull(p.text.trim().let { t ->
+                        if (t.isEmpty()) stringResource(if (p.note) R.string.chat_coming_kind_reminder else R.string.chat_coming_kind_check_back)
+                        else stringResource(if (p.note) R.string.chat_coming_kind_reminder_text else R.string.chat_coming_kind_check_back_text, t) },
+                        chatName?.invoke(p.conv)).joinToString(" · "),
                     lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
                     onClick = onOpen?.let { go -> { close(); go(p.conv) } }) {
                     KitChip(stringResource(R.string.chat_coming_cancel), { onCancel(p) }, Modifier.padding(start = 8.dp), tag = "coming_cancel")
                 }
             }
         }
+    }
+}
+
+/**
+ * Under Dash's words after an answer, while his screen stays open for the owner's reply (it keeps the phone from
+ * sleeping): how much longer, and Close. Minutes, not a ticking clock: it's calm.
+ */
+@Composable
+fun HeldLine(closesAt: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), closesAt) {
+        while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) }
+    }
+    val min = ((closesAt - now + 59_999) / 60_000).coerceAtLeast(1)
+    // (as the line above it: an icon, then its words, so the two read as one list)
+    Row(modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("held_line"), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_screen), null, Modifier.size(17.dp), tint = P.muted)
+        Spacer(Modifier.width(8.dp))
+        Text(pluralStringResource(R.plurals.chat_held_open, min.toInt(), min.toInt()), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("  ·  ", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.faint)
+        Text(stringResource(R.string.chat_close), Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.chat_held_close_label), onClick = onClose)
+            .padding(horizontal = 4.dp, vertical = 2.dp).testTag("held_close"),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CallText)
     }
 }

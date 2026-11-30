@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है.</string>
     <string name="setup_err_claude_limit_today">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %1$s पर रीसेट होगी.</string>
     <string name="setup_err_claude_limit_day">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %1$s, %2$s पर रीसेट होगी.</string>
+    <string name="setup_err_failed_silently">यह नहीं हो पाया, और मैं समझ नहीं पाया कि क्यों. फिर से कोशिश करें?</string>
+    <string name="setup_err_busy">%1$s अभी बहुत व्यस्त है. एक मिनट बाद फिर से कोशिश करें.</string>
+    <string name="setup_err_offline">बीच में इंटरनेट चला गया. ऑनलाइन होने पर फिर से कोशिश करें.</string>
+    <string name="setup_err_too_many_requests">%1$s को एक साथ बहुत ज़्यादा अनुरोध मिले. एक मिनट बाद फिर से कोशिश करें.</string>
+    <string name="setup_err_server">%1$s की तरफ़ कोई समस्या आई. एक मिनट बाद फिर से कोशिश करें.</string>
+    <string name="setup_err_their_side">%1$s की तरफ़ कुछ गड़बड़ हो गई. फिर से कोशिश करें.</string>
     <string name="setup_err_didnt_work">यह नहीं हो पाया. %1$s</string>
 
     <string name="setup_problem_not_paired">पहले Droid को ‘वायरलेस डीबगिंग’ से जोड़ें</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">स्पीच-टू-टेक्स्ट मॉडल इंस्टॉल नहीं हो सका</string>
     <string name="setup_err_turn_corrupt">Smart Turn का डाउनलोड खराब है, फिर से कोशिश करें</string>
     <string name="setup_err_move_turn">Smart Turn इंस्टॉल नहीं हो सका</string>
+    <string name="setup_err_vad_corrupt">वॉइस डिटेक्टर का डाउनलोड खराब है, फिर से कोशिश करें</string>
+    <string name="setup_err_move_vad">वॉइस डिटेक्टर इंस्टॉल नहीं हो सका</string>
     <string name="setup_err_move_voice">आवाज़ वाले मॉडल इंस्टॉल नहीं हो सके</string>
     <string name="setup_err_voice_match_corrupt">वॉइस मैच का डाउनलोड खराब है (चेकसम मेल नहीं खाता)</string>
     <string name="setup_err_move_voice_match">वॉइस मैच मॉडल इंस्टॉल नहीं हो सका</string>

@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Claude の使用量の上限に達しました。</string>
     <string name="setup_err_claude_limit_today">Claude の使用量の上限に達しました。%1$s にリセットされます。</string>
     <string name="setup_err_claude_limit_day">Claude の使用量の上限に達しました。%1$s曜日の %2$s にリセットされます。</string>
+    <string name="setup_err_failed_silently">うまくいきませんでした。原因もわかりませんでした。もう一度試しますか？</string>
+    <string name="setup_err_busy">%1$s は現在混み合っています。1 分後にもう一度お試しください。</string>
+    <string name="setup_err_offline">途中でインターネットが切れました。オンラインに戻ったらもう一度お試しください。</string>
+    <string name="setup_err_too_many_requests">%1$s へのリクエストが一度に多すぎました。1 分後にもう一度お試しください。</string>
+    <string name="setup_err_server">%1$s 側で問題が発生しました。1 分後にもう一度お試しください。</string>
+    <string name="setup_err_their_side">%1$s 側でエラーが発生しました。もう一度お試しください。</string>
     <string name="setup_err_didnt_work">うまくいきませんでした。%1$s</string>
 
     <string name="setup_problem_not_paired">まず Droid を「ワイヤレス デバッグ」とペア設定してください</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">音声文字変換モデルを所定の場所に移動できませんでした</string>
     <string name="setup_err_turn_corrupt">Smart Turn のダウンロードが破損しています。もう一度お試しください</string>
     <string name="setup_err_move_turn">Smart Turn を所定の場所に移動できませんでした</string>
+    <string name="setup_err_vad_corrupt">音声検出器のダウンロードが破損しています。もう一度お試しください</string>
+    <string name="setup_err_move_vad">音声検出器を所定の場所に移動できませんでした</string>
     <string name="setup_err_move_voice">音声モデルを所定の場所に移動できませんでした</string>
     <string name="setup_err_voice_match_corrupt">声紋認証のダウンロードが破損しています（チェックサムの不一致）</string>
     <string name="setup_err_move_voice_match">声紋認証モデルを所定の場所に移動できませんでした</string>

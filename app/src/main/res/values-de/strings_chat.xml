@@ -50,6 +50,7 @@
     <string name="chat_files">Dateien</string>
     <string name="chat_home_request">Mach meine Seite für heute</string>
     <string name="chat_getting_started">Geht gleich los</string>
+    <string name="chat_row_waiting">Wartet auf deine Antwort</string>
     <string name="chat_couldnt_finish">Nicht fertig geworden</string>
     <string name="chat_your_turn">Du bist dran</string>
     <string name="chat_your_turn_words">Du bist dran · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d h %2$02d min</string>
     <string name="chat_stopped">Gestoppt</string>
+    <string name="chat_okay_i_stopped">Okay, ich habe aufgehört.</string>
     <string name="chat_failed">Fehlgeschlagen</string>
     <string name="chat_do_it_myself">Selbst machen</string>
     <string name="chat_open_setup">Einrichtung öffnen</string>
@@ -192,6 +194,18 @@
     <string name="chat_later_today">heute um %1$s</string>
     <string name="chat_later_tomorrow">morgen um %1$s</string>
     <string name="chat_later_weekday">am %1$s um %2$s</string>
+    <string name="chat_coming_kind_reminder">Erinnerung</string>
+    <string name="chat_coming_kind_reminder_text">Erinnerung: %1$s</string>
+    <string name="chat_coming_kind_check_back">Ich schaue wieder rein</string>
+    <string name="chat_coming_kind_check_back_text">Ich schaue wieder rein: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Bildschirm noch %1$d Min. offen</item>
+        <item quantity="other">Bildschirm noch %1$d Min. offen</item>
+    </plurals>
+    <string name="chat_held_close_label">Meinen Bildschirm schließen</string>
+    <string name="chat_back_to_app">Zurück zu %1$s</string>
+    <string name="chat_back_to_the_app">Zurück zur App</string>
+    <string name="chat_step_notified">Benachrichtigung gesendet: %1$s</string>
     <string name="chat_later_date">am %1$s um %2$s</string>
 
     <string name="chat_cmd_compact">Chat zusammenfassen, um Platz zu schaffen</string>

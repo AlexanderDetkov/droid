@@ -98,7 +98,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 
 /** An intent-derived request; a fresh instance each time so it re-triggers effects. */
-class Request(val conv: String?, val watch: Boolean, val handoff: Boolean = false, val at: Long = System.nanoTime())
+class Request(val conv: String?, val watch: Boolean, val handoff: Boolean = false, val at: Long = System.nanoTime(),
+              /** Shared to Droid from another app (Share): its text and files, for a new message. */
+              val sharedText: String? = null, val sharedFiles: List<android.net.Uri> = emptyList(),
+              /** Back after a while away: home, so a new request starts a new chat instead of going on with an old one. */
+              val home: Boolean = false)
+
+/** How long away from Droid brings it back on home (see [MainActivity.onRestart]). */
+private const val AWAY_MS = 15 * 60_000L
 
 class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<Request?>(null)
@@ -120,8 +127,21 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPause() { (application as DroidApp).resumed = false; super.onPause() }
 
+    // When Droid went out of sight; back after AWAY_MS (not for a notification's or a share's chat, which says where to go),
+    // it opens on home: what's new or needs you is there, and what's asked next is a new chat.
+    private var hiddenAt = 0L
+    private var intentAt = 0L  // when an intent last said where to go (it comes after onRestart, before this posts)
+    override fun onStop() { hiddenAt = android.os.SystemClock.elapsedRealtime(); super.onStop() }
+    override fun onRestart() {
+        super.onRestart()
+        val back = android.os.SystemClock.elapsedRealtime()
+        if (hiddenAt > 0 && back - hiddenAt > AWAY_MS)
+            window.decorView.post { if (intentAt < back) request = Request(null, false, home = true) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action != Intent.ACTION_MAIN) intentAt = android.os.SystemClock.elapsedRealtime()
         request = parse(intent)
         testEnroll(intent)
     }
@@ -133,9 +153,18 @@ class MainActivity : ComponentActivity() {
         thread { Log.i("Droid", "test enrollment: %.3f".format(match.enroll(wavs.map { WaveReader.readWave(it).samples }))) }
     }
 
-    private fun parse(i: Intent) = Request(
-        i.getStringExtra(EXTRA_CONV), i.getBooleanExtra(EXTRA_WATCH, false), i.getBooleanExtra(EXTRA_HANDOFF, false),
-    )
+    private fun parse(i: Intent): Request {
+        if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) {
+            // a link shared with its page's title: both, the title first
+            val text = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+            @Suppress("DEPRECATION")
+            val uris = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+                else i.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+            return Request(null, false, sharedText = text.ifEmpty { null }, sharedFiles = uris)
+        }
+        return Request(i.getStringExtra(EXTRA_CONV), i.getBooleanExtra(EXTRA_WATCH, false), i.getBooleanExtra(EXTRA_HANDOFF, false))
+    }
 }
 
 private enum class Screen { CHAT, HISTORY, SETTINGS, ACCOUNT, KNOW, INSTRUCTIONS, VOICE_MATCH, SETUP, ABOUT, LICENSES }
@@ -178,7 +207,9 @@ private fun Root(request: Request?, modifier: Modifier) {
     var needVoice by remember { mutableStateOf(false) }
     var snack by remember { mutableStateOf<Snack?>(null) }
     LaunchedEffect(snack) { if (snack != null) { delay(8000); snack = null } }
-    var stopping by remember { mutableStateOf(setOf<String>()) }  // Stop tapped, the run not gone yet
+    // Stop tapped, the run not gone yet: the chat and when that run started (a new message after it is a new run, whose
+    // Stop works again)
+    var stopping by remember { mutableStateOf(mapOf<String, Long>()) }
     val (voice, speaker) = rememberVoice()
     val withMic = rememberWithMic()
     val haptic = rememberHaptic()
@@ -198,11 +229,18 @@ private fun Root(request: Request?, modifier: Modifier) {
     DisposableEffect(chatPages) { onDispose { chatPages.clear() } }
 
     SideEffect { app.openChat = if (watching) null else convId }
-    LaunchedEffect(runningMap.keys) { stopping = stopping.filter { it in runningMap }.toSet() }
+    // a chat opened: its answer's notification has been seen (also as Droid comes back on it)
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val resumedNow by life.currentStateFlow.collectAsState()
+    LaunchedEffect(convId, resumedNow.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+        if (resumedNow.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) convId?.let { clearAnswerNote(ctx, it) }
+    }
+    LaunchedEffect(runningMap) { stopping = stopping.filter { (id, at) -> runningMap[id]?.started == at } }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     fun send(text: String, via: String? = null): String? {
         if (text.isBlank() && files.isEmpty()) return null
+        convId?.let { stopping = stopping - it }  // a new request after Stop: its own Stop works at once
         speaker.stop()
         haptic()
         if (screen != Screen.CHAT) screen = Screen.CHAT
@@ -322,6 +360,23 @@ private fun Root(request: Request?, modifier: Modifier) {
     var handled by rememberSaveable { mutableStateOf(0L) }  // once each (not again when Setup was shown meanwhile)
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
+        if (r.home && r.at != handled) {
+            handled = r.at
+            if (screen == Screen.CHAT && !watching && draft.isBlank() && files.isEmpty()) open(null)
+            return@LaunchedEffect
+        }
+        // Shared from another app: a new message on home with it, waiting for the owner to say (or type) what to do
+        if ((r.sharedText != null || r.sharedFiles.isNotEmpty()) && r.at != handled) {
+            handled = r.at
+            watching = false; handoff = false
+            open(null)
+            val got = withContext(Dispatchers.IO) { importShared(ctx, r.sharedFiles) }
+            if (got.size < r.sharedFiles.size) snack = Snack(str(R.string.chat_attach_failed))
+            files = files + got
+            r.sharedText?.let { draft = if (draft.isBlank()) it else draft + "\n" + it }
+            typing = true
+            return@LaunchedEffect
+        }
         if (r.conv == null || r.at == handled) return@LaunchedEffect
         handled = r.at
         if (r.conv != convId) { watching = false; handoff = false }  // it was another chat's
@@ -451,7 +506,9 @@ private fun Root(request: Request?, modifier: Modifier) {
                             IconBtn(R.drawable.ic_settings, stringResource(R.string.chat_settings), { go(Screen.SETTINGS) }, Modifier.testTag("settings"), size = 48.dp)
                         }
                         else -> Where(R.drawable.ic_back, stringResource(R.string.chat_back), { if (watching) watching = false else open(null) }, remember(conv, running) { chatTitle(conv, running) }) {
-                            if (running) StopButton(stopping = conv.id in stopping) { haptic(); stopping = stopping + conv.id; app.runner.stop(conv.id) }
+                            if (running) StopButton(stopping = stopping[conv.id].let { it != null && it == runningMap[conv.id]?.started }) {
+                                haptic(); runningMap[conv.id]?.started?.let { stopping = stopping + (conv.id to it) }; app.runner.stop(conv.id)
+                            }
                             else IconBtn(R.drawable.ic_more, stringResource(R.string.chat_chat_options), { chatMenu = conv }, Modifier.testTag("overflow"), size = 48.dp)
                         }
                     }
@@ -480,7 +537,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                                         // up past the top: the turns before this one (none: nothing to go to)
                                         onHistory = if (turns > 1) ({ toHistory() }) else null,
                                         onShown = { shownNow = conv.id to it }, helperUp = setup.access != Access.ADB || setup.helper,
-                                        comingUp = comingUp.filter { it.conv == conv.id }, onComingUp = { comingFor = conv.id })
+                                        comingUp = comingUp.filter { it.conv == conv.id }, onComingUp = { comingFor = conv.id },
+                                        onCloseScreen = { app.runner.stop(conv.id) })
                                     DisposableEffect(Unit) { onDispose { if (shownNow?.first == conv.id) shownNow = null } }
                                 }
                             }
@@ -513,6 +571,9 @@ private fun Root(request: Request?, modifier: Modifier) {
                             .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to P.bg.copy(alpha = 0f), .35f to P.bg)).padding(top = 28.dp, bottom = 6.dp)) {
                             YouBubble(draft, big = true)
                         }
+                        // the engine's commands as "/" is typed: over the chat, just above the box
+                        if (!watching && query == null) CommandList(draft, commandLists[conv?.engine ?: setup.engineFor(pickedEngine)].orEmpty(),
+                            { draft = it }, Modifier.matchParentSize())
                         androidx.compose.animation.AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 }, exit = fadeOut(tween(160))) {
                             val sn = remember { mutableStateOf(snack) }.apply { if (snack != null) value = snack }.value
@@ -520,7 +581,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                         }
                     }
                     // The bar, except while Dash's screen is in the owner's hands (it has its own: Keyboard, Done, Back)
-                    if (!watching) Composer(
+                    // (not while searching: the search field has the keyboard, and one box at a time)
+                    if (!watching && query == null) Composer(
                         text = draft, onText = {
                             if (voice.listening) voice.cancel()  // typing takes over from the voice
                             if (draft.isBlank() && it.isNotBlank()) app.runner.prewarm(convId)  // the agent starts up while the user types
@@ -535,7 +597,6 @@ private fun Root(request: Request?, modifier: Modifier) {
                         // typing instead of talking keeps what Dash heard
                         modifier = Modifier.navigationBarsPadding(), typing = typing, onTyping = { if (it && voice.listening) voice.cancel(); typing = it },
                         typeOnly = !setup.voice,
-                        commands = commandLists[conv?.engine ?: setup.engineFor(pickedEngine)].orEmpty(),
                     )
               }
             }

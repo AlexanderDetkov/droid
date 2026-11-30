@@ -8,6 +8,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
@@ -34,8 +35,9 @@ import kotlin.math.sqrt
 /**
  * Speech-to-text on the phone: records until the user has finished talking, showing a live transcript, then
  * transcribes the whole utterance ([Speech]). Silero VAD hears the pauses; at each one, Smart Turn ([Turn]) and the
- * transcript decide whether that's the end: then 0.9 s of silence ends it, if neither thinks so 2.5 s, else 1.2 s. In
- * other languages than English Smart Turn decides alone, between 1.2 s and 2.5 s ([readsFinished] knows English words).
+ * transcript decide whether that's the end: then 0.9 s of silence ends it, if neither thinks so (or the transcript stops
+ * where no sentence can, [trailsOff]) 2.5 s, else 1.2 s. In other languages than English Smart Turn decides alone,
+ * between 1.2 s and 2.5 s ([readsFinished] and [trailsOff] know English words).
  * Call from the main thread; callbacks arrive there.
  */
 class Voice(private val speech: Speech, private val audio: AudioManager) {
@@ -101,6 +103,7 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
             // Short commands often come without a period: when Smart Turn is sure, the last word alone may vouch.
             val sure = p > SURE && text != null && readsFinished(text, stop = false)
             return when {
+                text != null && trailsOff(text) -> LONG_SILENCE  // stopped where a sentence can't ("Are we able to"): more is coming
                 sounds && (reads == true || sure) -> DONE_SILENCE  // both say it's finished
                 !sounds && reads != true -> LONG_SILENCE  // neither does: a thought is on its way
                 else -> END_SILENCE
@@ -138,7 +141,7 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
                     val rms = sqrt(frame.fold(0f) { a, x -> a + x * x } / frame.size)
                     val loud = (rms * 12f).coerceIn(0f, 1f)
                     main.post { if (session === this) level += (loud - level) * .5f }
-                    if (vad.compute(frame) > SPEECH_PROB) {
+                    if (vad.speech(frame) > SPEECH_PROB) {
                         speechFrames++
                         if (firstSpeech < 0) firstSpeech = audio.size - frame.size
                         lastSpeech = audio.size
@@ -206,7 +209,8 @@ class Voice(private val speech: Speech, private val audio: AudioManager) {
                     Log.w("Droid", "transcription failed", e)
                     return@execute close { onError(str(R.string.settings_voice_cant_transcribe)) }
                 }
-                close { if (text.isEmpty()) onNothing() else onFinal(text, clip) }
+                // a lone "Hmm." is someone thinking, not a request (English fillers: [fillerOnly])
+                close { if (text.isEmpty() || english && fillerOnly(text)) onNothing() else onFinal(text, clip) }
             }
         }
     }
@@ -362,6 +366,11 @@ private class AudioMic(private val rec: AudioRecord, private val audio: AudioMan
             headset?.let { h ->
                 audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == h.type && it.address == h.address }
                     ?.let(rec::setPreferredDevice)
+                // when the headset's mic takes over, in the log beside the turn's (to tell a gap in the switch from a pause)
+                val asked = System.nanoTime()
+                rec.addOnRoutingChangedListener({ r: AudioRouting ->
+                    Log.i("Droid", "mic: ${r.routedDevice?.productName} (type ${r.routedDevice?.type}) after ${(System.nanoTime() - asked) / 1_000_000} ms")
+                }, null)
             }
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) { rec.release(); return fail() }

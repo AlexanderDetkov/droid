@@ -59,7 +59,7 @@
     <string name="settings_ai_chatgpt_not_set_up">Ще не налаштовано: ваш обліковий запис ChatGPT, безкоштовний чи платний</string>
     <string name="settings_ai_free_not_set_up">Ще не налаштовано: без облікового запису, лише прості завдання</string>
     <string name="settings_how_hard">Глибина міркувань</string>
-    <string name="settings_model_keeps">%1$s. Чат зберігає модель, з якою почався.</string>
+    <string name="settings_model_next_message">%1$s. Кожен чат переходить на неї з наступного повідомлення.</string>
     <string name="settings_other_sign_in">Інші способи входу</string>
     <string name="settings_other_sign_in_detail">Ключі API, обліковий запис Console</string>
 

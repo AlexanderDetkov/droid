@@ -239,7 +239,7 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
         // What the agent hears of how it was asked: typed or said (and read back), over which app, or on the lock screen
         val via = (if (typed) "I typed this" else "I said this") +
             (if (locked) " on the lock screen" else app.assistOver?.let { " in the assistant, over $it" } ?: " in the assistant") +
-            (if (typed) "" else ", and your answer is read aloud to me")
+            (if (typed || !app.prefs.speakReplies.value) "" else ", and your answer is read aloud to me")
         convId = ownerSend(app, convId, text, listOfNotNull(pic ?: screen), via)
     }
     fun unlockAndSend(why: String = getString(R.string.chat_unlock_to_send)) = unlocked({ pending?.let(::send) }, { notice = why })
@@ -329,7 +329,10 @@ private fun AssistActivity.Panel(invocation: Int, testWav: String?, modifier: Mo
 
     LaunchedEffect(invocation) { if (invocation > 0) talk(testWav) }
     LaunchedEffect(Unit) {
-        app.runner.results.collect { (id, text) -> if (id == convId && shown.targetState && !typed) speaker.speak("assist:$id", spokenAnswer(app.store.get(id), text)) }
+        app.runner.results.collect { (id, text) ->
+            // read aloud only as Settings says (Talk out loud), as in the app
+            if (id == convId && shown.targetState && !typed && app.prefs.speakReplies.value) speaker.speak("assist:$id", spokenAnswer(app.store.get(id), text))
+        }
     }
     BackHandler(shown.targetState) { close() }
 

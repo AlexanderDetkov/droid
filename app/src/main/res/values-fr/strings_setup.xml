@@ -9,6 +9,12 @@
     <string name="setup_err_claude_limit">Vous avez atteint votre limite d\'utilisation de Claude.</string>
     <string name="setup_err_claude_limit_today">Vous avez atteint votre limite d\'utilisation de Claude. Elle sera réinitialisée à %1$s.</string>
     <string name="setup_err_claude_limit_day">Vous avez atteint votre limite d\'utilisation de Claude. Elle sera réinitialisée le %1$s à %2$s.</string>
+    <string name="setup_err_failed_silently">Ça n\'a pas marché, et je n\'ai pas pu savoir pourquoi. On réessaie ?</string>
+    <string name="setup_err_busy">%1$s est trop occupé pour le moment. Réessayez dans une minute.</string>
+    <string name="setup_err_offline">J\'ai perdu la connexion Internet en cours de route. Réessayez une fois en ligne.</string>
+    <string name="setup_err_too_many_requests">%1$s a reçu trop de requêtes à la fois. Réessayez dans une minute.</string>
+    <string name="setup_err_server">%1$s a eu un problème de son côté. Réessayez dans une minute.</string>
+    <string name="setup_err_their_side">Un problème est survenu du côté de %1$s. Réessayez.</string>
     <string name="setup_err_didnt_work">Ça n\'a pas fonctionné. %1$s</string>
     <string name="setup_problem_not_paired">Associez d\'abord Droid via le Débogage sans fil</string>
     <string name="setup_problem_no_local_network">Autorisez Droid à trouver les appareils de votre réseau local (Android le demande quand vous appuyez sur Associer ou Démarrer) : c\'est ainsi qu\'il trouve le Débogage sans fil de ce téléphone.</string>
@@ -33,6 +39,8 @@
     <string name="setup_err_move_speech_to_text">Impossible de mettre en place le modèle de transcription vocale</string>
     <string name="setup_err_turn_corrupt">Le téléchargement de Smart Turn est corrompu, réessayez</string>
     <string name="setup_err_move_turn">Impossible de mettre en place Smart Turn</string>
+    <string name="setup_err_vad_corrupt">Le téléchargement du détecteur de voix est corrompu, réessayez</string>
+    <string name="setup_err_move_vad">Impossible de mettre en place le détecteur de voix</string>
     <string name="setup_err_move_voice">Impossible de mettre en place les modèles vocaux</string>
     <string name="setup_err_voice_match_corrupt">Le téléchargement de l\'identification vocale est corrompu (somme de contrôle incorrecte)</string>
     <string name="setup_err_move_voice_match">Impossible de mettre en place le modèle d\'identification vocale</string>

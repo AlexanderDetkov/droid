@@ -50,6 +50,7 @@
     <string name="chat_files">Файли</string>
     <string name="chat_home_request">Зроби мою сторінку на сьогодні</string>
     <string name="chat_getting_started">Починаю</string>
+    <string name="chat_row_waiting">Чекає на вашу відповідь</string>
     <string name="chat_couldnt_finish">Не зміг завершити</string>
     <string name="chat_your_turn">Ваш хід</string>
     <string name="chat_your_turn_words">Ваш хід · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d хв %2$02d с</string>
     <string name="chat_duration_hours">%1$d год %2$02d хв</string>
     <string name="chat_stopped">Зупинено</string>
+    <string name="chat_okay_i_stopped">Гаразд, я зупинився.</string>
     <string name="chat_failed">Не вдалося</string>
     <string name="chat_do_it_myself">Зробити вручну</string>
     <string name="chat_open_setup">Відкрити «Встановлення»</string>
@@ -198,6 +200,20 @@
     <string name="chat_later_today">сьогодні о %1$s</string>
     <string name="chat_later_tomorrow">завтра о %1$s</string>
     <string name="chat_later_weekday">%1$s о %2$s</string>
+    <string name="chat_coming_kind_reminder">Нагадування</string>
+    <string name="chat_coming_kind_reminder_text">Нагадування: %1$s</string>
+    <string name="chat_coming_kind_check_back">Повернуся сюди пізніше</string>
+    <string name="chat_coming_kind_check_back_text">Повернуся пізніше: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Екран відкритий ще %1$d хв</item>
+        <item quantity="few">Екран відкритий ще %1$d хв</item>
+        <item quantity="many">Екран відкритий ще %1$d хв</item>
+        <item quantity="other">Екран відкритий ще %1$d хв</item>
+    </plurals>
+    <string name="chat_held_close_label">Закрити мій екран</string>
+    <string name="chat_back_to_app">Назад до %1$s</string>
+    <string name="chat_back_to_the_app">Назад до застосунку</string>
+    <string name="chat_step_notified">Надіслав вам сповіщення: %1$s</string>
     <string name="chat_later_date">%1$s о %2$s</string>
 
     <string name="chat_cmd_compact">Підсумувати чат і звільнити місце</string>

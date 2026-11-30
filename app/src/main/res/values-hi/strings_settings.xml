@@ -57,7 +57,7 @@
     <string name="settings_ai_chatgpt_not_set_up">अभी सेट अप नहीं है: आपका ChatGPT खाता, फ़्री या पेड</string>
     <string name="settings_ai_free_not_set_up">अभी सेट अप नहीं है: खाते की ज़रूरत नहीं, सिर्फ़ आसान काम</string>
     <string name="settings_how_hard">कितनी गहराई से सोचे</string>
-    <string name="settings_model_keeps">%1$s. हर चैट उसी मॉडल पर चलती है जिससे वह शुरू हुई थी.</string>
+    <string name="settings_model_next_message">%1$s. हर चैट अपने अगले मैसेज से इसे इस्तेमाल करती है.</string>
     <string name="settings_other_sign_in">साइन इन करने के दूसरे तरीके</string>
     <string name="settings_other_sign_in_detail">API कुंजियां, Console खाता</string>
 

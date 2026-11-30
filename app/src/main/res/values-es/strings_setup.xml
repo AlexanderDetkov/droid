@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Has alcanzado tu límite de uso de Claude.</string>
     <string name="setup_err_claude_limit_today">Has alcanzado tu límite de uso de Claude. Se restablece a las %1$s.</string>
     <string name="setup_err_claude_limit_day">Has alcanzado tu límite de uso de Claude. Se restablece el %1$s a las %2$s.</string>
+    <string name="setup_err_failed_silently">No ha funcionado y no he podido saber por qué. ¿Lo intentamos otra vez?</string>
+    <string name="setup_err_busy">%1$s está demasiado ocupado ahora mismo. Vuelve a intentarlo en un minuto.</string>
+    <string name="setup_err_offline">Me he quedado sin Internet a medias. Vuelve a intentarlo cuando tengas conexión.</string>
+    <string name="setup_err_too_many_requests">%1$s ha recibido demasiadas solicitudes a la vez. Vuelve a intentarlo en un minuto.</string>
+    <string name="setup_err_server">%1$s ha tenido un problema por su parte. Vuelve a intentarlo en un minuto.</string>
+    <string name="setup_err_their_side">Algo ha fallado por parte de %1$s. Vuelve a intentarlo.</string>
     <string name="setup_err_didnt_work">No funcionó. %1$s</string>
 
     <string name="setup_problem_not_paired">Primero empareja Droid con la Depuración inalámbrica</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">No se pudo colocar en su sitio el modelo de reconocimiento de voz</string>
     <string name="setup_err_turn_corrupt">La descarga de Smart Turn está dañada; vuelve a intentarlo</string>
     <string name="setup_err_move_turn">No se pudo colocar Smart Turn en su sitio</string>
+    <string name="setup_err_vad_corrupt">La descarga del detector de voz está dañada; vuelve a intentarlo</string>
+    <string name="setup_err_move_vad">No se pudo colocar el detector de voz en su sitio</string>
     <string name="setup_err_move_voice">No se pudieron colocar en su sitio los modelos de voz</string>
     <string name="setup_err_voice_match_corrupt">La descarga de la identificación por voz está dañada (la suma de comprobación no coincide)</string>
     <string name="setup_err_move_voice_match">No se pudo colocar en su sitio el modelo de identificación por voz</string>

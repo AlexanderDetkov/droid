@@ -86,8 +86,8 @@
     <string name="settings_ai_free_not_set_up">Not set up yet: no account, simple jobs only</string>
     <!-- Section label above the model choice (Smartest / Balanced / Fastest) -->
     <string name="settings_how_hard">How hard it thinks</string>
-    <!-- %1$s: the picked model's description, e.g. "Opus, for hard tasks" (no final full stop) -->
-    <string name="settings_model_keeps">%1$s. A chat keeps what it started with.</string>
+    <!-- %1$s: the picked model's description, e.g. "Opus, for hard tasks" (no final full stop). Every chat, old or new, uses the picked model from its next message on. -->
+    <string name="settings_model_next_message">%1$s. Every chat uses it from its next message.</string>
     <string name="settings_other_sign_in">Other ways to sign in</string>
     <string name="settings_other_sign_in_detail">API keys, a Console account</string>
 

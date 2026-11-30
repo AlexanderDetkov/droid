@@ -9,6 +9,12 @@
     <string name="setup_err_claude_limit">Hai raggiunto il limite di utilizzo di Claude.</string>
     <string name="setup_err_claude_limit_today">Hai raggiunto il limite di utilizzo di Claude. Si azzera alle %1$s.</string>
     <string name="setup_err_claude_limit_day">Hai raggiunto il limite di utilizzo di Claude. Si azzera %1$s alle %2$s.</string>
+    <string name="setup_err_failed_silently">Non ha funzionato e non sono riuscito a capire perché. Vuoi riprovare?</string>
+    <string name="setup_err_busy">%1$s è troppo occupato in questo momento. Riprova tra un minuto.</string>
+    <string name="setup_err_offline">Ho perso la connessione a internet a metà. Riprova quando sei online.</string>
+    <string name="setup_err_too_many_requests">%1$s ha ricevuto troppe richieste insieme. Riprova tra un minuto.</string>
+    <string name="setup_err_server">%1$s ha avuto un problema dalla sua parte. Riprova tra un minuto.</string>
+    <string name="setup_err_their_side">Qualcosa è andato storto dalla parte di %1$s. Riprova.</string>
     <string name="setup_err_didnt_work">Non ha funzionato. %1$s</string>
     <string name="setup_problem_not_paired">Prima accoppia Droid con Debug wireless</string>
     <string name="setup_problem_no_local_network">Consenti a Droid di trovare i dispositivi sulla tua rete locale (Android te lo chiede quando tocchi Accoppia o Avvia): è così che trova Debug wireless su questo telefono.</string>
@@ -33,6 +39,8 @@
     <string name="setup_err_move_speech_to_text">Impossibile installare il modello di trascrizione vocale</string>
     <string name="setup_err_turn_corrupt">Il download di Smart Turn è danneggiato, riprova</string>
     <string name="setup_err_move_turn">Impossibile installare Smart Turn</string>
+    <string name="setup_err_vad_corrupt">Il download del rilevatore vocale è danneggiato, riprova</string>
+    <string name="setup_err_move_vad">Impossibile installare il rilevatore vocale</string>
     <string name="setup_err_move_voice">Impossibile installare i modelli vocali</string>
     <string name="setup_err_voice_match_corrupt">Il download dell\'identificazione vocale è danneggiato (checksum non corrispondente)</string>
     <string name="setup_err_move_voice_match">Impossibile installare il modello di identificazione vocale</string>

@@ -50,6 +50,7 @@
     <string name="chat_files">फ़ाइलें</string>
     <string name="chat_home_request">आज के लिए मेरा पेज बनाओ</string>
     <string name="chat_getting_started">शुरू कर रहा हूं</string>
+    <string name="chat_row_waiting">आपके जवाब का इंतज़ार है</string>
     <string name="chat_couldnt_finish">पूरा नहीं हो सका</string>
     <string name="chat_your_turn">आपकी बारी</string>
     <string name="chat_your_turn_words">आपकी बारी · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d मि॰ %2$02d से॰</string>
     <string name="chat_duration_hours">%1$d घं॰ %2$02d मि॰</string>
     <string name="chat_stopped">रोक दिया गया</string>
+    <string name="chat_okay_i_stopped">ठीक है, मैंने रोक दिया.</string>
     <string name="chat_failed">नहीं हो सका</string>
     <string name="chat_do_it_myself">खुद करें</string>
     <string name="chat_open_setup">सेटअप खोलें</string>
@@ -192,6 +194,18 @@
     <string name="chat_later_today">आज %1$s</string>
     <string name="chat_later_tomorrow">कल %1$s</string>
     <string name="chat_later_weekday">%1$s %2$s</string>
+    <string name="chat_coming_kind_reminder">रिमाइंडर</string>
+    <string name="chat_coming_kind_reminder_text">रिमाइंडर: %1$s</string>
+    <string name="chat_coming_kind_check_back">मैं फिर से देखूंगा</string>
+    <string name="chat_coming_kind_check_back_text">मैं फिर से देखूंगा: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">स्क्रीन %1$d मिनट और खुली रहेगी</item>
+        <item quantity="other">स्क्रीन %1$d मिनट और खुली रहेगी</item>
+    </plurals>
+    <string name="chat_held_close_label">मेरी स्क्रीन बंद करें</string>
+    <string name="chat_back_to_app">%1$s पर वापस जाएं</string>
+    <string name="chat_back_to_the_app">ऐप पर वापस जाएं</string>
+    <string name="chat_step_notified">आपको सूचना भेजी: %1$s</string>
     <string name="chat_later_date">%1$s, %2$s</string>
 
     <string name="chat_cmd_compact">जगह बनाने के लिए इस चैट का सार बनाएं</string>

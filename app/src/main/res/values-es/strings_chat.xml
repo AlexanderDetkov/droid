@@ -50,6 +50,7 @@
     <string name="chat_files">Archivos</string>
     <string name="chat_home_request">Prepara mi página de hoy</string>
     <string name="chat_getting_started">Empezando</string>
+    <string name="chat_row_waiting">Esperando tu respuesta</string>
     <string name="chat_couldnt_finish">No pude terminar</string>
     <string name="chat_your_turn">Te toca</string>
     <string name="chat_your_turn_words">Te toca · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d h %2$02d min</string>
     <string name="chat_stopped">Detenido</string>
+    <string name="chat_okay_i_stopped">Vale, he parado.</string>
     <string name="chat_failed">Error</string>
     <string name="chat_do_it_myself">Lo hago yo</string>
     <string name="chat_open_setup">Abrir Configuración</string>
@@ -195,6 +197,19 @@
     <string name="chat_later_today">hoy a las %1$s</string>
     <string name="chat_later_tomorrow">mañana a las %1$s</string>
     <string name="chat_later_weekday">el %1$s a las %2$s</string>
+    <string name="chat_coming_kind_reminder">Recordatorio</string>
+    <string name="chat_coming_kind_reminder_text">Recordatorio: %1$s</string>
+    <string name="chat_coming_kind_check_back">Volveré a echar un vistazo</string>
+    <string name="chat_coming_kind_check_back_text">Volveré a echar un vistazo: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Pantalla abierta %1$d min más</item>
+        <item quantity="many">Pantalla abierta %1$d min más</item>
+        <item quantity="other">Pantalla abierta %1$d min más</item>
+    </plurals>
+    <string name="chat_held_close_label">Cerrar mi pantalla</string>
+    <string name="chat_back_to_app">Volver a %1$s</string>
+    <string name="chat_back_to_the_app">Volver a la app</string>
+    <string name="chat_step_notified">Te he avisado: %1$s</string>
     <string name="chat_later_date">el %1$s a las %2$s</string>
 
     <string name="chat_cmd_compact">Resumir este chat para hacer sitio</string>

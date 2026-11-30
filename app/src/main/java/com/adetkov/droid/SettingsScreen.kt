@@ -198,7 +198,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 Box(Modifier.padding(top = 8.dp)) {
                     Segmented(choices.map { it.label }, current, tags = choices.map { it.alias.ifEmpty { "default" } }) { prefs.setModel(engine, choices[it].alias) }
                 }
-                Text(stringResource(R.string.settings_model_keeps, choices[current].detail), Modifier.padding(start = 4.dp, top = 10.dp),
+                Text(stringResource(R.string.settings_model_next_message, choices[current].detail), Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
                 Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }

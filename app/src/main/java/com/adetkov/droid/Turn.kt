@@ -58,6 +58,32 @@ is are was were am be been being have has had do does did will would can could s
 i we you he she they it's i'm i'd i'll we're you're there's what's which who whom whose
 just very""".split(Regex("\\s+")).toSet()
 
+/**
+ * Whether [text] stops where a sentence can't end: on a colon or an ellipsis, or (unless it asks something) on a word
+ * that needs more after it ("Are we able to", "add it also to the", "Hmm."). Then more is coming, whatever Smart Turn
+ * hears in the voice. Narrower than [readsFinished]'s words: "Thank you.", "Turn it on.", "Set an alarm for 8 AM."
+ * often end a request (see docs/how-it-works.md, End of turn).
+ */
+internal fun trailsOff(text: String): Boolean {
+    val t = text.trim().trimEnd(' ', '"', '\'', '”', '’', ')')
+    if (t.endsWith("...") || t.endsWith("…") || t.endsWith(":")) return true
+    if (t.endsWith("?")) return false
+    return Regex("[\\w'%$]+").findAll(t.lowercase()).lastOrNull()?.value in UNFINISHED
+}
+
+/** Whether [text] holds nothing but "um", "hmm" and the like: no request ("mm-hmm" and "uh-huh" are yes, and stay). */
+internal fun fillerOnly(text: String): Boolean {
+    val words = text.lowercase().split(Regex("[\\s,.!?…]+")).filter { it.isNotEmpty() }
+    return words.isNotEmpty() && words.all { it in FILLERS }
+}
+
+private val FILLERS = setOf("um", "uh", "er", "erm", "ah", "eh", "hmm", "hm", "mm", "uhm")
+
+/** Words no sentence ends on: [FILLERS], conjunctions, articles and possessives, and prepositions that need their object. */
+private val UNFINISHED = FILLERS + """and but so or because cause nor if when while although though unless until whereas
+the a an my your his her its our their some any each every
+to of for with from about into onto than via""".split(Regex("\\s+")).toSet()
+
 private const val N_FFT = 400
 private const val HOP = 160
 private const val BINS = N_FFT / 2 + 1

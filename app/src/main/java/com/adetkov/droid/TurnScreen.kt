@@ -111,6 +111,8 @@ fun TurnScreen(
     helperUp: Boolean = false,
     /** What Dash set for later in this chat (see [ComingUpLine]), and what opens it. */
     comingUp: List<Later.Pending> = emptyList(), onComingUp: () -> Unit = {},
+    /** Closes his screen, held after answering (see [HeldLine]). */
+    onCloseScreen: () -> Unit = {},
 ) {
     val messages = conv.messages
     val start = remember(messages) { messages.indexOfLast { it.kind.opensTurn }.coerceAtLeast(0) }
@@ -119,7 +121,12 @@ fun TurnScreen(
     val live = steps?.live ?: running
     val waiting = remember(messages, running) { waitingPage(messages, running) }
     val appAt = remember(messages) { messages.currentApp() }
-    val made = appAt.takeIf { it > start }            // the app this turn made
+    // the app this turn made; not a question it waited on that the owner answered, once the turn has its answer after
+    // it (it stayed, every option dimmed, under "Seat 14A is yours.")
+    val answerAt0 = remember(messages, start) { (start until messages.size).lastOrNull { messages[it].kind == Kind.AGENT } }
+    val made = appAt.takeIf { it > start }?.takeUnless { at ->
+        !running && answerAt0 != null && answerAt0 > at && messages[at].kind == Kind.PAGE && PageInfo.of(messages[at]).let { it.wait && it.reply != null }
+    }
     // the app from before, which this turn works on (see appBefore)
     val before = remember(messages, start) { messages.appBefore(start) }
     val answerAt = remember(messages, start) { (start until messages.size).lastOrNull { messages[it].kind == Kind.AGENT } }
@@ -166,9 +173,14 @@ fun TurnScreen(
     val pulls = if (pull != null) Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical) else Modifier
     // the app on screen: the one this turn made, else the one before, unless a page waiting, his screen, a failure or
     // an answer in words takes its place
-    val app = if (waiting != null) null else made ?: before?.takeIf { !big && failed == null && (live || words == null) }
+    // an answer in words takes the app's place (the agent chose words), but the app is a tap away (Back to it)
+    var backToApp by remember(conv.id, start) { mutableStateOf(false) }
+    val app = if (waiting != null) null else made ?: before?.takeIf { !big && failed == null && (live || words == null || backToApp) }
     // an answer in words, with no app: as long as it is, read on down the chat (all else fills the screen, and scrolls itself)
-    val inWords = waiting == null && made == null && !big && !hands && failed == null && !live && words != null && !saysAnswer
+    val inWords = waiting == null && app == null && !big && !hands && failed == null && !live && words != null && !saysAnswer
+    // (in words below him, or a short one Dash says himself)
+    val behind = before?.takeIf { app == null && waiting == null && !big && !hands && failed == null && !live && words != null }
+    val appBehind = behind?.let { messages.getOrNull(it) }?.let { m -> remember(m.data) { PageInfo.of(m).title } }
     // what all that comes to on the owner's screen, which the agent is told with their next message (the page below draws it)
     val onScreen = when {
         waiting != null -> OnScreen.WAITING
@@ -204,7 +216,13 @@ fun TurnScreen(
         }
         // under his words: that he'll be back by himself, and when (a wake-up or a notification he set)
         if (comingUp.isNotEmpty() && !live) ComingUpLine(comingUp, onComingUp, Modifier.padding(start = 88.dp, top = 2.dp))
-        if (inWords && words != null) WordsBody(words, Modifier.padding(top = 14.dp))
+        // and that his screen is still open after answering, for how long (it keeps the phone awake)
+        if (held && !live && closesAt != null) HeldLine(closesAt, onCloseScreen, Modifier.padding(start = 88.dp))
+        if (inWords && words != null) {
+            WordsBody(words, Modifier.padding(top = 14.dp))
+            if (appBehind != null) KitChip(if (appBehind.isBlank()) stringResource(R.string.chat_back_to_the_app) else stringResource(R.string.chat_back_to_app, appBehind), { backToApp = true },
+                Modifier.padding(start = 20.dp, bottom = 24.dp), tag = "back_to_app")
+        }
         else Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp).then(if (app == null && waiting == null) pulls else Modifier)) {
             when {
                 waiting != null -> {
@@ -236,12 +254,15 @@ fun TurnScreen(
                     if (tapped != null) NextStep(tapped, {}, busy = true, tag = "tapped")
                 }
                 hands -> Column(Modifier.fillMaxSize()) {
-                    if (words != null && !saysAnswer) Text(answerText(words), Modifier.padding(start = 98.dp, end = 24.dp, bottom = 10.dp).testTag("said"),
+                    if (words != null && !saysAnswer) Text(stripMarkdown(answerText(words)), Modifier.padding(start = 98.dp, end = 24.dp, bottom = 10.dp).testTag("said"),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), color = P.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.weight(1f)) { ScreenBody({ feed?.frame }) }
-                    NextStep(stringResource(R.string.chat_do_it_myself), onDoItMyself, tag = "do_it_myself")
+                    // his turn waits on the owner's hands: Done tells him they're done (as a hand-over does)
+                    NextStep(stringResource(R.string.chat_do_it_myself), onTakeOver, tag = "do_it_myself")
                 }
                 failed != null -> failRest?.let { FailedBody(it) }
+                appBehind != null -> KitChip(if (appBehind.isBlank()) stringResource(R.string.chat_back_to_the_app) else stringResource(R.string.chat_back_to_app, appBehind), { backToApp = true },
+                    Modifier.padding(start = 20.dp), tag = "back_to_app")
                 // working with no app on his screen: the page is his steps as he goes
                 live && steps != null && steps.lines.isNotEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = 28.dp, end = 24.dp, top = 6.dp).testTag("live_steps")) { StepsList(steps.lines, live = true) }
@@ -249,9 +270,12 @@ fun TurnScreen(
             }
         }
         if (failed != null) {
-            if (failed.setup && !(failed.helper && helperUp)) NextStep(stringResource(R.string.chat_open_setup), onSetup, tag = "status_setup")
-            else NextStep(stringResource(R.string.chat_try_again), onRetry, tag = "retry")
-        } else if (stopped) NextStep(stringResource(R.string.chat_try_again), onRetry, tag = "retry")
+            // one that Setup fixes: there first, then the same request again (it's kept: Try again sends it)
+            if (failed.setup && !(failed.helper && helperUp)) {
+                NextStep(stringResource(R.string.chat_open_setup), onSetup, tag = "status_setup")
+                NextStep(stringResource(R.string.chat_try_again), onRetry, quiet = true, tag = "retry")
+            } else NextStep(stringResource(R.string.chat_try_again), onRetry, tag = "retry")
+        } else if (stopped) NextStep(stringResource(R.string.chat_try_again), onRetry, quiet = true, tag = "retry")  // (the owner chose to stop: not a call to action)
     }
     }
     if (stepsOpen && steps != null) StepsSheet(steps, live) { stepsOpen = false }
@@ -353,7 +377,7 @@ private fun Headline(
         else -> failWords ?: own ?: said ?: when {
             page != null -> page.ifBlank { stringResource(R.string.chat_your_turn) }
             outcome == Outcome.FAILED -> stringResource(R.string.chat_didnt_work)
-            outcome == Outcome.STOPPED -> stringResource(R.string.chat_stopped)
+            outcome == Outcome.STOPPED -> stringResource(R.string.chat_okay_i_stopped)
             outcome == Outcome.ASKS -> stringResource(R.string.chat_your_turn)
             else -> stringResource(R.string.chat_here_you_go)
         }

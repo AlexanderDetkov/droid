@@ -51,6 +51,24 @@ private fun <T> requests() = MutableSharedFlow<T>(extraBufferCapacity = Int.MAX_
 
 /** Put before the next message when the user used the hidden screen (Watch's take over) since the agent's last turn. */
 internal const val TOOK_OVER = "[I used your hidden screen myself since your last turn, so it may have changed.]\n\n"
+/** Told at once when the owner takes the hidden screen while the agent works (Watch's Do it myself), and gives it back. */
+internal const val HANDS_ON = "[I'm using your hidden screen myself right now. Leave it alone until I give it back.]"
+internal const val HANDS_OFF = "[I'm done with your hidden screen: it's yours again, and it may have changed.]"
+
+/** How soon the same words again are the last request sent twice (see [repeats]). */
+private const val REPEAT_WITHIN = 10_000L
+
+/**
+ * Whether [text] is chat [c]'s last request again, moments later, with that request still on its way (neither stopped
+ * nor answered since): the same message sent twice, not a new one. The owner's chats had two, 2 s and 5 s apart (the
+ * second without the first's photo); someone who means it again stops the first, or says it after the answer.
+ */
+internal fun repeats(c: Conv, text: String, now: Long = System.currentTimeMillis()): Boolean {
+    val i = c.messages.indexOfLast { it.kind.opensTurn }
+    val last = c.messages.getOrNull(i) ?: return false
+    return last.kind == Kind.USER && last.data == null && last.text.trim() == text.trim() && now - last.ts < REPEAT_WITHIN &&
+        c.messages.drop(i + 1).none { it.kind == Kind.STATUS || it.kind == Kind.AGENT }
+}
 
 /**
  * A chat's run: its process id, and the port and token of its live view, once the run reports them. [started]: when the
@@ -159,6 +177,10 @@ class Runner(
         var touched = false
         /** When its held screen closes ([hold]); null while working or watched. */
         var closesAt: Long? = null
+        /** Stop was tapped as its answer landed: its screen closes rather than wait for a reply (see [stop]). */
+        var closeOnAnswer = false
+        /** The owner has its screen in their hands while it works, and it was told so (see [touched]). */
+        var handsOn = false
         /** Its screen was told it's held (see [tellHeld]). */
         var heldScreen = false
         /** Renews its process's lease while the run is wanted (see [lease]). */
@@ -242,6 +264,10 @@ class Runner(
              via: String? = null): String? {
         val id = if (convId == null) store.create(text.ifBlank { files.firstOrNull()?.name.orEmpty() }, engine()).id
             else store.get(convId)?.id ?: return null
+        if (!wake && data == null && files.isEmpty() && store.get(id)?.let { repeats(it, text) } == true) {
+            Log.i("Droid", "dropped a repeat of chat=$id's request")
+            return id
+        }
         ownNote -= id  // a new turn: its answer gets its own notification again, unless the agent says otherwise
         // The engine's own command ("/compact") goes as it is: a note after it would be its arguments.
         val command = !wake && data == null && files.isEmpty() && isCommand(text, commands(store.get(id)?.engine ?: engine()))
@@ -300,18 +326,20 @@ class Runner(
         synchronized(lock) {
             val r = runs[id] ?: return
             if (r.gotResult) {
+                r.closeOnAnswer = !r.idle  // its answer is landing: the screen isn't kept for a reply (see Ev.Result)
                 release(id, r)?.let { letExit(r, it) }
                 if (r.queue.isNotEmpty()) {
                     r.queue.clear()
                     // Said first: whoever sees the chat stop running reads why.
-                    store.update(id) { it.add(Kind.STATUS, "Stopped").copy(running = false) }
+                    store.update(id) { it.add(Kind.STATUS, STATUS_STOPPED).copy(running = false) }
                     running.update { it - id }; doing.update { it - id }; closing(id)
                 }
                 return
             }
             // Said now, not once its process has exited: a message sent while it ends goes after this, and its turn
             // isn't the stopped one.
-            if (!r.stopped) store.update(id) { it.add(Kind.STATUS, "Stopped") }
+            // (stopped again with a message queued since: that turn is stopped too, and says so)
+            if (!r.stopped || r.queue.isNotEmpty()) store.update(id) { it.add(Kind.STATUS, STATUS_STOPPED) }
             r.stopped = true; r.stdinOpen = false; r.queue.clear()
             proc = r.proc; pid = r.pid
         }
@@ -327,6 +355,10 @@ class Runner(
         synchronized(lock) {
             val r = runs[id] ?: return
             r.watched = on
+            if (!on && r.handsOn) {
+                r.handsOn = false
+                if (!r.gotResult && r.stdinOpen) r.proc?.write(userLine(HANDS_OFF))
+            }
             if (r.idle && r.stdinOpen) hold(id, r)
         }
     }
@@ -359,6 +391,23 @@ class Runner(
         "[Since your last turn, on your page: " + l.joinToString("; ") + ".]\n\n" + told(id)
     }
 
+    /**
+     * Writes every chat as text for the agent ([Backend.chats], newest first): a few seconds after an answer, so a
+     * burst of them writes once; at once with [now] (as the app starts).
+     */
+    fun keepChats(now: Boolean = false) {
+        chatsJob?.cancel()
+        chatsJob = scope.launch {
+            if (!now) delay(5_000)
+            val text = store.convs.value.sortedByDescending { it.updatedAt }.joinToString("\n\n---\n\n") { c ->
+                "## " + c.title + " (" + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(c.createdAt)) + ")\n\n" +
+                    transcriptText(c).substringAfter("\n\n", "")
+            }
+            kotlinx.coroutines.withContext(Dispatchers.IO) { backend.chats(text) }
+        }
+    }
+    @Volatile private var chatsJob: kotlinx.coroutines.Job? = null
+
     /** What the owner did outside the chat that its agent should know with their next message (see [tell]). */
     private val toTell = HashMap<String, MutableList<String>>()
 
@@ -373,7 +422,12 @@ class Runner(
     }
 
     fun touched(id: String) {
-        synchronized(lock) { runs[id]?.touched = true }
+        synchronized(lock) {
+            val r = runs[id] ?: return
+            r.touched = true
+            // at work: it hears at once, so it stops using the screen in the owner's hands (told again once they let go)
+            if (!r.gotResult && r.stdinOpen && !r.handsOn) { r.handsOn = true; r.proc?.write(userLine(HANDS_ON)) }
+        }
     }
 
     /** Deletes the chat, its attachments and its Claude Code transcript (once its run has exited, if it is running). */
@@ -432,6 +486,11 @@ class Runner(
                 if (note == Notify.CHAT) ownNote += id
                 // A wait ends with its answer, --cancel or the command giving up: not with an update (progress) under its id.
                 if (o.optBoolean("wait")) noteWaits += "$id/$note" else if (o.optBoolean("cancel")) noteWaits -= "$id/$note"
+                // the chat keeps a line of what was posted (one swiped away was gone without a trace); not an update
+                // of one already there (progress), nor a take-away
+                val title = o.optString("title").trim()
+                if (title.isNotEmpty() && !o.optBoolean("cancel") && !o.has("progress") && !o.has("at"))
+                    store.update(id) { it.add(Kind.STEP, str(R.string.chat_step_notified, title.take(80))) }
                 notes.tryEmit(id to o)
             }
             // its command waits on a page or notification (n-ID) again (`droid wait`), or gave up waiting
@@ -485,7 +544,7 @@ class Runner(
      * it (a message sent mid-turn started another turn). Returns whether it wasn't. Under [lock].
      */
     private fun busy(id: String, r: Run): Boolean {
-        r.closer?.cancel(); r.closer = null; r.closesAt = null
+        r.closer?.cancel(); r.closer = null; r.closesAt = null; r.closeOnAnswer = false
         if (r.heldScreen) tellHeld(r, false)
         if (id in running.value) return false
         // on its process's screen while that is up (a message queued for the next process shows it until that one starts)
@@ -727,6 +786,9 @@ class Runner(
                     // turn, which would get it as its answer too.
                     applied = !ev.isError && ev.text.isNotBlank() && acts(ev.text).none { it is Act.Show }
                     if (applied) store.update(id) { it.apply(ev) }
+                    // Answered, before asking the helper (a moment): a Stop from now closes the screen, rather than
+                    // mark the turn that answered as stopped (whose Try again could do it twice).
+                    synchronized(lock) { run.gotResult = true }
                     val keep = holdFor > 0 && !ev.isError && screens.value[id]?.let { r ->
                         val port = r.port; val token = r.token
                         port != null && token != null && inUse(port, token)
@@ -735,12 +797,14 @@ class Runner(
                     if (!ev.isError) screens.value[id]?.let { r -> val port = r.port; val token = r.token
                         if (port != null && token != null) inFront(port, token)?.let { pkg -> store.update(id) { it.copy(app = pkg) } } }
                     val held = synchronized(lock) {
-                        run.gotResult = true
-                        (keep && run.stdinOpen).also { if (it) run.idle = true else run.stdinOpen = false }
+                        // a message that came meanwhile started a new turn in this process: it stays up for that
+                        if (!run.gotResult) true
+                        else (keep && run.stdinOpen && !run.closeOnAnswer).also { if (it) run.idle = true else run.stdinOpen = false }
                     }
                     if (!held) letExit(run, proc)
                     doing.update { it - id }
                     if (!ev.isError && ev.text.isNotBlank()) results.tryEmit(id to ev.text)
+                    keepChats()
                 }
             }
             val answered = ev is Ev.Result

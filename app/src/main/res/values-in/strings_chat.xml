@@ -50,6 +50,7 @@
     <string name="chat_files">File</string>
     <string name="chat_home_request">Buat halaman saya untuk hari ini</string>
     <string name="chat_getting_started">Memulai</string>
+    <string name="chat_row_waiting">Menunggu jawaban Anda</string>
     <string name="chat_couldnt_finish">Tidak bisa selesai</string>
     <string name="chat_your_turn">Giliran Anda</string>
     <string name="chat_your_turn_words">Giliran Anda · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d mnt %2$02d dtk</string>
     <string name="chat_duration_hours">%1$d j %2$02d mnt</string>
     <string name="chat_stopped">Dihentikan</string>
+    <string name="chat_okay_i_stopped">Oke, saya berhenti.</string>
     <string name="chat_failed">Gagal</string>
     <string name="chat_do_it_myself">Ambil alih</string>
     <string name="chat_open_setup">Buka Penyiapan</string>
@@ -189,6 +191,17 @@
     <string name="chat_later_today">hari ini pukul %1$s</string>
     <string name="chat_later_tomorrow">besok pukul %1$s</string>
     <string name="chat_later_weekday">%1$s pukul %2$s</string>
+    <string name="chat_coming_kind_reminder">Pengingat</string>
+    <string name="chat_coming_kind_reminder_text">Pengingat: %1$s</string>
+    <string name="chat_coming_kind_check_back">Saya akan cek lagi</string>
+    <string name="chat_coming_kind_check_back_text">Saya akan cek lagi: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="other">Layar terbuka %1$d menit lagi</item>
+    </plurals>
+    <string name="chat_held_close_label">Tutup layar saya</string>
+    <string name="chat_back_to_app">Kembali ke %1$s</string>
+    <string name="chat_back_to_the_app">Kembali ke aplikasi</string>
+    <string name="chat_step_notified">Notifikasi terkirim: %1$s</string>
     <string name="chat_later_date">%1$s pukul %2$s</string>
 
     <string name="chat_cmd_compact">Ringkas chat ini agar ada ruang</string>

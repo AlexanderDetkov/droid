@@ -158,6 +158,17 @@ public class VdHelper {
         Object builder = builderClass.getConstructor().newInstance();
         builderClass.getMethod("setLockState", int.class).invoke(builder, 1); // LOCK_STATE_ALWAYS_UNLOCKED
         builderClass.getMethod("setName", String.class).invoke(builder, "droid");
+        // Its own screen timeout: without one, a VirtualDevice's displays (a power group of their own) go dark after the
+        // phone's screen timeout with no input on them (Android 16+, PowerGroup), and the agent's `droid look`, which
+        // draws without touching, got a stale or no picture of the page. This helper puts the display to sleep itself
+        // when no one needs it (see held), and it ends with its task. Older Android has no such setting, nor timeout.
+        try {
+            builderClass.getMethod("setScreenOffTimeout", java.time.Duration.class).invoke(builder, java.time.Duration.ofDays(1));
+            builderClass.getMethod("setDimDuration", java.time.Duration.class).invoke(builder, java.time.Duration.ZERO);
+            System.out.println("screenOffTimeout=1d");
+        } catch (Throwable e) {
+            System.out.println("screenOffTimeout: " + cause(e));
+        }
         Object params = builderClass.getMethod("build").invoke(builder);
         Object device = vdmClass.getMethod("createVirtualDevice", int.class,
                 Class.forName("android.companion.virtual.VirtualDeviceParams")).invoke(vdm, associationId, params);
@@ -309,7 +320,13 @@ public class VdHelper {
                 settle.frame(now);
             }
             boolean shot = shotReq.exists(), text = textReq.exists(), fill = fillReq.exists();
-            if (shot || text || fill) { settle.ask(now); held = false; }
+            if (shot || text || fill) {
+                // Dark for any reason (asleep with the phone on a phone with no timeout setting, say): woken, and the
+                // picture waits for a frame drawn since, not the last one before it went dark.
+                if (!settle.waiting() && virtualDevice != null && vd.getDisplay().getState() != android.view.Display.STATE_ON
+                        && power(false)) { asleep = false; settle.fresh = true; }
+                settle.ask(now); held = false;
+            }
             // Held and unwatched: asleep (the next viewer, shot or task wakes it, and the app in front is resumed).
             boolean sleep = held && clients.isEmpty();
             if (sleep != asleep && power(sleep)) asleep = sleep;
@@ -392,13 +409,14 @@ public class VdHelper {
         static final long QUIET = 400, MOST = 2000;
         long lastFrame;  // uptime of the display's latest frame
         long asked;      // uptime the waiting request was first seen; 0: none
+        boolean fresh;   // the request woke the display: only a frame drawn since will do (or MOST)
 
         void frame(long now) { lastFrame = now; }
         void ask(long now) { if (asked == 0) asked = now; }
         boolean waiting() { return asked != 0; }
-        boolean settled(long now) { return now - Math.max(lastFrame, asked) >= QUIET; }
+        boolean settled(long now) { return (!fresh || lastFrame >= asked) && now - Math.max(lastFrame, asked) >= QUIET; }
         boolean due(long now) { return asked != 0 && (settled(now) || now - asked >= MOST); }
-        void done() { asked = 0; }
+        void done() { asked = 0; fresh = false; }
     }
 
     static void writeFile(File f, byte[] b) throws java.io.IOException {

@@ -56,7 +56,7 @@
     <string name="settings_ai_chatgpt_not_set_up">未設定：ChatGPT アカウント（無料・有料どちらでも可）</string>
     <string name="settings_ai_free_not_set_up">未設定：アカウント不要、簡単な作業のみ</string>
     <string name="settings_how_hard">思考の深さ</string>
-    <string name="settings_model_keeps">%1$s。チャットは開始時の設定を使い続けます。</string>
+    <string name="settings_model_next_message">%1$s。どのチャットも次のメッセージからこれを使います。</string>
     <string name="settings_other_sign_in">その他のログイン方法</string>
     <string name="settings_other_sign_in_detail">API キー、Console アカウント</string>
 

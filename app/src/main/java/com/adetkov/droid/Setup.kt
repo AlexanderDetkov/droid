@@ -416,11 +416,13 @@ class Setup(private val app: DroidApp) {
 
     /**
      * Brings the voice up to Droid's language ([Speech.missingMb]): its speech-to-text model (a newer one, or the owner
-     * changed the language), Smart Turn, and in English Pocket TTS, keeping the rest.
+     * changed the language), Smart Turn, the newer Silero, and in English Pocket TTS, keeping the rest. (Those others
+     * come first: then all that's missing is the model.)
      */
     fun updateSpeechToText() = step(R.string.setup_busy_speech_to_text) {
         val models = app.speech.dir
         if (!models.resolve(Speech.TURN).isFile) fetchTurn(models)
+        if (!models.resolve(Speech.VAD).isFile) fetchVad(models)
         if (Language.english() && !app.speech.speaks) fetchPocket(models, str(R.string.setup_progress_speech_to_text))
         val dir = models.resolve(Speech.STT)
         if (app.speech.missingMb() > 0) {
@@ -464,12 +466,23 @@ class Setup(private val app: DroidApp) {
         }
     }
 
+    /** Silero [Speech.VAD] into [dir], checked against its SHA-256 (voice detectors already running keep theirs). */
+    private fun fetchVad(dir: File, label: String = str(R.string.setup_progress_speech_to_text)) {
+        val tmp = File(dir, Speech.VAD + ".new")
+        try {
+            if (download(Speech.VAD_URL, tmp, label) != Speech.VAD_SHA256) throw IOException(str(R.string.setup_err_vad_corrupt))
+            if (!tmp.renameTo(File(dir, Speech.VAD))) throw IOException(str(R.string.setup_err_move_vad))
+        } finally {
+            tmp.delete()
+        }
+    }
+
     private fun fetchVoice() {
         val dir = app.speech.dir
         val tmp = File(dir.path + ".new").apply { deleteRecursively(); mkdirs() }
         try {
             val parts = if (Language.english()) 4 else 3
-            download("$SHERPA/asr-models/${Speech.VAD}", File(tmp, Speech.VAD), str(R.string.setup_progress_voice_part, 1, parts))
+            fetchVad(tmp, str(R.string.setup_progress_voice_part, 1, parts))
             fetchSpeechToText(File(tmp, Speech.STT), str(R.string.setup_progress_voice_part, 2, parts))
             fetchTurn(tmp, str(R.string.setup_progress_voice_part, 3, parts))
             if (parts == 4) fetchPocket(tmp, str(R.string.setup_progress_voice_part, 4, parts))

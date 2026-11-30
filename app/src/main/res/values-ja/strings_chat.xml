@@ -50,6 +50,7 @@
     <string name="chat_files">ファイル</string>
     <string name="chat_home_request">今日のページを作って</string>
     <string name="chat_getting_started">開始しています</string>
+    <string name="chat_row_waiting">あなたの返信を待っています</string>
     <string name="chat_couldnt_finish">完了できませんでした</string>
     <string name="chat_your_turn">あなたの番です</string>
     <string name="chat_your_turn_words">あなたの番です · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d 分 %2$02d 秒</string>
     <string name="chat_duration_hours">%1$d 時間 %2$02d 分</string>
     <string name="chat_stopped">停止しました</string>
+    <string name="chat_okay_i_stopped">わかりました、止めました。</string>
     <string name="chat_failed">失敗しました</string>
     <string name="chat_do_it_myself">自分でやる</string>
     <string name="chat_open_setup">セットアップを開く</string>
@@ -189,6 +191,17 @@
     <string name="chat_later_today">今日 %1$s</string>
     <string name="chat_later_tomorrow">明日 %1$s</string>
     <string name="chat_later_weekday">%1$s曜 %2$s</string>
+    <string name="chat_coming_kind_reminder">リマインダー</string>
+    <string name="chat_coming_kind_reminder_text">リマインダー：%1$s</string>
+    <string name="chat_coming_kind_check_back">また確認します</string>
+    <string name="chat_coming_kind_check_back_text">また確認します：%1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="other">画面はあと %1$d 分開いています</item>
+    </plurals>
+    <string name="chat_held_close_label">私の画面を閉じる</string>
+    <string name="chat_back_to_app">%1$s に戻る</string>
+    <string name="chat_back_to_the_app">アプリに戻る</string>
+    <string name="chat_step_notified">通知しました：%1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
 
     <string name="chat_cmd_compact">このチャットを要約して空きを作る</string>

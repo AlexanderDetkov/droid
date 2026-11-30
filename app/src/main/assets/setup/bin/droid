@@ -5,10 +5,9 @@
                                  owner's turn. FEELING is a name (droid feelings) or a face as JSON: '{"smile": .6}'.
   droid feelings                 The feelings Dash has.
   droid say TEXT                 Says TEXT out loud on the phone now, even mid-task.
-  droid show FILE [--full | --float | --home] [--wait] [--id ID] [--timeout SECS]
-                                 Shows an HTML page now: in the chat (default), full screen, floating over the app
-                                 the owner is in, or on Droid's home screen under Dash (until you put another there;
-                                 what it sends starts a new chat). --wait prints what the page sends (droid.send) as JSON {"text",
+  droid show FILE [--full | --float] [--wait] [--id ID] [--timeout SECS]
+                                 Shows an HTML page now: in the chat (default), full screen, or floating over the app
+                                 the owner is in. --wait prints what the page sends (droid.send) as JSON {"text",
                                  "data"}. --id ID: showing the same ID again updates that page in place.
   droid look FILE                Shows you an HTML page as the owner's screen would show it as your answer (under
                                  Dash and his words, above the talk bar unless it ends with a <footer>): it's drawn
@@ -203,7 +202,7 @@ def show(args):
     timeout = seconds(option(args, "--timeout", "540"))
     places = [w for w in ("full", "float", "home") if f"--{w}" in args]
     if len(places) > 1:
-        die("a page shows in one place: --full, --float or --home")
+        die("a page shows in one place: in the chat, --full or --float")
     where = places[0] if places else "chat"
     waits = "--wait" in args
     for flag in [f"--{where}", "--wait"]:

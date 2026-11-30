@@ -101,6 +101,8 @@
     <string name="chat_home_request">Make my page for today</string>
     <!-- Dash's line beside a chat while his agent starts up and has not done a step yet. -->
     <string name="chat_getting_started">Getting started</string>
+    <!-- Home list: a chat's line while Dash waits for the owner's answer to a page he showed. -->
+    <string name="chat_row_waiting">Waiting for your answer</string>
     <!-- Dash's line on a chat, and a notification's header, when the last request failed. Keep it short. -->
     <string name="chat_couldnt_finish">Couldn\'t finish</string>
     <!-- Dash's line when he needs the owner to answer or choose; a notification's header too. Keep it short. -->
@@ -115,6 +117,8 @@
     <string name="chat_duration_hours">%1$dh %2$02dm</string>
     <!-- Shown in the chat when the owner stopped Dash's work, and as his line. Keep it short. -->
     <string name="chat_stopped">Stopped</string>
+    <!-- Dash's headline over a turn the owner stopped. Dash speaks, calm and brief. -->
+    <string name="chat_okay_i_stopped">Okay, I stopped.</string>
     <!-- Shown in the chat when a request failed and the agent gave no reason. Keep it short. -->
     <string name="chat_failed">Failed</string>
     <!-- Chip and button over Dash's screen: the owner takes over the phone from Dash to do the next step by hand. Keep it short. -->
@@ -369,6 +373,27 @@
     <string name="chat_later_tomorrow">tomorrow %1$s</string>
     <!-- %1$s: a short weekday, e.g. Mon; %2$s: a time. -->
     <string name="chat_later_weekday">%1$s %2$s</string>
+    <!-- Coming up list: what a timed notification Dash set is, under its time. -->
+    <string name="chat_coming_kind_reminder">Reminder</string>
+    <!-- Coming up list, as above, with what it says. %1$s: its text, as Dash wrote it. -->
+    <string name="chat_coming_kind_reminder_text">Reminder: %1$s</string>
+    <!-- Coming up list: a wake-up Dash set (he comes back to the chat by himself then), under its time. Dash speaks. -->
+    <string name="chat_coming_kind_check_back">I\'ll check back</string>
+    <!-- Coming up list, as above, with what for. %1$s: why, as Dash wrote it. Dash speaks. -->
+    <string name="chat_coming_kind_check_back_text">I\'ll check back: %1$s</string>
+    <!-- Under Dash's words after an answer, while his hidden screen stays open for the owner's reply. %1$d: minutes left. Keep it short. -->
+    <plurals name="chat_held_open">
+        <item quantity="one">Screen open %1$d more min</item>
+        <item quantity="other">Screen open %1$d more min</item>
+    </plurals>
+    <!-- What the Close beside the line above does, for screen readers. Dash's hidden screen. -->
+    <string name="chat_held_close_label">Close my screen</string>
+    <!-- A button over an answer in words that leads back to the app Dash made for this chat. %1$s: the app's name. -->
+    <string name="chat_back_to_app">Back to %1$s</string>
+    <!-- The same, when the app has no name. -->
+    <string name="chat_back_to_the_app">Back to the app</string>
+    <!-- A step line in the chat: Dash posted a phone notification. %1$s: its title. -->
+    <string name="chat_step_notified">Notified you: %1$s</string>
     <!-- %1$s: a date, e.g. Dec 20; %2$s: a time. -->
     <string name="chat_later_date">%1$s, %2$s</string>
 

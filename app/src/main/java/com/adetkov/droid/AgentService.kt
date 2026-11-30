@@ -68,6 +68,10 @@ fun deleteChat(ctx: Context, convId: String) {
 
 private fun nid(id: String) = id.hashCode() and 0x3fffffff
 
+/** Takes away chat [id]'s answer notification: the owner has the chat open, so it's been seen. */
+fun clearAnswerNote(ctx: android.content.Context, id: String) =
+    ctx.getSystemService(android.app.NotificationManager::class.java).cancel(nid(id) + 1)
+
 /** Sends the chat's last request again, as [startTask] does. */
 fun retryTask(ctx: Context, convId: String) {
     val turn = (ctx.applicationContext as DroidApp).runner.retry(convId) ?: return
@@ -152,7 +156,11 @@ class AgentService : Service() {
             // its screen gone).
             val shown = app.runner.screens.value.filterValues { it.port != null }.keys + busy
             // A request finished (its run may hold the screen on): its answer, or why it stopped; not over the chat itself.
-            for (id in tracked - busy) { tracked -= id; if (!app.isVisible(id)) doneNotification(id)?.let { nm.notify(nid(id) + 1, it) } }
+            for (id in tracked - busy) {
+                tracked -= id
+                Notify.endProgress(this, id)
+                if (!app.isVisible(id)) doneNotification(id)?.let { nm.notify(nid(id) + 1, it) }
+            }
             for (id in posted.keys - shown) { posted -= id; nm.cancel(nid(id)) }
             // Up while any run is, one exiting after its answer too: its agent may go on (to a message sent mid-turn),
             // which a frozen app wouldn't see.
@@ -218,7 +226,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(true, app.runner.doing.value[id], null, waiting = page != null))
             .apply { if (page != null) setSubText(getString(R.string.settings_notify_your_turn)) }
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { getString(R.string.settings_notify_waiting) } } ?: conv?.let { latestStatus(it.messages) } ?: getString(R.string.settings_notify_working))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -241,7 +249,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(mood?.feel ?: if (outcome == Outcome.ASKS) Feel.NEEDS_YOU else Feel.IDLE)
             .apply { turnLabel(outcome, mood)?.let { setSubText(it) } }
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText(getString(if (closesAt != null) R.string.settings_notify_holding_timed else R.string.settings_notify_holding))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -262,7 +270,7 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_RUN)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, lastOutcome(messages, false), lastMood(messages)))
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText(getString(R.string.settings_notify_finishing))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -283,9 +291,10 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_DONE)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, outcome, mood))
-            .setSubText(appName(conv))  // the app it's from, in its header
-            // Dash's words are the headline, as in the chat; the request names the chat when he has none
-            .setContentTitle(mood?.words?.takeIf { it.isNotBlank() } ?: conv.title)
+            // Dash's words are the headline, as in the chat, and the app it's from is in its header; without his words,
+            // the app's name is the headline (once: not in the header too)
+            .apply { if (!mood?.words.isNullOrBlank()) setSubText(appName(conv)) }
+            .setContentTitle(mood?.words?.takeIf { it.isNotBlank() } ?: appName(conv))
             .setContentText(plain(text))
             .setStyle(Notification.BigTextStyle().bigText(stripMarkdown(text)))
             .setAutoCancel(true)

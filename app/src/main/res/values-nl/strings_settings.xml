@@ -57,7 +57,7 @@
     <string name="settings_ai_chatgpt_not_set_up">Nog niet ingesteld: je ChatGPT-account, gratis of betaald</string>
     <string name="settings_ai_free_not_set_up">Nog niet ingesteld: geen account, alleen simpele taken</string>
     <string name="settings_how_hard">Hoe grondig het nadenkt</string>
-    <string name="settings_model_keeps">%1$s. Een chat houdt het model waarmee hij begon.</string>
+    <string name="settings_model_next_message">%1$s. Elke chat gebruikt het vanaf het volgende bericht.</string>
     <string name="settings_other_sign_in">Andere manieren om in te loggen</string>
     <string name="settings_other_sign_in_detail">API-sleutels, een Console-account</string>
 

@@ -50,6 +50,7 @@
     <string name="chat_files">Bestanden</string>
     <string name="chat_home_request">Maak mijn pagina voor vandaag</string>
     <string name="chat_getting_started">Even opstarten</string>
+    <string name="chat_row_waiting">Wacht op je antwoord</string>
     <string name="chat_couldnt_finish">Kon het niet afmaken</string>
     <string name="chat_your_turn">Jouw beurt</string>
     <string name="chat_your_turn_words">Jouw beurt · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d u %2$02d min</string>
     <string name="chat_stopped">Gestopt</string>
+    <string name="chat_okay_i_stopped">Oké, ik ben gestopt.</string>
     <string name="chat_failed">Mislukt</string>
     <string name="chat_do_it_myself">Zelf doen</string>
     <string name="chat_open_setup">Installatie openen</string>
@@ -192,6 +194,18 @@
     <string name="chat_later_today">vandaag om %1$s</string>
     <string name="chat_later_tomorrow">morgen om %1$s</string>
     <string name="chat_later_weekday">op %1$s om %2$s</string>
+    <string name="chat_coming_kind_reminder">Herinnering</string>
+    <string name="chat_coming_kind_reminder_text">Herinnering: %1$s</string>
+    <string name="chat_coming_kind_check_back">Ik kom terug</string>
+    <string name="chat_coming_kind_check_back_text">Ik kom terug: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Scherm nog %1$d min open</item>
+        <item quantity="other">Scherm nog %1$d min open</item>
+    </plurals>
+    <string name="chat_held_close_label">Mijn scherm sluiten</string>
+    <string name="chat_back_to_app">Terug naar %1$s</string>
+    <string name="chat_back_to_the_app">Terug naar de app</string>
+    <string name="chat_step_notified">Melding gestuurd: %1$s</string>
     <string name="chat_later_date">op %1$s om %2$s</string>
 
     <string name="chat_cmd_compact">Vat deze chat samen om ruimte te maken</string>

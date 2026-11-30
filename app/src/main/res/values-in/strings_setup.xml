@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Anda telah mencapai batas penggunaan Claude.</string>
     <string name="setup_err_claude_limit_today">Anda telah mencapai batas penggunaan Claude. Batasnya direset pukul %1$s.</string>
     <string name="setup_err_claude_limit_day">Anda telah mencapai batas penggunaan Claude. Batasnya direset %1$s pukul %2$s.</string>
+    <string name="setup_err_failed_silently">Itu tidak berhasil, dan saya tidak tahu sebabnya. Coba lagi?</string>
+    <string name="setup_err_busy">%1$s sedang terlalu sibuk. Coba lagi dalam satu menit.</string>
+    <string name="setup_err_offline">Koneksi internet saya terputus di tengah jalan. Coba lagi setelah Anda online.</string>
+    <string name="setup_err_too_many_requests">%1$s menerima terlalu banyak permintaan sekaligus. Coba lagi dalam satu menit.</string>
+    <string name="setup_err_server">Ada masalah di pihak %1$s. Coba lagi dalam satu menit.</string>
+    <string name="setup_err_their_side">Terjadi kesalahan di pihak %1$s. Coba lagi.</string>
     <string name="setup_err_didnt_work">Tidak berhasil. %1$s</string>
 
     <string name="setup_problem_not_paired">Sambungkan Droid dengan Proses debug nirkabel terlebih dahulu</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Tidak dapat memindahkan model pengenalan ucapan ke tempatnya</string>
     <string name="setup_err_turn_corrupt">Download Smart Turn rusak, coba lagi</string>
     <string name="setup_err_move_turn">Tidak dapat memindahkan Smart Turn ke tempatnya</string>
+    <string name="setup_err_vad_corrupt">Download detektor suara rusak, coba lagi</string>
+    <string name="setup_err_move_vad">Tidak dapat memindahkan detektor suara ke tempatnya</string>
     <string name="setup_err_move_voice">Tidak dapat memindahkan model suara ke tempatnya</string>
     <string name="setup_err_voice_match_corrupt">Download pencocokan suara rusak (checksum tidak cocok)</string>
     <string name="setup_err_move_voice_match">Tidak dapat memindahkan model pencocokan suara ke tempatnya</string>

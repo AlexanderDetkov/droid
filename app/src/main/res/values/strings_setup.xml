@@ -20,6 +20,18 @@
     <string name="setup_err_claude_limit_today">You\'ve reached your Claude usage limit. It resets at %1$s.</string>
     <!-- Shown in a chat, when the reset is not today. %1$s: the short weekday, e.g. "Sat". %2$s: the time of day, e.g. "9:00 AM". -->
     <string name="setup_err_claude_limit_day">You\'ve reached your Claude usage limit. It resets on %1$s at %2$s.</string>
+    <!-- Shown in a chat when the agent stopped without saying why. Dash speaks. -->
+    <string name="setup_err_failed_silently">That didn\'t work, and I couldn\'t tell why. Try again?</string>
+    <!-- Shown in a chat. %1$s: the AI service, a name kept as it is: Claude, ChatGPT or OpenCode. -->
+    <string name="setup_err_busy">%1$s is too busy right now. Try again in a minute.</string>
+    <!-- Shown in a chat when the phone went offline during a task. Dash speaks. -->
+    <string name="setup_err_offline">I lost the internet partway. Try again once you\'re online.</string>
+    <!-- Shown in a chat. %1$s: the AI service, a name kept as it is: Claude, ChatGPT or OpenCode. -->
+    <string name="setup_err_too_many_requests">%1$s got too many requests at once. Try again in a minute.</string>
+    <!-- Shown in a chat when the AI service had a server error. %1$s: the AI service, a name kept as it is: Claude, ChatGPT or OpenCode. -->
+    <string name="setup_err_server">%1$s had a problem on its side. Try again in a minute.</string>
+    <!-- Shown in a chat for an error that was only code. %1$s: the AI service, a name kept as it is: Claude, ChatGPT or OpenCode. -->
+    <string name="setup_err_their_side">Something went wrong on %1$s\'s side. Try again.</string>
     <!-- Dash's two-part line in a chat when a task failed for a reason Droid doesn't know: the first sentence is his headline, the rest goes under it. %1$s: the agent's own words about what went wrong, which may be in English. Dash speaks. -->
     <string name="setup_err_didnt_work">That didn\'t work. %1$s</string>
 
@@ -69,6 +81,10 @@
     <string name="setup_err_turn_corrupt">Smart Turn download is corrupt, try again</string>
     <!-- Smart Turn is the name of a speech model. -->
     <string name="setup_err_move_turn">Could not move Smart Turn into place</string>
+    <!-- Setup error while downloading the voice detector (the model that hears when someone speaks). -->
+    <string name="setup_err_vad_corrupt">Voice detector download is corrupt, try again</string>
+    <!-- Setup error. -->
+    <string name="setup_err_move_vad">Could not move the voice detector into place</string>
     <string name="setup_err_move_voice">Could not move the voice models into place</string>
     <string name="setup_err_voice_match_corrupt">Voice match download is corrupt (checksum mismatch)</string>
     <string name="setup_err_move_voice_match">Could not move the voice match model into place</string>

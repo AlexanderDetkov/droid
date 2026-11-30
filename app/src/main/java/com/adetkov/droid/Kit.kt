@@ -188,7 +188,8 @@ fun Where(left: Int?, leftLabel: String, onLeft: () -> Unit, title: String? = nu
 /** Stop, in the top row while Dash works; once tapped ([stopping]), it says so at once and can't be tapped again. */
 @Composable
 fun StopButton(stopping: Boolean = false, onStop: () -> Unit) {
-    Row(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (stopping) Lavender else P.surface).clickable(enabled = !stopping, onClick = onStop)
+    // (16 dp from the edge in all, as the menu's dots it stands in for)
+    Row(Modifier.padding(end = 8.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (stopping) Lavender else P.surface).clickable(enabled = !stopping, onClick = onStop)
         .padding(start = 14.dp, end = 16.dp).testTag("stop"), verticalAlignment = Alignment.CenterVertically) {
         if (stopping) Busy(size = 14.dp) else Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(P.text))
         Text(stringResource(if (stopping) R.string.chat_stopping else R.string.chat_stop), Modifier.padding(start = 8.dp), color = if (stopping) CallText else P.text,

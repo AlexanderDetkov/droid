@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">您已达到 Claude 的用量上限。</string>
     <string name="setup_err_claude_limit_today">您已达到 Claude 的用量上限，将于 %1$s 重置。</string>
     <string name="setup_err_claude_limit_day">您已达到 Claude 的用量上限，将于%1$s %2$s 重置。</string>
+    <string name="setup_err_failed_silently">没有成功，我也不知道原因。要再试一次吗？</string>
+    <string name="setup_err_busy">%1$s 现在太忙了。请一分钟后再试。</string>
+    <string name="setup_err_offline">中途断网了。请联网后再试。</string>
+    <string name="setup_err_too_many_requests">%1$s 同时收到的请求太多。请一分钟后再试。</string>
+    <string name="setup_err_server">%1$s 那边出了问题。请一分钟后再试。</string>
+    <string name="setup_err_their_side">%1$s 那边出错了。请重试。</string>
     <string name="setup_err_didnt_work">没有成功。%1$s</string>
 
     <string name="setup_problem_not_paired">请先通过“无线调试”配对 Droid</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">无法将语音转文字模型移至目标位置</string>
     <string name="setup_err_turn_corrupt">Smart Turn 下载的文件已损坏，请重试</string>
     <string name="setup_err_move_turn">无法将 Smart Turn 移至目标位置</string>
+    <string name="setup_err_vad_corrupt">语音检测器下载的文件已损坏，请重试</string>
+    <string name="setup_err_move_vad">无法将语音检测器移至目标位置</string>
     <string name="setup_err_move_voice">无法将语音模型移至目标位置</string>
     <string name="setup_err_voice_match_corrupt">声纹验证模型下载的文件已损坏（校验和不匹配）</string>
     <string name="setup_err_move_voice_match">无法将声纹验证模型移至目标位置</string>

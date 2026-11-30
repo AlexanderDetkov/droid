@@ -56,7 +56,7 @@
     <string name="settings_ai_chatgpt_not_set_up">Belum disiapkan: akun ChatGPT Anda, gratis atau berbayar</string>
     <string name="settings_ai_free_not_set_up">Belum disiapkan: tanpa akun, hanya tugas sederhana</string>
     <string name="settings_how_hard">Seberapa dalam berpikir</string>
-    <string name="settings_model_keeps">%1$s. Setiap chat tetap memakai pilihan saat dimulai.</string>
+    <string name="settings_model_next_message">%1$s. Setiap chat memakainya mulai pesan berikutnya.</string>
     <string name="settings_other_sign_in">Cara login lainnya</string>
     <string name="settings_other_sign_in_detail">Kunci API, akun Console</string>
 

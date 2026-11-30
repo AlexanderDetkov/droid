@@ -10,6 +10,12 @@
     <string name="setup_err_claude_limit">Ви вичерпали ліміт використання Claude.</string>
     <string name="setup_err_claude_limit_today">Ви вичерпали ліміт використання Claude. Він оновиться о %1$s.</string>
     <string name="setup_err_claude_limit_day">Ви вичерпали ліміт використання Claude. Він оновиться: %1$s, %2$s.</string>
+    <string name="setup_err_failed_silently">Не вийшло, і я не зміг зрозуміти чому. Спробувати ще раз?</string>
+    <string name="setup_err_busy">%1$s зараз перевантажений. Спробуйте ще раз за хвилину.</string>
+    <string name="setup_err_offline">Посеред роботи зник інтернет. Спробуйте ще раз, коли будете в мережі.</string>
+    <string name="setup_err_too_many_requests">%1$s отримав забагато запитів одночасно. Спробуйте ще раз за хвилину.</string>
+    <string name="setup_err_server">На боці %1$s виникла проблема. Спробуйте ще раз за хвилину.</string>
+    <string name="setup_err_their_side">На боці %1$s щось пішло не так. Спробуйте ще раз.</string>
     <string name="setup_err_didnt_work">Не вийшло. %1$s</string>
 
     <string name="setup_problem_not_paired">Спершу підключіть Droid у розділі «Налагодження через Wi-Fi»</string>
@@ -36,6 +42,8 @@
     <string name="setup_err_move_speech_to_text">Не вдалося встановити модель розпізнавання мовлення</string>
     <string name="setup_err_turn_corrupt">Завантажений Smart Turn пошкоджено, спробуйте ще раз</string>
     <string name="setup_err_move_turn">Не вдалося встановити Smart Turn</string>
+    <string name="setup_err_vad_corrupt">Завантажений детектор голосу пошкоджено, спробуйте ще раз</string>
+    <string name="setup_err_move_vad">Не вдалося встановити детектор голосу</string>
     <string name="setup_err_move_voice">Не вдалося встановити голосові моделі</string>
     <string name="setup_err_voice_match_corrupt">Завантажену модель впізнавання голосу пошкоджено (контрольна сума не збігається)</string>
     <string name="setup_err_move_voice_match">Не вдалося встановити модель впізнавання голосу</string>

@@ -50,6 +50,7 @@
     <string name="chat_files">Pliki</string>
     <string name="chat_home_request">Przygotuj moją stronę na dziś</string>
     <string name="chat_getting_started">Zaczynam</string>
+    <string name="chat_row_waiting">Czeka na twoją odpowiedź</string>
     <string name="chat_couldnt_finish">Nie dokończyłem</string>
     <string name="chat_your_turn">Twoja kolej</string>
     <string name="chat_your_turn_words">Twoja kolej · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d h %2$02d min</string>
     <string name="chat_stopped">Zatrzymano</string>
+    <string name="chat_okay_i_stopped">Dobrze, przerwałem.</string>
     <string name="chat_failed">Nie udało się</string>
     <string name="chat_do_it_myself">Przejmę to</string>
     <string name="chat_open_setup">Otwórz Konfigurację</string>
@@ -198,6 +200,20 @@
     <string name="chat_later_today">dziś o %1$s</string>
     <string name="chat_later_tomorrow">jutro o %1$s</string>
     <string name="chat_later_weekday">%1$s o %2$s</string>
+    <string name="chat_coming_kind_reminder">Przypomnienie</string>
+    <string name="chat_coming_kind_reminder_text">Przypomnienie: %1$s</string>
+    <string name="chat_coming_kind_check_back">Wrócę do tego</string>
+    <string name="chat_coming_kind_check_back_text">Wrócę do tego: %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Ekran otwarty jeszcze %1$d min</item>
+        <item quantity="few">Ekran otwarty jeszcze %1$d min</item>
+        <item quantity="many">Ekran otwarty jeszcze %1$d min</item>
+        <item quantity="other">Ekran otwarty jeszcze %1$d min</item>
+    </plurals>
+    <string name="chat_held_close_label">Zamknij mój ekran</string>
+    <string name="chat_back_to_app">Wróć do %1$s</string>
+    <string name="chat_back_to_the_app">Wróć do aplikacji</string>
+    <string name="chat_step_notified">Wysłałem ci powiadomienie: %1$s</string>
     <string name="chat_later_date">%1$s o %2$s</string>
 
     <string name="chat_cmd_compact">Podsumuj ten czat, by zrobić miejsce</string>

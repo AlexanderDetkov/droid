@@ -50,6 +50,7 @@
     <string name="chat_files">Fichiers</string>
     <string name="chat_home_request">Prépare ma page du jour</string>
     <string name="chat_getting_started">Je me prépare</string>
+    <string name="chat_row_waiting">En attente de votre réponse</string>
     <string name="chat_couldnt_finish">Je n\'ai pas pu finir</string>
     <string name="chat_your_turn">À vous</string>
     <string name="chat_your_turn_words">À vous · %1$s</string>
@@ -57,6 +58,7 @@
     <string name="chat_duration_minutes">%1$d min %2$02d s</string>
     <string name="chat_duration_hours">%1$d h %2$02d min</string>
     <string name="chat_stopped">Arrêté</string>
+    <string name="chat_okay_i_stopped">D\'accord, j\'ai arrêté.</string>
     <string name="chat_failed">Échec</string>
     <string name="chat_do_it_myself">Je m\'en charge</string>
     <string name="chat_open_setup">Ouvrir Configuration</string>
@@ -194,6 +196,19 @@
     <string name="chat_later_today">aujourd\'hui à %1$s</string>
     <string name="chat_later_tomorrow">demain à %1$s</string>
     <string name="chat_later_weekday">%1$s à %2$s</string>
+    <string name="chat_coming_kind_reminder">Rappel</string>
+    <string name="chat_coming_kind_reminder_text">Rappel : %1$s</string>
+    <string name="chat_coming_kind_check_back">Je reviens voir</string>
+    <string name="chat_coming_kind_check_back_text">Je reviens voir : %1$s</string>
+    <plurals name="chat_held_open">
+        <item quantity="one">Écran ouvert encore %1$d min</item>
+        <item quantity="many">Écran ouvert encore %1$d min</item>
+        <item quantity="other">Écran ouvert encore %1$d min</item>
+    </plurals>
+    <string name="chat_held_close_label">Fermer mon écran</string>
+    <string name="chat_back_to_app">Retour à %1$s</string>
+    <string name="chat_back_to_the_app">Retour à l\'appli</string>
+    <string name="chat_step_notified">Notification envoyée : %1$s</string>
     <string name="chat_later_date">le %1$s à %2$s</string>
     <string name="chat_cmd_compact">Résumer cette discussion pour faire de la place</string>
     <string name="chat_cmd_context">Ce qui remplit ma mémoire de cette discussion</string>

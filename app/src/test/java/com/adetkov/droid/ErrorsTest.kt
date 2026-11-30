@@ -22,6 +22,7 @@ class ErrorsTest {
     @Test fun claudesSignInMessagesBecomeOne() {
         // As Claude Code 2.1.330 says them (strings in its binary)
         for (said in listOf("API Error: 401 Invalid API key · Please run /login", "Your session has expired. Please run /login to sign in again.",
+                "Failed to authenticate: OAuth session expired and could not be refreshed",
                 "OAuth token revoked · Please run /login", "Login expired · Please run /login", "Not logged in · Please run /login")) {
             assertEquals(said, Plain("Claude Code isn't signed in anymore. Sign in again in Setup.", setup = true), plainStatus("Error: $said", Engine.CLAUDE))
         }
@@ -51,7 +52,8 @@ class ErrorsTest {
 
     @Test fun wordsThatAlreadySayItStay() {
         assertNull(plainStatus("Error: You've hit your limit · resets 3pm", Engine.CLAUDE))
-        assertNull(plainStatus("Failed", Engine.CLAUDE))
+        // no words at all: said plainly ("That didn't work. Failed" read as two failures)
+        assertEquals("That didn't work, and I couldn't tell why. Try again?", plainStatus("Failed", Engine.CLAUDE)?.text)
     }
 
     @Test fun helperTroubleKeepsItsWordsAndGetsSetup() {
@@ -59,7 +61,7 @@ class ErrorsTest {
         // (helper: once it runs again, the turn is worth trying again)
         assertEquals(Plain("Pair Droid with Wireless debugging first", setup = true, helper = true), plainStatus("Failed: Pair Droid with Wireless debugging first", Engine.CLAUDE))
         assertTrue(plainStatus("Failed: Droid's helper stopped right after it started. Check that USB debugging is on", Engine.OPENCODE)!!.setup)
-        assertNull(plainStatus("Failed", Engine.OPENCODE))
+        assertEquals(false, plainStatus("Failed", Engine.OPENCODE)!!.setup)
         // now kept as such, in whatever language it was said
         assertEquals(Plain("Zuerst Droid koppeln", setup = true, helper = true), plainStatus("${HELPER}Zuerst Droid koppeln", Engine.CLAUDE))
     }
@@ -80,5 +82,17 @@ class ErrorsTest {
         assertEquals("I couldn't download what I need. Check your internet connection, then try again.",
             installFailed("Setup failed (exit 1).", 1, "curl: (56) Recv failure: Connection reset by peer\nDownload failed").message!!.lineSequence().first())
         assertEquals("Setup failed (exit 1).", installFailed("Setup failed (exit 1).", 1, "apk: no space left").message!!.lineSequence().first())
+    }
+
+    @Test fun theServiceFailingIsSaidPlainlyNeverAsItsJson() {
+        fun plain(said: String) = plainStatus("Error: $said", Engine.CLAUDE)?.text
+        assertEquals("Claude is too busy right now. Try again in a minute.",
+            plain("""API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"""))
+        assertEquals("I lost the internet partway. Try again once you're online.", plain("API Error: Can't reach the API server — check your internet or DNS (EAI_AGAIN)"))
+        assertEquals("I lost the internet partway. Try again once you're online.", plain("API Error: Connection lost mid-response. The response above may be incomplete."))
+        assertEquals("Claude had a problem on its side. Try again in a minute.", plain("""API Error: 500 {"type":"error","error":{"type":"api_error"}}"""))
+        assertEquals("Something went wrong on Claude's side. Try again.", plain("""API Error: 400 {"type":"error","error":{"type":"invalid_request_error"}}"""))
+        assertEquals("Codex got too many requests at once. Try again in a minute.", plainStatus("Error: 429 Too Many Requests: rate limit", Engine.CODEX)?.text)
+        assertEquals(null, plain("The page wouldn't load."))  // words already: shown as they are
     }
 }
