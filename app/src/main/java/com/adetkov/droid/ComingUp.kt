@@ -84,8 +84,10 @@ fun ComingUpSheet(items: List<Later.Pending>, onCancel: (Later.Pending) -> Unit,
         if (items.isEmpty()) Text("Nothing now.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = P.muted)
         items.forEachIndexed { i, p ->
             Column(Modifier.padding(horizontal = 20.dp)) {
-                KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
-                    sub = listOfNotNull(chatName?.invoke(p.conv), p.text.trim().takeIf { it.isNotEmpty() }).joinToString(" · "),
+                // when first (it's short, so the Cancel beside it never cuts it), then what, and on home which chat
+                KitRow(whenText(p.at, is24 = is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
+                    sub = listOfNotNull((if (p.note) "Reminder" else "I'll check back") + p.text.trim().let { if (it.isEmpty()) "" else ": $it" },
+                        chatName?.invoke(p.conv)).joinToString(" · "),
                     lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
                     onClick = onOpen?.let { go -> { close(); go(p.conv) } }) {
                     KitChip("Cancel", { onCancel(p) }, Modifier.padding(start = 8.dp), tag = "coming_cancel")
@@ -105,8 +107,11 @@ fun HeldLine(closesAt: Long, onClose: () -> Unit, modifier: Modifier = Modifier)
         while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) }
     }
     val min = ((closesAt - now + 59_999) / 60_000).coerceAtLeast(1)
+    // (as the line above it: an icon, then its words, so the two read as one list)
     Row(modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("held_line"), verticalAlignment = Alignment.CenterVertically) {
-        Text("My screen stays open $min more min", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
+        Icon(painterResource(R.drawable.ic_screen), null, Modifier.size(17.dp), tint = P.muted)
+        Spacer(Modifier.width(8.dp))
+        Text("My screen stays open $min more min", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("  ·  ", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.faint)
         Text("Close", Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Close my screen", onClick = onClose)

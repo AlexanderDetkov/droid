@@ -92,7 +92,12 @@ interface Backend {
     fun reply(pageId: String, json: String) {}
     /** Where chats' apps live in Droid's Linux, a folder each (see [appDir]); null where there are none. */
     val apps: String? get() = null
+    /** Keeps every chat as text where the agent can search it at once ([CHATS]): what was asked and answered. */
+    fun chats(text: String) {}
 }
+
+/** Every chat as text in Droid's Linux, newest first: the agent searches its past here (its engines' own records hold screenshots: ~1 GB). */
+const val CHATS = "/root/.droid/chats.md"
 
 /** Chat [conv]'s app folder in Droid's Linux, under [apps]: the agent is told it, and its pages load their files from it. */
 fun appDir(apps: String, conv: String): String = "$apps/" + conv.replace("-", "").take(12)
@@ -236,6 +241,10 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
             String(head, Charsets.UTF_8)
         }
         return out to p.waitFor()
+    }
+
+    override fun chats(text: String) {
+        try { put(host(), CHATS.removePrefix("/"), text) } catch (e: IOException) { Log.w("Droid", "chats: ${e.message}") }
     }
 
     override fun reply(pageId: String, json: String) {

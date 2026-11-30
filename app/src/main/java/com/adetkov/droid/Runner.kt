@@ -372,6 +372,23 @@ class Runner(
         "[Since your last turn, on your page: " + l.joinToString("; ") + ".]\n\n" + told(id)
     }
 
+    /**
+     * Writes every chat as text for the agent ([Backend.chats], newest first): a few seconds after an answer, so a
+     * burst of them writes once; at once with [now] (as the app starts).
+     */
+    fun keepChats(now: Boolean = false) {
+        chatsJob?.cancel()
+        chatsJob = scope.launch {
+            if (!now) delay(5_000)
+            val text = store.convs.value.sortedByDescending { it.updatedAt }.joinToString("\n\n---\n\n") { c ->
+                "## " + c.title + " (" + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(c.createdAt)) + ")\n\n" +
+                    transcriptText(c).substringAfter("\n\n", "")
+            }
+            kotlinx.coroutines.withContext(Dispatchers.IO) { backend.chats(text) }
+        }
+    }
+    @Volatile private var chatsJob: kotlinx.coroutines.Job? = null
+
     /** What the owner did outside the chat that its agent should know with their next message (see [tell]). */
     private val toTell = HashMap<String, MutableList<String>>()
 
@@ -763,6 +780,7 @@ class Runner(
                     if (!held) letExit(run, proc)
                     doing.update { it - id }
                     if (!ev.isError && ev.text.isNotBlank()) results.tryEmit(id to ev.text)
+                    keepChats()
                 }
             }
             val answered = ev is Ev.Result

@@ -99,7 +99,12 @@ import kotlinx.coroutines.flow.filter
 /** An intent-derived request; a fresh instance each time so it re-triggers effects. */
 class Request(val conv: String?, val watch: Boolean, val handoff: Boolean = false, val at: Long = System.nanoTime(),
               /** Shared to Droid from another app (Share): its text and files, for a new message. */
-              val sharedText: String? = null, val sharedFiles: List<android.net.Uri> = emptyList())
+              val sharedText: String? = null, val sharedFiles: List<android.net.Uri> = emptyList(),
+              /** Back after a while away: home, so a new request starts a new chat instead of going on with an old one. */
+              val home: Boolean = false)
+
+/** How long away from Droid brings it back on home (see [MainActivity.onRestart]). */
+private const val AWAY_MS = 15 * 60_000L
 
 class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<Request?>(null)
@@ -121,8 +126,21 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPause() { (application as DroidApp).resumed = false; super.onPause() }
 
+    // When Droid went out of sight; back after AWAY_MS (not for a notification's or a share's chat, which says where to go),
+    // it opens on home: what's new or needs you is there, and what's asked next is a new chat.
+    private var hiddenAt = 0L
+    private var intentAt = 0L  // when an intent last said where to go (it comes after onRestart, before this posts)
+    override fun onStop() { hiddenAt = android.os.SystemClock.elapsedRealtime(); super.onStop() }
+    override fun onRestart() {
+        super.onRestart()
+        val back = android.os.SystemClock.elapsedRealtime()
+        if (hiddenAt > 0 && back - hiddenAt > AWAY_MS)
+            window.decorView.post { if (intentAt < back) request = Request(null, false, home = true) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action != Intent.ACTION_MAIN) intentAt = android.os.SystemClock.elapsedRealtime()
         request = parse(intent)
         testEnroll(intent)
     }
@@ -334,6 +352,11 @@ private fun Root(request: Request?, modifier: Modifier) {
     var handled by rememberSaveable { mutableStateOf(0L) }  // once each (not again when Setup was shown meanwhile)
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
+        if (r.home && r.at != handled) {
+            handled = r.at
+            if (screen == Screen.CHAT && !watching && draft.isBlank() && files.isEmpty()) open(null)
+            return@LaunchedEffect
+        }
         // Shared from another app: a new message on home with it, waiting for the owner to say (or type) what to do
         if ((r.sharedText != null || r.sharedFiles.isNotEmpty()) && r.at != handled) {
             handled = r.at
