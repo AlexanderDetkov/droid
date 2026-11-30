@@ -187,7 +187,9 @@ private fun Root(request: Request?, modifier: Modifier) {
     var needVoice by remember { mutableStateOf(false) }
     var snack by remember { mutableStateOf<Snack?>(null) }
     LaunchedEffect(snack) { if (snack != null) { delay(8000); snack = null } }
-    var stopping by remember { mutableStateOf(setOf<String>()) }  // Stop tapped, the run not gone yet
+    // Stop tapped, the run not gone yet: the chat and when that run started (a new message after it is a new run, whose
+    // Stop works again)
+    var stopping by remember { mutableStateOf(mapOf<String, Long>()) }
     val (voice, speaker) = rememberVoice()
     val withMic = rememberWithMic()
     val haptic = rememberHaptic()
@@ -207,11 +209,12 @@ private fun Root(request: Request?, modifier: Modifier) {
     DisposableEffect(chatPages) { onDispose { chatPages.clear() } }
 
     SideEffect { app.openChat = if (watching) null else convId }
-    LaunchedEffect(runningMap.keys) { stopping = stopping.filter { it in runningMap }.toSet() }
+    LaunchedEffect(runningMap) { stopping = stopping.filter { (id, at) -> runningMap[id]?.started == at } }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     fun send(text: String, via: String? = null): String? {
         if (text.isBlank() && files.isEmpty()) return null
+        convId?.let { stopping = stopping - it }  // a new request after Stop: its own Stop works at once
         speaker.stop()
         haptic()
         if (screen != Screen.CHAT) screen = Screen.CHAT
@@ -472,7 +475,9 @@ private fun Root(request: Request?, modifier: Modifier) {
                             IconBtn(R.drawable.ic_settings, "Settings", { go(Screen.SETTINGS) }, Modifier.testTag("settings"), size = 48.dp)
                         }
                         else -> Where(R.drawable.ic_back, "Back", { if (watching) watching = false else open(null) }, remember(conv, running) { chatTitle(conv, running) }) {
-                            if (running) StopButton(stopping = conv.id in stopping) { haptic(); stopping = stopping + conv.id; app.runner.stop(conv.id) }
+                            if (running) StopButton(stopping = stopping[conv.id].let { it != null && it == runningMap[conv.id]?.started }) {
+                                haptic(); runningMap[conv.id]?.started?.let { stopping = stopping + (conv.id to it) }; app.runner.stop(conv.id)
+                            }
                             else IconBtn(R.drawable.ic_more, "Chat options", { chatMenu = conv }, Modifier.testTag("overflow"), size = 48.dp)
                         }
                     }

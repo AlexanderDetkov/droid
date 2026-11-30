@@ -256,6 +256,18 @@ class RunnerTest {
         assertEquals(listOf(null, "0d0d0d0d-0000-0000-0000-000000000000"), backend.sessions.toList())
     }
 
+    @Test fun aStopAsTheAnswerLandsClosesTheScreenAndLeavesTheAnswer() {
+        val backend = MultiBackend()
+        val store = store()
+        lateinit var runner: Runner
+        lateinit var id: String
+        // Asking whether an app is on the screen takes a moment: the owner taps Stop then.
+        runner = Runner(store, backend, holdFor = 60_000, inUse = { _, _ -> runner.stop(id); true })
+        id = runner.send(null, "one")!!
+        until("screen closed") { runner.screens.value.isEmpty() }
+        assertEquals(listOf(Kind.USER, Kind.AGENT), store.get(id)!!.messages.map { it.kind })  // not marked Stopped
+    }
+
     @Test fun stoppingAHeldScreenClosesItWithoutStopped() {
         val backend = MultiBackend()
         val store = store()
