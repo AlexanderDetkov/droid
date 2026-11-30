@@ -20,6 +20,7 @@ class ErrorsTest {
     @Test fun claudesSignInMessagesBecomeOne() {
         // As Claude Code 2.1.330 says them (strings in its binary)
         for (said in listOf("API Error: 401 Invalid API key · Please run /login", "Your session has expired. Please run /login to sign in again.",
+                "Failed to authenticate: OAuth session expired and could not be refreshed",
                 "OAuth token revoked · Please run /login", "Login expired · Please run /login", "Not logged in · Please run /login")) {
             assertEquals(said, Plain("Claude Code isn't signed in anymore. Sign in again in Setup.", setup = true), plainStatus("Error: $said", Engine.CLAUDE))
         }

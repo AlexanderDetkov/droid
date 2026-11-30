@@ -11,7 +11,7 @@ import java.time.format.FormatStyle
  */
 data class Plain(val text: String, val setup: Boolean = false, val helper: Boolean = false)
 
-private val SIGNED_OUT = Regex("""please run /login|invalid api key|oauth token (?:has expired|revoked)|login expired|session has expired|not logged in""", RegexOption.IGNORE_CASE)
+private val SIGNED_OUT = Regex("""please run /login|invalid api key|oauth token (?:has expired|revoked)|login expired|session (?:has )?expired|failed to authenticate|not logged in""", RegexOption.IGNORE_CASE)
 private val CLAUDE_LIMIT = Regex("""Claude AI usage limit reached\|(\d{9,})""")
 
 /**

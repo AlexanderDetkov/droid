@@ -64,12 +64,20 @@ trap 'exit 130' INT TERM
 
 # The hidden display: its association and helper, set up in Android by vd-start.sh (in one call, see cleanup). The
 # helper also gets this script's pid, which is Android's too, and ends by itself if this ends without cleanup (killed).
-VD=$(android "sh $BASE/vd-start.sh $MAC $TOKEN $DROID_APK $$" 2>&1)
-case "$VD" in *"error=no APK"*) fail "The Droid app's APK was not found." ;; esac
 val() { echo "$VD" | sed -n "s/^$1=\([0-9]*\).*/\1/p" | head -n 1; }
-AGENT_DISPLAY=$(val displayId) HELPER=$(val pid) PORT=$(val port)
-# (why, if the helper said: its last word, made safe for the JSON line)
-WHY=$(echo "$VD" | sed -n 's/^error=//p' | head -n 1 | tr -d '"\\' | tr -d '[:cntrl:]' | cut -c1-200)
+# Twice at most: a start that failed once (a check of Setup's ending its helper meanwhile, say) usually works again.
+for try in 1 2; do
+  VD=$(android "sh $BASE/vd-start.sh $MAC $TOKEN $DROID_APK $$" 2>&1)
+  case "$VD" in *"error=no APK"*) fail "The Droid app's APK was not found." ;; esac
+  AGENT_DISPLAY=$(val displayId) HELPER=$(val pid) PORT=$(val port)
+  [ -n "$PORT" ] && break
+  [ "$try" = 1 ] || break
+  android "sh $BASE/vd-stop.sh $MAC '$HELPER'" >/dev/null 2>&1  # what the failed start left, before the second
+  HELPER=
+  sleep 1
+done
+# (why, if the helper said, else the last thing said: made safe for the JSON line)
+WHY=$( { echo "$VD" | sed -n 's/^error=//p'; echo "$VD" | grep -v '^ *$' | tail -n 1; } | head -n 1 | tr -d '"\\' | tr -d '[:cntrl:]' | cut -c1-200)
 [ -n "$PORT" ] || fail "The hidden display did not start${WHY:+: $WHY}."
 export AGENT_DISPLAY
 printf '{"type":"agent","pid":%s,"display":%s,"port":%s,"token":"%s","new_session":%s}\n' $$ "$AGENT_DISPLAY" "$PORT" "$TOKEN" $NEW_SESSION

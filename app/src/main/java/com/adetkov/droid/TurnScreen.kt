@@ -244,8 +244,11 @@ fun TurnScreen(
             }
         }
         if (failed != null) {
-            if (failed.setup && !(failed.helper && helperUp)) NextStep("Open Setup", onSetup, tag = "status_setup")
-            else NextStep("Try again", onRetry, tag = "retry")
+            // one that Setup fixes: there first, then the same request again (it's kept: Try again sends it)
+            if (failed.setup && !(failed.helper && helperUp)) {
+                NextStep("Open Setup", onSetup, tag = "status_setup")
+                NextStep("Try again", onRetry, quiet = true, tag = "retry")
+            } else NextStep("Try again", onRetry, tag = "retry")
         } else if (stopped) NextStep("Try again", onRetry, tag = "retry")
     }
     }
