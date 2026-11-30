@@ -488,8 +488,6 @@ fun Composer(
     typing: Boolean = false, onTyping: (Boolean) -> Unit = {},
     /** No voice on this phone (yet): the bar types. */
     typeOnly: Boolean = false,
-    /** The engine's own commands (see [Ev.Commands]), offered as the owner types "/". */
-    commands: List<String> = emptyList(),
 ) {
     if (listening) { ListenBar(level, onFinishListening, onCancelListening, modifier, onType = { onTyping(true) }); return }
     val canSend = text.isNotBlank() || files.isNotEmpty()
@@ -503,18 +501,6 @@ fun Composer(
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(typing) { if (typing) runCatching { focus.requestFocus() } }
     Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
-        val offered = remember(text, commands) { commandsFor(text, commands) }
-        if (offered.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(24.dp)).background(P.surface)
-            .padding(vertical = 6.dp).testTag("commands")) {
-            offered.forEach { name ->
-                Row(Modifier.fillMaxWidth().clickable { onText("/$name ") }.padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("/$name", style = MaterialTheme.typography.bodyLarge, color = P.text)
-                    COMMAND_HELP[name]?.let { Text(it, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
-        }
         Column(
             // the same lavender pill as the talk bar, so typing reads as the bar opened, not a new box
             Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Lavender)
@@ -561,6 +547,34 @@ fun Composer(
     }
 }
 
+/**
+ * The engine's own commands (see [Ev.Commands]) that fit the message box's [text] ("/" and a name being typed), as a
+ * card floating over the chat just above the box: it covers what's there rather than pushing it aside (in the layout,
+ * it squeezed the chat's app away and cut the lines under Dash). A tap puts the command in the box.
+ */
+@Composable
+fun CommandList(text: String, commands: List<String>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val offered = remember(text, commands) { commandsFor(text, commands) }
+    if (offered.isEmpty()) return
+    val shape = RoundedCornerShape(24.dp)
+    // (what it covers dims, so it reads as on top, and nothing shows cut at its edge)
+    Box(modifier) {
+    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to P.bg.copy(alpha = .55f), 1f to P.bg.copy(alpha = .9f))))
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = .25f), spotColor = Color.Black.copy(alpha = .3f))
+        .clip(shape).background(P.raised).padding(vertical = 6.dp).testTag("commands")) {
+        offered.forEach { name ->
+            Row(Modifier.fillMaxWidth().clickable { onPick("/$name ") }.padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("/$name", style = MaterialTheme.typography.bodyLarge, color = P.text)
+                COMMAND_HELP[name]?.let { Text(it, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = P.muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+    }
+}
+
 /** What the everyday commands do, in plain words; they come first, the rest only as their names are typed. */
 private val COMMAND_HELP = linkedMapOf(
     "compact" to "Sum up this chat to make room",
@@ -578,7 +592,7 @@ private val COMMAND_HELP = linkedMapOf(
 internal fun commandsFor(text: String, commands: List<String>): List<String> {
     val typed = Regex("""/([\w:-]*)""").matchEntire(text)?.groupValues?.get(1) ?: return emptyList()
     val everyday = COMMAND_HELP.keys.filter { it in commands && it.startsWith(typed) }
-    if (typed.isEmpty()) return everyday
+    if (typed.isEmpty()) return everyday.take(4)  // (over the chat: a few, so most of it stays in sight; letters find the rest)
     return (everyday + commands.filter { it.startsWith(typed) && it !in everyday }.sorted()).take(5)
 }
 

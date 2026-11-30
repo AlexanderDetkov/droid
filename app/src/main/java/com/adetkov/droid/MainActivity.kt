@@ -569,6 +569,9 @@ private fun Root(request: Request?, modifier: Modifier) {
                             .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to P.bg.copy(alpha = 0f), .35f to P.bg)).padding(top = 28.dp, bottom = 6.dp)) {
                             YouBubble(draft, big = true)
                         }
+                        // the engine's commands as "/" is typed: over the chat, just above the box
+                        if (!watching && query == null) CommandList(draft, commandLists[conv?.engine ?: setup.engineFor(app.prefs.engine.value)].orEmpty(),
+                            { draft = it }, Modifier.matchParentSize())
                         androidx.compose.animation.AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 }, exit = fadeOut(tween(160))) {
                             val sn = remember { mutableStateOf(snack) }.apply { if (snack != null) value = snack }.value
@@ -592,7 +595,6 @@ private fun Root(request: Request?, modifier: Modifier) {
                         // typing instead of talking keeps what Dash heard
                         modifier = Modifier.navigationBarsPadding(), typing = typing, onTyping = { if (it && voice.listening) voice.cancel(); typing = it },
                         typeOnly = !app.speech.installed,
-                        commands = commandLists[conv?.engine ?: setup.engineFor(app.prefs.engine.value)].orEmpty(),
                     )
               }
             }

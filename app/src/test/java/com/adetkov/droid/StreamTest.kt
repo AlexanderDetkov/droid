@@ -54,7 +54,8 @@ class StreamTest {
 
     @Test fun typingSlashOffersTheEverydayCommandsFirst() {
         val all = listOf("deep-research", "compact", "context", "clear", "heapdump", "model", "mcp", "usage")
-        assertEquals(listOf("compact", "context", "clear", "model", "usage"), commandsFor("/", all))
+        assertEquals(listOf("compact", "context", "clear", "model"), commandsFor("/", all))  // four, over the chat
+        assertEquals(listOf("usage"), commandsFor("/u", all))
         assertEquals(listOf("compact", "context", "clear"), commandsFor("/c", all))
         assertEquals(listOf("model", "mcp"), commandsFor("/m", all))
         assertEquals(listOf("deep-research"), commandsFor("/de", all))
