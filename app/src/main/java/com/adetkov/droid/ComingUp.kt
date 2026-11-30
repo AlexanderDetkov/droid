@@ -111,7 +111,7 @@ fun HeldLine(closesAt: Long, onClose: () -> Unit, modifier: Modifier = Modifier)
     Row(modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("held_line"), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_screen), null, Modifier.size(17.dp), tint = P.muted)
         Spacer(Modifier.width(8.dp))
-        Text("My screen stays open $min more min", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
+        Text("Screen open $min more min", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("  ·  ", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.faint)
         Text("Close", Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Close my screen", onClick = onClose)

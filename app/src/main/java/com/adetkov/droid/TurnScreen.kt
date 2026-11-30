@@ -129,7 +129,7 @@ fun TurnScreen(
         (start until messages.size).lastOrNull { messages[it].kind == Kind.STATUS }?.takeIf { answerAt == null || it > answerAt }
     }
     // a turn that failed: what it means, in Dash's words, and what fixes it (a stop is the owner's own doing)
-    val failed = remember(messages, start, status) { status?.let { messages[it].text }?.takeIf { !live && it != "Stopped" }?.let { plainStatus(it, conv.engine) ?: Plain("That didn't work. " + it.removePrefix("Error: ")) } }
+    val failed = remember(messages, start, status) { status?.let { messages[it].text }?.takeIf { !live && it != "Stopped" }?.let { plainStatus(it, conv.engine) ?: Plain("That didn't work. " + it.removePrefix("Error: ").removePrefix("Failed: ").ifBlank { "Try again?" }) } }
     val (failWords, failRest) = remember(failed) {
         failed?.text?.let { t -> t.indexOf(". ").takeIf { it > 0 }?.let { t.substring(0, it + 1) to t.substring(it + 2) } ?: (t to null) } ?: (null to null)
     }
@@ -163,9 +163,14 @@ fun TurnScreen(
     val pulls = if (pull != null) Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical) else Modifier
     // the app on screen: the one this turn made, else the one before, unless a page waiting, his screen, a failure or
     // an answer in words takes its place
-    val app = if (waiting != null) null else made ?: before?.takeIf { !big && failed == null && (live || words == null) }
+    // an answer in words takes the app's place (the agent chose words), but the app is a tap away (Back to it)
+    var backToApp by remember(conv.id, start) { mutableStateOf(false) }
+    val app = if (waiting != null) null else made ?: before?.takeIf { !big && failed == null && (live || words == null || backToApp) }
     // an answer in words, with no app: as long as it is, read on down the chat (all else fills the screen, and scrolls itself)
-    val inWords = waiting == null && made == null && !big && !hands && failed == null && !live && words != null && !saysAnswer
+    val inWords = waiting == null && app == null && !big && !hands && failed == null && !live && words != null && !saysAnswer
+    // (in words below him, or a short one Dash says himself)
+    val behind = before?.takeIf { app == null && waiting == null && !big && !hands && failed == null && !live && words != null }
+    val appBehind = behind?.let { messages.getOrNull(it) }?.let { m -> remember(m.data) { PageInfo.of(m).title } }
     // what all that comes to on the owner's screen, which the agent is told with their next message (the page below draws it)
     val onScreen = when {
         waiting != null -> OnScreen.WAITING
@@ -203,7 +208,11 @@ fun TurnScreen(
         if (comingUp.isNotEmpty() && !live) ComingUpLine(comingUp, onComingUp, Modifier.padding(start = 88.dp, top = 2.dp))
         // and that his screen is still open after answering, for how long (it keeps the phone awake)
         if (held && !live && closesAt != null) HeldLine(closesAt, onCloseScreen, Modifier.padding(start = 88.dp))
-        if (inWords && words != null) WordsBody(words, Modifier.padding(top = 14.dp))
+        if (inWords && words != null) {
+            WordsBody(words, Modifier.padding(top = 14.dp))
+            if (appBehind != null) KitChip("Back to " + appBehind.ifBlank { "the app" }, { backToApp = true },
+                Modifier.padding(start = 20.dp, bottom = 24.dp), tag = "back_to_app")
+        }
         else Box(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp).then(if (app == null && waiting == null) pulls else Modifier)) {
             when {
                 waiting != null -> {
@@ -235,12 +244,15 @@ fun TurnScreen(
                     if (tapped != null) NextStep(tapped, {}, busy = true, tag = "tapped")
                 }
                 hands -> Column(Modifier.fillMaxSize()) {
-                    if (words != null && !saysAnswer) Text(answerText(words), Modifier.padding(start = 98.dp, end = 24.dp, bottom = 10.dp).testTag("said"),
+                    if (words != null && !saysAnswer) Text(stripMarkdown(answerText(words)), Modifier.padding(start = 98.dp, end = 24.dp, bottom = 10.dp).testTag("said"),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), color = P.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.weight(1f)) { ScreenBody({ feed?.frame }) }
-                    NextStep("Do it myself", onDoItMyself, tag = "do_it_myself")
+                    // his turn waits on the owner's hands: Done tells him they're done (as a hand-over does)
+                    NextStep("Do it myself", onTakeOver, tag = "do_it_myself")
                 }
                 failed != null -> failRest?.let { FailedBody(it) }
+                appBehind != null -> KitChip("Back to " + appBehind.ifBlank { "the app" }, { backToApp = true },
+                    Modifier.padding(start = 20.dp), tag = "back_to_app")
                 // working with no app on his screen: the page is his steps as he goes
                 live && steps != null && steps.lines.isNotEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = 28.dp, end = 24.dp, top = 6.dp).testTag("live_steps")) { StepsList(steps.lines, live = true) }
@@ -253,7 +265,7 @@ fun TurnScreen(
                 NextStep("Open Setup", onSetup, tag = "status_setup")
                 NextStep("Try again", onRetry, quiet = true, tag = "retry")
             } else NextStep("Try again", onRetry, tag = "retry")
-        } else if (stopped) NextStep("Try again", onRetry, tag = "retry")
+        } else if (stopped) NextStep("Try again", onRetry, quiet = true, tag = "retry")  // (the owner chose to stop: not a call to action)
     }
     }
     if (stepsOpen && steps != null) StepsSheet(steps, live) { stepsOpen = false }
@@ -355,7 +367,7 @@ private fun Headline(
         else -> failWords ?: own ?: said ?: when {
             page != null -> page.ifBlank { "Your turn" }
             outcome == Outcome.FAILED -> "That didn't work"
-            outcome == Outcome.STOPPED -> "Stopped"
+            outcome == Outcome.STOPPED -> "Okay, I stopped."
             outcome == Outcome.ASKS -> "Your turn"
             else -> "Here you go"
         }

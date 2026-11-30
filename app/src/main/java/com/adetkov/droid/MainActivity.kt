@@ -227,6 +227,12 @@ private fun Root(request: Request?, modifier: Modifier) {
     DisposableEffect(chatPages) { onDispose { chatPages.clear() } }
 
     SideEffect { app.openChat = if (watching) null else convId }
+    // a chat opened: its answer's notification has been seen (also as Droid comes back on it)
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val resumedNow by life.currentStateFlow.collectAsState()
+    LaunchedEffect(convId, resumedNow.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+        if (resumedNow.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) convId?.let { clearAnswerNote(ctx, it) }
+    }
     LaunchedEffect(runningMap) { stopping = stopping.filter { (id, at) -> runningMap[id]?.started == at } }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -570,7 +576,8 @@ private fun Root(request: Request?, modifier: Modifier) {
                         }
                     }
                     // The bar, except while Dash's screen is in the owner's hands (it has its own: Keyboard, Done, Back)
-                    if (!watching) Composer(
+                    // (not while searching: the search field has the keyboard, and one box at a time)
+                    if (!watching && query == null) Composer(
                         text = draft, onText = {
                             if (voice.listening) voice.cancel()  // typing takes over from the voice
                             if (draft.isBlank() && it.isNotBlank()) app.runner.prewarm(convId)  // the agent starts up while the user types

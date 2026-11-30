@@ -162,7 +162,8 @@ fun presentPage(ctx: Context, conv: String, pageId: String) {
     when (info.where) {
         "full" -> if (app.resumed || canOverlay(ctx)) main.post { ctx.startActivity(pageIntent(ctx, conv, pageId)) } else note("Tap to open it", "page:$pageId")
         "float" -> if (canOverlay(ctx)) main.post { FloatPage.show(ctx, conv, pageId) } else note("Tap to open it", "page:$pageId")
-        else -> if (info.wait && !app.isVisible(conv)) note("Droid is waiting for your answer", "chat:")
+        // (not over Droid itself: its home lists it under Needs you, and the chat shows it)
+        else -> if (info.wait && !app.resumed) note("Droid is waiting for your answer", "chat:")
     }
 }
 

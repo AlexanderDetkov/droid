@@ -117,7 +117,7 @@ object Notify {
         val ch = when (o.optString("level")) { "quiet" -> CH_QUIET; "urgent" -> CH_URGENT; else -> CH }
         val feel = o.optString("feel").takeIf { it.isNotEmpty() }?.let(Feel::of) ?: lastMood(c.messages)?.feel ?: Feel.IDLE
         val d = ctx.resources.displayMetrics.density
-        val title = o.optString("title").ifEmpty { c.title }
+        val title = o.optString("title").ifEmpty { appName(c) }
         val text = o.optString("text")
         val ongoing = o.optBoolean("ongoing")
         val posted = System.currentTimeMillis()
@@ -144,7 +144,8 @@ object Notify {
             .setContentIntent(pi(-1, "tap", page(o.optString("tap").ifEmpty { "chat:" })))
             .setDeleteIntent(pi(-2, SWIPED, ""))
         if (text.isNotEmpty()) b.setContentText(text.replace(Regex("\\s+"), " "))
-        b.setSubText(appName(c))  // the app it's from, as its header says (Dash's look says whose turn it is)
+        // the app it's from, as its header says (Dash's look says whose turn it is): not when that's its title already
+        if (title != appName(c)) b.setSubText(appName(c))
         val image = o.optString("imageFile").takeIf { it.isNotEmpty() }?.let { picture(it) }
         if (image != null) b.setStyle(Notification.BigPictureStyle().bigPicture(image).apply { if (text.isNotEmpty()) setSummaryText(text) })
         else if (text.isNotEmpty()) b.setStyle(Notification.BigTextStyle().bigText(text))

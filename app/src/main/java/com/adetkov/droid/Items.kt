@@ -177,16 +177,22 @@ private fun tileOf(c: Conv, working: Boolean, aside: Boolean): AppTile {
     val outcome = lastOutcome(c.messages, working)
     // a turn that couldn't finish keeps no words it was given on the way: the list says what the chat says
     val mood = lastMood(c.messages).takeIf { outcome != Outcome.FAILED }
-    val calls = !working && !aside && (outcome == Outcome.ASKS || mood?.calls == true)
+    // at work but waiting on the owner's answer to its page (droid show --wait): the owner's turn, as the chat says
+    val waits = if (working) waitingPage(c.messages, true) else null
+    val calls = !aside && (waits != null || !working && (outcome == Outcome.ASKS || mood?.calls == true))
     val failed = outcome == Outcome.FAILED
     val words = when {
+        waits != null -> mood?.words?.takeIf { it.isNotBlank() } ?: PageInfo.of(waits).title.ifBlank { "Waiting for your answer" }
         working -> latestStep(c.messages) ?: "Getting started"
         mood != null && mood.words.isNotBlank() -> mood.words
         failed -> "Couldn't finish"
-        else -> ""
+        outcome == Outcome.STOPPED -> "Stopped"
+        // an answer in words, with none for Dash: its first line
+        else -> c.messages.lastOrNull { it.kind == Kind.AGENT }?.let { stripMarkdown(answerText(it.text)).lineSequence().firstOrNull { l -> l.isNotBlank() } }
+            ?.trim()?.take(120).orEmpty()
     }
-    val feel = when { working -> Feel.THINKING; mood != null -> mood.feel; calls -> Feel.NEEDS_YOU; failed -> Feel.CONFUSED; else -> Feel.CONTENT }
-    return AppTile(c.id, appName(c), words, feel, calls, working, c.updatedAt, aside, c.app)
+    val feel = when { waits != null -> Feel.NEEDS_YOU; working -> Feel.THINKING; mood != null -> mood.feel; calls -> Feel.NEEDS_YOU; failed -> Feel.CONFUSED; else -> Feel.CONTENT }
+    return AppTile(c.id, appName(c), words, feel, calls, working && waits == null, c.updatedAt, aside, c.app)
 }
 
 /** How the agent last set Dash in the last turn, if it did. */

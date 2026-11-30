@@ -68,6 +68,10 @@ fun deleteChat(ctx: Context, convId: String) {
 
 private fun nid(id: String) = id.hashCode() and 0x3fffffff
 
+/** Takes away chat [id]'s answer notification: the owner has the chat open, so it's been seen. */
+fun clearAnswerNote(ctx: android.content.Context, id: String) =
+    ctx.getSystemService(android.app.NotificationManager::class.java).cancel(nid(id) + 1)
+
 /** Sends the chat's last request again, as [startTask] does. */
 fun retryTask(ctx: Context, convId: String) {
     val turn = (ctx.applicationContext as DroidApp).runner.retry(convId) ?: return
@@ -218,7 +222,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(true, app.runner.doing.value[id], null, waiting = page != null))
             .apply { if (page != null) setSubText("Your turn") }
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { "Droid is waiting for your answer" } } ?: conv?.let { latestStatus(it.messages) } ?: "Working…")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -241,7 +245,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(mood?.feel ?: if (outcome == Outcome.ASKS) Feel.NEEDS_YOU else Feel.IDLE)
             .apply { turnLabel(outcome, mood)?.let { setSubText(it) } }
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText(if (closesAt != null) "Keeping my screen open for your reply, or for you to do it yourself"
                 else "Keeping my screen open while it's yours")
             .setOngoing(true)
@@ -263,7 +267,7 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_RUN)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, lastOutcome(messages, false), lastMood(messages)))
-            .setContentTitle(conv?.title ?: "Droid")
+            .setContentTitle(conv?.let(::appName) ?: "Droid")
             .setContentText("Finishing up…")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -284,9 +288,10 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_DONE)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, outcome, mood))
-            .setSubText(appName(conv))  // the app it's from, in its header
-            // Dash's words are the headline, as in the chat; the request names the chat when he has none
-            .setContentTitle(mood?.words?.takeIf { it.isNotBlank() } ?: conv.title)
+            // Dash's words are the headline, as in the chat, and the app it's from is in its header; without his words,
+            // the app's name is the headline (once: not in the header too)
+            .apply { if (!mood?.words.isNullOrBlank()) setSubText(appName(conv)) }
+            .setContentTitle(mood?.words?.takeIf { it.isNotBlank() } ?: appName(conv))
             .setContentText(plain(text))
             .setStyle(Notification.BigTextStyle().bigText(stripMarkdown(text)))
             .setAutoCancel(true)
