@@ -260,12 +260,13 @@ class RunnerTest {
         val backend = MultiBackend()
         val store = store()
         lateinit var runner: Runner
-        lateinit var id: String
-        // Asking whether an app is on the screen takes a moment: the owner taps Stop then.
-        runner = Runner(store, backend, holdFor = 60_000, inUse = { _, _ -> runner.stop(id); true })
-        id = runner.send(null, "one")!!
+        val id = java.util.concurrent.CompletableFuture<String>()
+        // Asking whether an app is on the screen takes a moment: the owner taps Stop then. (On a busy machine the answer
+        // can land before send returns the chat's id: it waits for it.)
+        runner = Runner(store, backend, holdFor = 60_000, inUse = { _, _ -> runner.stop(id.get(5, java.util.concurrent.TimeUnit.SECONDS)); true })
+        id.complete(runner.send(null, "one")!!)
         until("screen closed") { runner.screens.value.isEmpty() }
-        assertEquals(listOf(Kind.USER, Kind.AGENT), store.get(id)!!.messages.map { it.kind })  // not marked Stopped
+        assertEquals(listOf(Kind.USER, Kind.AGENT), store.get(id.get())!!.messages.map { it.kind })  // not marked Stopped
     }
 
     @Test fun stoppingAHeldScreenClosesItWithoutStopped() {
