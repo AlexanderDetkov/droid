@@ -89,6 +89,8 @@
             android:name=".PageActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
             android:windowSoftInputMode="adjustResize" />
         <!-- Long-press power: Android's assistant session opens the panel above and passes on a screenshot. -->
         <service
