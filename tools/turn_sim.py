@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""Offline, frame-by-frame simulator of Droid's end-of-turn loop (Voice.kt Session.run + judge, Turn.kt readsFinished)
-with the real models in the loop: Silero VAD (sherpa-onnx's silero_vad.onnx, the one the app downloads, run per 512
-window with its state carried, like vad.compute(frame)), Smart Turn v3.2 (Pipecat's inference.py features) and Parakeet
-Unified EN 0.6B int8 (sherpa-onnx, greedy). Public data only: SLURP (900 real recordings) and LibriSpeech test-clean
-(300 utterances >= 8 s, seed 0), each clean and through a simulated Bluetooth headset channel; 3 s of digital silence is
-appended to every clip so the true end is always reachable (2.5 s is the longest wait).
+"""Offline, frame-by-frame simulator of Droid's end-of-turn loop (Voice.kt Session.run + judge, Turn.kt readsFinished and
+trailsOff) with the real models in the loop: Silero VAD (per 512-sample window with its state carried, as Speech.kt's
+Detector runs it: v4 as sherpa-onnx exports it, or v5/v6.x with the 64 samples before each window), Smart Turn v3.2
+(Pipecat's inference.py features) and Parakeet Unified EN 0.6B int8 (sherpa-onnx, greedy). Public data only: SLURP (900
+real recordings) and LibriSpeech test-clean (300 utterances >= 8 s, seed 0), each clean and through two simulated
+Bluetooth headset channels (narrowband and wideband); 3 s of digital silence is appended to every clip so the true end is
+always reachable (2.5 s is the longest wait).
 
 Needs tools/asr_eval.py's data and Parakeet model (its `prepare`), Smart Turn's ONNX in
-~/.cache/droid-turn-eval/downloads/smart-turn-model, and sherpa-onnx's
-https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx in $TURN_SIM_DIR/dl. A venv with
-numpy, onnxruntime, sherpa-onnx and transformers. Work and results go in $TURN_SIM_DIR (~/.cache/droid-turn-eval/turnsim).
+~/.cache/droid-turn-eval/downloads/smart-turn-model, and the Silero files in VADS in $TURN_SIM_DIR/dl (v4:
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx; v6.x: Speech.VAD_URL at that tag).
+A venv with numpy, onnxruntime, sherpa-onnx, soundfile and transformers. Work and results go in $TURN_SIM_DIR
+(~/.cache/droid-turn-eval/turnsim).
 
     PY="$HOME/.cache/droid-turn-eval/venv/bin/python -I"
-    $PY tools/turn_sim.py prep   --jobs 12     # manifest, VAD probabilities, reference speech segments
+    $PY tools/turn_sim.py prep   --jobs 12 --vad v4 v6.3   # manifest, VAD probabilities, reference speech segments
     $PY tools/turn_sim.py judge  --jobs 4 --threads 3   # Smart Turn + Parakeet at every pause the variants can reach (cached)
     $PY tools/turn_sim.py report               # tables + per-clip outcomes in results/
+
+Judging takes about an hour per Silero version. `judge --shard K/N` splits it across machines that start from the same
+judgments.jsonl (with clips.json's paths rewritten for each); append the others' new lines to it afterwards.
 """
 import argparse
 import json
@@ -34,7 +39,13 @@ ASR_DATA = Path("~/.cache/droid-asr-eval/data").expanduser()
 PARAKEET = Path("~/.cache/droid-asr-eval/models/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/"
                 "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming").expanduser()
 SMART_TURN = Path("~/.cache/droid-turn-eval/downloads/smart-turn-model/smart-turn-v3.2-cpu.onnx").expanduser()
-SILERO = SCR / "dl" / "silero_vad.onnx"  # sha256 9e2449e1...cbb1fd6, sherpa-onnx asr-models/silero_vad.onnx (Silero v4)
+# Silero VAD versions, files in $TURN_SIM_DIR/dl; a variant picks one with "vad" (v4 if none)
+VADS = {
+    "v4": "silero_vad.onnx",         # sha256 9e2449e1...cbb1fd6, sherpa-onnx asr-models/silero_vad.onnx
+    "v5": "silero_vad_v5.onnx",      # sherpa-onnx asr-models/silero_vad_v5.onnx
+    "v6.2": "silero_vad_v6.2.onnx",  # snakers4/silero-vad at tag v6.2, src/silero_vad/data/silero_vad.onnx
+    "v6.3": "silero_vad_v6.3.onnx",  # the same at tag v6.3 (sha256 f6f4407b...c4b09b31)
+}
 
 # ---- Voice.kt constants (samples at 16 kHz) ----
 SR, WIN = 16000, 512
@@ -47,7 +58,7 @@ APPEND = 3 * SR
 CUT_SPEECH = int(0.150 * SR)  # more reference speech than this after the stop = cut off
 
 SETS = ("slurp", "libri")
-CONDS = ("clean", "bt")
+CONDS = ("clean", "bt", "wb")
 
 
 # ------------------------------------------------------------------------------------------------ transcript rule
@@ -60,6 +71,23 @@ is are was were am be been being have has had do does did will would can could s
 i we you he she they it's i'm i'd i'll we're you're there's what's which who whom whose
 just very""".split())
 WORD = re.compile(r"[\w'%$]+", re.ASCII)  # Java's \w is ASCII-only
+
+
+UNFINISHED = set("""and but so or because cause nor if when while although though unless until whereas
+um uh er erm ah eh hmm hm mm uhm
+the a an my your his her its our their some any each every
+to of for with from about into onto than via""".split())
+
+
+def trails_off(text, words=UNFINISHED):
+    """Turn.kt trailsOff: the transcript stops where a sentence can't end (on one of [words], or a colon or an ellipsis)."""
+    t = text.strip().rstrip(" \"'”’)")
+    if not t:
+        return False
+    if t.endswith(("...", "…", ":")):
+        return True
+    w = WORD.findall(t.lower())
+    return t[-1] != "?" and bool(w) and w[-1] in words
 
 
 def reads_finished(text, stop=True):
@@ -114,6 +142,7 @@ def fir_lowpass(cut, taps=255):
 
 
 LP = fir_lowpass(3700.0)
+LP_WB = fir_lowpass(7000.0)
 GATE_BELOW_DB, GATE_ATTEN_DB, GATE_BLOCK = 30.0, 20.0, 160  # 10 ms blocks
 
 
@@ -125,7 +154,17 @@ def bluetooth(x):
     y = np.convolve(x.astype(np.float64), LP, mode="same")[::2]          # 8 kHz
     up = np.zeros(len(y) * 2)
     up[::2] = y
-    z = (np.convolve(up, LP, mode="same") * 2)[: len(x)]
+    return gate((np.convolve(up, LP, mode="same") * 2)[: len(x)])
+
+
+def wideband(x):
+    """A wideband Bluetooth headset mic (HFP's mSBC, 16 kHz, as AirPods negotiate with a Pixel): band-limited to 7 kHz,
+    with the same noise gate as [bluetooth]."""
+    return gate(np.convolve(x.astype(np.float64), LP_WB, mode="same"))
+
+
+def gate(z):
+    """The headset's noise gate (see [bluetooth])."""
     nb = len(z) // GATE_BLOCK
     if nb > 3:
         blocks = z[: nb * GATE_BLOCK].reshape(nb, GATE_BLOCK)
@@ -145,6 +184,8 @@ def load(clip, cond):
     x = np.ascontiguousarray(x.mean(axis=1), dtype=np.float32)
     if cond == "bt":
         x = bluetooth(x)
+    elif cond == "wb":
+        x = wideband(x)
     return np.concatenate([x, np.zeros(APPEND, np.float32)]), len(x)
 
 
@@ -162,25 +203,50 @@ def zslice(x, a, b):
 _m = {}
 
 
-def silero():
-    if "vad" not in _m:
+def silero(model):
+    if model not in _m:
         import onnxruntime as ort
         so = ort.SessionOptions()
         so.intra_op_num_threads = so.inter_op_num_threads = 1
-        _m["vad"] = ort.InferenceSession(str(SILERO), so, providers=["CPUExecutionProvider"])
-    return _m["vad"]
+        _m[model] = ort.InferenceSession(str(SCR / "dl" / VADS[model]), so, providers=["CPUExecutionProvider"])
+    return _m[model]
 
 
-def vad_probs(x):
-    """Silero probability per 512-sample window, state carried across windows (sherpa-onnx Vad.compute)."""
-    s = silero()
-    h = np.zeros((2, 1, 64), np.float32)
-    c = np.zeros((2, 1, 64), np.float32)
+CONTEXT = 64  # from v5 on, each window goes in after the 64 samples before it (sherpa-onnx's window for v5: 576)
+
+
+def vad_probs(x, model="v4"):
+    """Silero probability per 512-sample window, state carried across windows (sherpa-onnx Vad.compute; from v5 on with
+    the previous window's last 64 samples in front, as Speech.kt's Detector calls it)."""
+    s = silero(model)
     n = len(x) // WIN
     out = np.empty(n, np.float32)
+    if model == "v4":
+        h = np.zeros((2, 1, 64), np.float32)
+        c = np.zeros((2, 1, 64), np.float32)
+        for k in range(n):
+            p, h, c = s.run(None, {"x": x[None, k * WIN:(k + 1) * WIN], "h": h, "c": c})
+            out[k] = p[0, 0]
+        return out
+    state = np.zeros((2, 1, 128), np.float32)
+    sr = np.array(SR, np.int64)
+    xx = np.concatenate([np.zeros(CONTEXT, np.float32), x])
     for k in range(n):
-        p, h, c = s.run(None, {"x": x[None, k * WIN:(k + 1) * WIN], "h": h, "c": c})
+        p, state = s.run(None, {"input": xx[None, k * WIN:(k + 1) * WIN + CONTEXT], "state": state, "sr": sr})
         out[k] = p[0, 0]
+    return out
+
+
+def vad_file(model):
+    return WORK / ("vad.npz" if model == "v4" else f"vad-{model}.npz")
+
+
+def load_vad(models):
+    """{(model, "cond|set|id"): window probabilities} for these Silero versions."""
+    out = {}
+    for m in models:
+        z = np.load(vad_file(m))
+        out.update({(m, k): z[k] for k in z.files})
     return out
 
 
@@ -242,33 +308,45 @@ def parakeet(audio):
 
 # ------------------------------------------------------------------------------------------------ prep
 
-def _prep_one(clip):
+def _prep_one(task):
+    clip, todo = task
     out = {}
-    for cond in CONDS:
+    for cond in {c for _, c in todo}:
         x, n = load(clip, cond)
-        out[cond] = vad_probs(x)
+        for model in [m for m, c in todo if c == cond]:
+            out[(model, cond)] = vad_probs(x, model)
     return clip["set"], clip["id"], out
 
 
+def refs_file(model):
+    return WORK / ("refs.json" if model == "v4" else f"refs-{model}.json")
+
+
 def prep(args):
+    """Window probabilities of each Silero version on each channel (vad.npz for v4, vad-<version>.npz), and the
+    reference speech segments from each version on the clean audio (refs.json for v4, refs-<version>.json)."""
     clips = manifest()
-    f = WORK / "vad.npz"
-    if f.exists():
-        print("VAD probabilities already there")
-        return
-    probs = {}
+    have = {}
+    for m in args.vad:
+        have[m] = {k: v for k, v in np.load(vad_file(m)).items()} if vad_file(m).exists() else {}
+    todo = [(m, c) for m in args.vad for c in CONDS if f"{c}|{clips[0]['set']}|{clips[0]['id']}" not in have[m]]
     t0 = time.time()
-    with ProcessPoolExecutor(args.jobs) as ex:
-        for i, (s, cid, out) in enumerate(ex.map(_prep_one, clips, chunksize=4)):
-            for cond, p in out.items():
-                probs[f"{cond}|{s}|{cid}"] = p
-            if (i + 1) % 200 == 0:
-                print(f"vad {i + 1}/{len(clips)} {time.time() - t0:.0f} s", flush=True)
-    np.savez_compressed(f, **probs)
-    refs = {}
-    for c in clips:
-        refs[f"{c['set']}|{c['id']}"] = ref_segments(probs[f"clean|{c['set']}|{c['id']}"])
-    (WORK / "refs.json").write_text(json.dumps(refs))
+    if todo:
+        print(f"VAD probabilities to compute: {todo}", flush=True)
+        with ProcessPoolExecutor(args.jobs) as ex:
+            for i, (s, cid, out) in enumerate(ex.map(_prep_one, [(c, todo) for c in clips], chunksize=4)):
+                for (m, cond), p in out.items():
+                    have[m][f"{cond}|{s}|{cid}"] = p
+                if (i + 1) % 200 == 0:
+                    print(f"vad {i + 1}/{len(clips)} {time.time() - t0:.0f} s", flush=True)
+        for m in {m for m, _ in todo}:
+            np.savez_compressed(vad_file(m), **have[m])
+    else:
+        print("VAD probabilities already there")
+    for m in args.vad:
+        if not refs_file(m).exists():
+            refs = {f"{c['set']}|{c['id']}": ref_segments(have[m][f"clean|{c['set']}|{c['id']}"]) for c in clips}
+            refs_file(m).write_text(json.dumps(refs))
     print(f"prep done in {time.time() - t0:.0f} s")
 
 
@@ -281,6 +359,8 @@ def judge_rule(p, text, v):
     sounds = p > 0.5
     reads = reads_finished(text) if text is not None else None
     sure = v.get("sure", True) and p > SURE and text is not None and reads_finished(text, stop=False)
+    if v.get("trail") and text is not None and trails_off(text, TRAILING if v["trail"] == "all" else UNFINISHED):
+        return LONG_SILENCE, "trail"  # stopped where a sentence can't: whatever it sounds like, more is coming
     if p > v.get("fast_st", 0.5) and (reads is True or sure):
         return v.get("fast", PAUSE), ("reads" if reads else "sure")
     if not sounds and reads is not True:
@@ -293,9 +373,9 @@ def simulate(probs, v, L, J, enum=None):
     pause after speech ending at `last`, on audio heard up to `pos`; it takes effect at the end of the first frame at
     or past ask time + L (so the stop comes a frame later, as on the Pixel: judged in 322 ms -> over after 608 ms).
     With enum set, never stops and appends every (first, last, pos) it could ask about.
-    Variant keys: hyst (VAD hysteresis down to neg), fast (silence for the both-say-finished end), sure, confirm (silence at which a fast verdict is asked again and must repeat), long_fast ((speech length,
+    Variant keys: vad (Silero version, see VADS), prob (its speech threshold), hyst (VAD hysteresis down to neg), fast (silence for the both-say-finished end), sure, confirm (silence at which a fast verdict is asked again and must repeat), long_fast ((speech length,
     fast silence) for longer requests), fast_st (Smart Turn threshold for the fast end), min_fast_speech (no fast end before this much speech)."""
-    hyst, neg = v.get("hyst", False), v.get("neg", 0.35)
+    hyst, neg, thr = v.get("hyst", False), v.get("neg", 0.35), v.get("prob", SPEECH_PROB)
     confirm = v.get("confirm")
     speech_frames, first, last, in_speech, judged = 0, -1, 0, False, -1
     pending = None  # verdict on its way: (spoke, ready_at, enough, path, p, text, stage)
@@ -324,7 +404,7 @@ def simulate(probs, v, L, J, enum=None):
     for k in range(n):
         size = (k + 1) * WIN
         pr = probs[k]
-        in_speech = pr > SPEECH_PROB or (hyst and in_speech and pr >= neg)
+        in_speech = pr > thr or (hyst and in_speech and pr >= neg)
         if in_speech:
             speech_frames += 1
             if first < 0:
@@ -384,6 +464,16 @@ BASE = {
     "V1+V3": dict(hyst=True, sure=False),
     "V1+V3+V2a": dict(hyst=True, sure=False, fast=int(0.5 * S)),
     "V1+V3+V2b": dict(hyst=True, sure=False, fast=int(0.7 * S)),
+    # the app since 2026-11-25 (V2c) with each newer Silero
+    "V2c v5": dict(vad="v5", fast=int(0.9 * S)),
+    "V2c v6.2": dict(vad="v6.2", fast=int(0.9 * S)),
+    "V2c v6.3": dict(vad="v6.3", fast=int(0.9 * S)),
+    # and a transcript that stops where no sentence can waits the long silence, whatever Smart Turn says (the app since
+    # 2026-11-29: V2c v6.2 trail)
+    "V2c trail": dict(fast=int(0.9 * S), trail="unfinished"),
+    "V2c trail-all": dict(fast=int(0.9 * S), trail="all"),
+    **{f"V2c {m} trail": dict(vad=m, fast=int(0.9 * S), trail="unfinished") for m in ("v5", "v6.2", "v6.3")},
+    **{f"V2_1.0 {m}": dict(vad=m, fast=int(1.0 * S)) for m in ("v5", "v6.2", "v6.3")},
 }
 
 
@@ -395,11 +485,17 @@ def variants():
 
 
 def needed_vad_modes(vs):
+    """The ways the variants hear speech (Silero version, threshold, hysteresis): each has its own pauses to judge."""
     modes = {}
     for name, v in vs.items():
-        key = (v.get("hyst", False), v.get("neg", 0.35) if v.get("hyst") else None, v.get("confirm"))
-        modes.setdefault(key, v)
+        key = (v.get("vad", "v4"), v.get("prob", SPEECH_PROB), v.get("hyst", False),
+               v.get("neg", 0.35) if v.get("hyst") else None)
+        modes.setdefault(key, {k: v[k] for k in ("vad", "prob", "hyst", "neg") if k in v})
     return list(modes.values())
+
+
+def pick(vs, only):
+    return {k: vs[k] for k in only} if only else vs
 
 
 # ------------------------------------------------------------------------------------------------ judgments cache
@@ -434,24 +530,26 @@ def _judge_clip(task):
 
 def judge(args):
     clips = manifest()
-    vad = np.load(WORK / "vad.npz")
     cache = load_cache()
-    vs = variants()
+    vs = pick(variants(), args.only)
+    vad = load_vad({v.get("vad", "v4") for v in vs.values()})
     tasks = []
     total = 0
     for clip in clips:
         if args.sets and clip["set"] not in args.sets:
             continue
-        for cond in CONDS:
-            probs = vad[f"{cond}|{clip['set']}|{clip['id']}"]
+        for cond in args.conds or CONDS:
+            if not SUBSETS[(clip["set"], cond)](clip):  # not in the report (SLURP far-field through a headset)
+                continue
             keys = set()
-            for v in needed_vad_modes(vs):
+            for mode in needed_vad_modes(vs):
                 enum = []
-                simulate(probs, v.get("hyst") and {"hyst": True, "neg": v.get("neg", 0.35)} or {}, 0, None, enum=enum)
+                simulate(vad[(mode.get("vad", "v4"), f"{cond}|{clip['set']}|{clip['id']}")], mode, 0, None, enum=enum)
                 keys.update(enum)
             for v in vs.values():
                 if not v.get("confirm"):
                     continue
+                probs = vad[(v.get("vad", "v4"), f"{cond}|{clip['set']}|{clip['id']}")]
                 # second looks: only after a fast first verdict; a missing one counts as a veto, so the loop goes on
                 # to every later pause and the set is complete
                 pre = f"{cond}|{clip['set']}|{clip['id']}"
@@ -474,6 +572,10 @@ def judge(args):
         return
     # long clips first, so the pool ends evenly
     tasks.sort(key=lambda t: -sum(k[2] - k[0] for k in t[2]))
+    if args.shard:  # this machine's share, of machines that start from the same cache (append the others' lines after)
+        k, n = map(int, args.shard.split("/"))
+        tasks = tasks[k::n]
+        print(f"shard {k}/{n}: {sum(len(t[2]) for t in tasks)} judgments in {len(tasks)} clip tasks", flush=True)
     t0 = time.time()
     done = 0
     with open(cache_path(), "a") as f, ProcessPoolExecutor(args.jobs, initializer=init_judge, initargs=(args.threads,)) as ex:
@@ -517,14 +619,16 @@ def run_all(vs, L, clips, vad, refs, cache, conds=CONDS):
     rows = {}
     for cond in conds:
         for clip in clips:
+            if not SUBSETS[(clip["set"], cond)](clip):  # not judged (see judge)
+                continue
             ck = f"{clip['set']}|{clip['id']}"
-            probs = vad[f"{cond}|{ck}"]
             segs = refs[ck]
 
             def J(first, last, pos, _p=f"{cond}|{ck}"):
                 return cache[f"{_p}|{first}|{last}|{pos}"]
 
             for name, v in vs.items():
+                probs = vad[(v.get("vad", "v4"), f"{cond}|{ck}")]
                 res = simulate(probs, v, L, J)
                 cut, lat, after = outcome(res, segs, len(probs))
                 r = dict(res, cut=cut, lat=lat, after=after)
@@ -536,14 +640,15 @@ def run_all(vs, L, clips, vad, refs, cache, conds=CONDS):
 
 SUBSETS = {  # (set, condition) -> which clips; a Bluetooth headset is close-talking, so SLURP far-field is left out of bt
     ("slurp", "clean"): lambda c: True, ("slurp", "bt"): lambda c: c["mic"] == "headset",
-    ("libri", "clean"): lambda c: True, ("libri", "bt"): lambda c: True,
+    ("slurp", "wb"): lambda c: c["mic"] == "headset",
+    ("libri", "clean"): lambda c: True, ("libri", "bt"): lambda c: True, ("libri", "wb"): lambda c: True,
 }
 
 
 def table(rows, vs, clips, cond, s, L):
     keep = SUBSETS[(s, cond)]
     ids = [c["id"] for c in clips if c["set"] == s and keep(c)]
-    label = f"{s} headset recordings" if (s, cond) == ("slurp", "bt") else s
+    label = f"{s} headset recordings" if s == "slurp" and cond != "clean" else s
     lines = [f"\n### {label} / {cond}, L = {L * 1000 // SR} ms ({len(ids)} clips)\n",
              "| variant | cut off | median latency | mean latency | p90 latency | fast-path ends | never heard |",
              "|---|---|---|---|---|---|---|"]
@@ -558,43 +663,46 @@ def table(rows, vs, clips, cond, s, L):
     return lines
 
 
-NOTES = """Frame-by-frame replay of Voice.kt's loop (32 ms Silero v4 windows; pause judged at 256 ms of silence by Smart Turn
+NOTES = """Frame-by-frame replay of Voice.kt's loop (32 ms Silero windows, v4 unless the variant names another; pause judged at 256 ms of silence by Smart Turn
 v3.2 + Parakeet Unified 0.6B int8; the verdict takes effect L after the pause, the stop a frame later; any speech frame
 resets). Public data only: SLURP test (900 real recordings, headset + far-field) and 300 LibriSpeech test-clean
 utterances >= 8 s (seed 0; read multi-sentence passages: a stand-in for a long spoken request). bt = the same audio
 band-limited to < 4 kHz, decimated to 8 kHz and back (CVSD/SCO-like narrowband) plus a noise gate (10 ms blocks > 30 dB
-under the clip's loud speech attenuated 20 dB); SLURP far-field is left out of bt (a headset mic is close-talking).
+under the clip's loud speech attenuated 20 dB); wb = band-limited to 7 kHz (mSBC-like wideband, HFP's 16 kHz link when the
+headset and phone both support it) plus the same gate; SLURP far-field is left out of bt and wb (a headset mic is
+close-talking).
 3 s of digital silence appended to every clip. Truth: Silero's get_speech_timestamps (0.5/0.35, min silence 100 ms) on
-the clean clip. Cut off = more than 150 ms of that reference speech after the stop; latency = stop minus the reference
+the clean clip, by the --ref version (v4 unless named). Cut off = more than 150 ms of that reference speech after the stop; latency = stop minus the reference
 end, over clips not cut off and heard; never heard = the VAD never found 8 speech frames (Droid says nothing was heard).
 
-Variants: V0 = the app now. V1 = VAD hysteresis (speech continues while p >= 0.35). V2a/V2b/V2_0.8/V2c/V2_1.0 = the
+Variants: V0 = the app before 2026-11-25; V2c = the app from then (0.9 s); V2c v6.2 trail = the app since 2026-11-29; a
+variant with a version in its name runs that Silero version (see VADS). V1 = VAD hysteresis (speech continues while p >= 0.35). V2a/V2b/V2_0.8/V2c/V2_1.0 = the
 both-say-finished end needs 0.5/0.7/0.8/0.9/1.0 s of silence (V2a is V0 at L = 320 ms: the verdict only lands at
 ~0.58 s). V3 = no `sure` path. long3s:0.9 = 0.9 s only after 3 s of speech. st0.8 = Smart Turn > 0.8 for the fast end.
 again0.6 = a fast verdict is asked again at 0.6 s of silence (new transcript + Smart Turn) and must repeat, ending L
-later; +grew = and vetoed if that transcript has more words than the first.
+later; +grew = and vetoed if that transcript has more words than the first. trail = a transcript that stops where no
+sentence can (Turn.kt trailsOff) waits the long silence whatever Smart Turn says; trail-all = the same on any of
+readsFinished's words.
 """
 
 
 def report(args):
     clips = manifest()
-    vad = np.load(WORK / "vad.npz")
-    vad = {k: vad[k] for k in vad.files}
-    refs = json.loads((WORK / "refs.json").read_text())
+    refs = json.loads(refs_file(args.ref).read_text())
     cache = load_cache()
-    vs = variants()
-    if args.only:
-        vs = {k: vs[k] for k in args.only}
+    vs = pick(variants(), args.only)
+    vad = load_vad({v.get("vad", "v4") for v in vs.values()})
     RESULTS.mkdir(exist_ok=True)
-    out = ["# Droid end-of-turn simulation", "", NOTES]
+    conds = args.conds or CONDS
+    out = ["# Droid end-of-turn simulation", "", NOTES, f"Reference speech: Silero {args.ref} on the clean clips."]
     allrows = {}
     for Lms in args.L:
         L = Lms * SR // 1000
         names = vs if Lms == args.L[0] else {k: vs[k] for k in vs if k in args.at_slow}
-        rows = run_all(names, L, clips, vad, refs, cache)
+        rows = run_all(names, L, clips, vad, refs, cache, conds)
         allrows[Lms] = rows
         for s in SETS:
-            for cond in CONDS:
+            for cond in conds:
                 out += table(rows, names, clips, cond, s, L)
     # cut-off sources for V0 (and any --why variants) at the first L
     rows = allrows[args.L[0]]
@@ -607,7 +715,7 @@ def report(args):
                 "| set / channel | cut off | VAD drop: reads | VAD drop: sure | VAD drop: wait | real pause: reads | real pause: sure | real pause: wait | median real pause |",
                 "|---|---|---|---|---|---|---|---|---|"]
         for s in SETS:
-            for cond in CONDS:
+            for cond in conds:
                 rs = [r for k, r in rows.items() if k[0] == cond and k[1] == s and k[3] == name and r["cut"]
                       and r["why"] not in ("nothing", "eof") and SUBSETS[(s, cond)](byid[(s, k[2])])]
                 cnt = {}
@@ -620,13 +728,13 @@ def report(args):
                 med = f"{np.median(gaps):.2f} s" if gaps else "-"
                 out.append(f"| {s} / {cond} | {len(rs)} | " + " | ".join(cells) + f" | {med} |")
     # per-clip outcomes
-    with open(RESULTS / "outcomes.jsonl", "w") as f:
+    with open(RESULTS / f"{args.name}-outcomes.jsonl", "w") as f:
         for Lms, rows in allrows.items():
             for (cond, s, cid, name), r in rows.items():
                 rr = {k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()}
                 f.write(json.dumps(dict(L_ms=Lms, cond=cond, set=s, id=cid, variant=name, ref=byid[(s, cid)]["ref"], **rr)) + "\n")
     text = "\n".join(out) + "\n"
-    (RESULTS / "summary.md").write_text(text)
+    (RESULTS / f"{args.name}.md").write_text(text)
     print(text)
 
 
@@ -635,15 +743,22 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("prep")
     a.add_argument("--jobs", type=int, default=8)
+    a.add_argument("--vad", nargs="+", default=["v4"], choices=list(VADS), help="Silero versions")
     a = sub.add_parser("judge")
     a.add_argument("--jobs", type=int, default=4)
     a.add_argument("--threads", type=int, default=3)
     a.add_argument("--sets", nargs="*")
+    a.add_argument("--conds", nargs="*", choices=CONDS)
+    a.add_argument("--only", nargs="*", help="variants to judge for (all by default)")
+    a.add_argument("--shard", help="K/N: judge only the Kth of N shares (from 0)")
     a = sub.add_parser("report")
     a.add_argument("--L", type=int, nargs="+", default=[320, 600])
     a.add_argument("--at-slow", nargs="*", default=["V0"])
     a.add_argument("--why", nargs="*", default=["V0"])
     a.add_argument("--only", nargs="*")
+    a.add_argument("--conds", nargs="*", choices=CONDS)
+    a.add_argument("--ref", default="v4", choices=list(VADS), help="the Silero version whose speech on the clean clips is the truth")
+    a.add_argument("--name", default="summary", help="results/<name>.md and <name>-outcomes.jsonl")
     args = ap.parse_args()
     {"prep": prep, "judge": judge, "report": report}[args.cmd](args)
 

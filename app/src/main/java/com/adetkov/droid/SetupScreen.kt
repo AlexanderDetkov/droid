@@ -137,7 +137,7 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                 Line()
                 Step(4, "Voice", when {
                     !s.voice -> "Talk to Droid and hear answers, all on the phone. 860 MB."
-                    !s.voiceCurrent -> "Installed. Better speech-to-text is out: 500 MB"
+                    !s.voiceCurrent -> "Installed. Better speech is out: ${s.voiceUpdateMb} MB"
                     else -> "Installed"
                 }, s.voice, optional = true) {
                     if (s.voice && !s.voiceCurrent) Action("Update", idle) { setup.updateSpeechToText() }

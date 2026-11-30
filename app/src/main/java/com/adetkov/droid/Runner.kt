@@ -55,6 +55,21 @@ internal const val TOOK_OVER = "[I used your hidden screen myself since your las
 internal const val HANDS_ON = "[I'm using your hidden screen myself right now. Leave it alone until I give it back.]"
 internal const val HANDS_OFF = "[I'm done with your hidden screen: it's yours again, and it may have changed.]"
 
+/** How soon the same words again are the last request sent twice (see [repeats]). */
+private const val REPEAT_WITHIN = 10_000L
+
+/**
+ * Whether [text] is chat [c]'s last request again, moments later, with that request still on its way (neither stopped
+ * nor answered since): the same message sent twice, not a new one. The owner's chats had two, 2 s and 5 s apart (the
+ * second without the first's photo); someone who means it again stops the first, or says it after the answer.
+ */
+internal fun repeats(c: Conv, text: String, now: Long = System.currentTimeMillis()): Boolean {
+    val i = c.messages.indexOfLast { it.kind.opensTurn }
+    val last = c.messages.getOrNull(i) ?: return false
+    return last.kind == Kind.USER && last.data == null && last.text.trim() == text.trim() && now - last.ts < REPEAT_WITHIN &&
+        c.messages.drop(i + 1).none { it.kind == Kind.STATUS || it.kind == Kind.AGENT }
+}
+
 /**
  * A chat's run: its process id, and the port and token of its live view, once the run reports them. [started]: when the
  * current request was sent. [closesAt]: when a run that answered will close its screen (null while working or watched).
@@ -249,6 +264,10 @@ class Runner(
              via: String? = null): String? {
         val id = if (convId == null) store.create(text.ifBlank { files.firstOrNull()?.name.orEmpty() }, engine()).id
             else store.get(convId)?.id ?: return null
+        if (!wake && data == null && files.isEmpty() && store.get(id)?.let { repeats(it, text) } == true) {
+            Log.i("Droid", "dropped a repeat of chat=$id's request")
+            return id
+        }
         ownNote -= id  // a new turn: its answer gets its own notification again, unless the agent says otherwise
         // The engine's own command ("/compact") goes as it is: a note after it would be its arguments.
         val command = !wake && data == null && files.isEmpty() && isCommand(text, commands(store.get(id)?.engine ?: engine()))

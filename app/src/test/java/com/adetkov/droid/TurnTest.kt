@@ -51,4 +51,29 @@ class TurnTest {
         assertFalse(readsFinished("Remind me to", stop = false))
         assertFalse(readsFinished("Text Mama that um", stop = false))
     }
+
+    @Test fun aTranscriptTrailsOffWhereNoSentenceEnds() {
+        // fragments the owner's voice requests were sent as
+        assertTrue(trailsOff("Are we able to"))
+        assertTrue(trailsOff("I mean add it also to the"))
+        assertTrue(trailsOff("Hmm."))
+        assertTrue(trailsOff("Turn off the ones that are um"))
+        assertTrue(trailsOff("I called the DMV, here is what they said:"))
+        assertTrue(trailsOff("I was hoping you could maybe..."))
+        // requests that end on one of readsFinished's words
+        assertFalse(trailsOff("Thank you."))
+        assertFalse(trailsOff("Turn the lights on."))
+        assertFalse(trailsOff("Set an alarm for 8 AM"))
+        assertFalse(trailsOff("Who is this for?"))
+        assertFalse(trailsOff(""))
+    }
+
+    @Test fun onlyFillersIsNoRequest() {
+        assertTrue(fillerOnly("Hmm."))
+        assertTrue(fillerOnly("Um, uh..."))
+        assertFalse(fillerOnly("Mm-hmm."))  // yes
+        assertFalse(fillerOnly("Uh-huh"))
+        assertFalse(fillerOnly("Um, call Katie."))
+        assertFalse(fillerOnly(""))
+    }
 }

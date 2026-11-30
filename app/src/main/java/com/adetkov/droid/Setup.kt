@@ -78,8 +78,9 @@ data class SetupState(
     val linux: Boolean = false,
     val signedIn: Boolean = false,
     val voice: Boolean = false,
-    /** Voice has the newest speech-to-text model (else [Setup.updateSpeechToText] offers it). */
+    /** Voice has the newest speech models (else [Setup.updateSpeechToText] offers them, [voiceUpdateMb] MB). */
     val voiceCurrent: Boolean = true,
+    val voiceUpdateMb: Int = 0,
     /** The voice match model. */
     val voiceMatch: Boolean = false,
     /** Droid is the digital assistant, through its [AssistService]. */
@@ -384,12 +385,16 @@ class Setup(private val app: DroidApp) {
     /** On-device speech: Silero VAD, Parakeet Unified EN 0.6B (speech-to-text), Smart Turn, Pocket TTS (voice). About 860 MB. */
     fun downloadVoice() = step("Downloading voice") { fetchVoice(); check() }
 
-    /** Brings speech-to-text up to [Speech.current] (about 500 MB): the newer model and Smart Turn, keeping the rest of the voice. */
+    /**
+     * Brings speech up to [Speech.current], keeping the rest of the voice: the newer speech-to-text model (about 500 MB)
+     * and Smart Turn, and the newer Silero (2 MB), whichever the phone lacks.
+     */
     fun updateSpeechToText() = step("Downloading speech-to-text") {
         val models = app.speech.dir
         if (!models.resolve(Speech.TURN).isFile) fetchTurn(models)
+        if (!models.resolve(Speech.VAD).isFile) fetchVad(models)
         val dir = models.resolve("parakeet")
-        if (!app.speech.current) {
+        if (!models.resolve(Speech.MARKER).let { it.isFile && it.readText().trim() == Speech.ASR }) {
             val tmp = File(dir.path + ".new").apply { deleteRecursively(); mkdirs() }
             try {
                 fetch("$SHERPA/asr-models/${Speech.ASR}.tar.bz2", "Speech-to-text") { untarBz2(it, tmp) }
@@ -416,11 +421,22 @@ class Setup(private val app: DroidApp) {
         }
     }
 
+    /** Silero [Speech.VAD] into [dir], checked against its SHA-256 (voice detectors already running keep theirs). */
+    private fun fetchVad(dir: File, label: String = "Voice detector") {
+        val tmp = File(dir, Speech.VAD + ".new")
+        try {
+            if (download(Speech.VAD_URL, tmp, label) != Speech.VAD_SHA256) throw IOException("Voice detector download is corrupt, try again")
+            if (!tmp.renameTo(File(dir, Speech.VAD))) throw IOException("Could not move the voice detector into place")
+        } finally {
+            tmp.delete()
+        }
+    }
+
     private fun fetchVoice() {
         val dir = app.speech.dir
         val tmp = File(dir.path + ".new").apply { deleteRecursively(); mkdirs() }
         try {
-            download("$SHERPA/asr-models/silero_vad.onnx", File(tmp, "silero_vad.onnx"), "Voice 1/4")
+            fetchVad(tmp, "Voice 1/4")
             fetch("$SHERPA/asr-models/${Speech.ASR}.tar.bz2", "Voice 2/4") { untarBz2(it, File(tmp, "parakeet")) }
             File(tmp, Speech.MARKER).writeText(Speech.ASR)
             fetchTurn(tmp, "Voice 3/4")
@@ -620,7 +636,7 @@ class Setup(private val app: DroidApp) {
         val secureSettings = !helper || app.adb.canToggle || probe(app.adb.grantCommand).let { app.adb.canToggle }
         val reached = { s: SetupState ->
             s.copy(checked = true, root = root, su = su, access = access, paired = app.adb.paired, helper = helper, helperError = helperError,
-                secureSettings = secureSettings, voice = app.speech.installed, voiceCurrent = app.speech.current, voiceMatch = app.voiceMatch.installed, assistant = assistant,
+                secureSettings = secureSettings, voice = app.speech.installed, voiceCurrent = app.speech.current, voiceUpdateMb = app.speech.updateMb, voiceMatch = app.voiceMatch.installed, assistant = assistant,
                 engine = app.prefs.engine.value)
         }
         // Out of reach for now: what the last check found in the Linux stands (see [needed]).
