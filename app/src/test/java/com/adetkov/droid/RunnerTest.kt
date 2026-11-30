@@ -349,6 +349,31 @@ class RunnerTest {
         runner.closeScreens()
     }
 
+    @Test fun theSameRequestSentTwiceAtOnceGoesOnce() {
+        val backend = MultiBackend(go = CountDownLatch(1))
+        val store = store()
+        val runner = Runner(store, backend, holdFor = 60_000)
+        val id = runner.send(null, "Does this look microwave safe?")!!
+        assertEquals(id, runner.send(id, "Does this look microwave safe? "))
+        backend.go.countDown()
+        until("answered") { answered(runner, id) }
+        assertEquals(1, store.get(id)!!.messages.count { it.kind == Kind.USER })
+        assertEquals(listOf(userLine("Does this look microwave safe?")), backend.started[0].writes.toList())
+        runner.closeScreens()
+    }
+
+    @Test fun aRepeatIsOnlyTheSameWordsMomentsLaterWithTheFirstStillOn() {
+        val t = 1_000_000L
+        fun conv(vararg m: Msg) = Conv("c", "t", messages = m.toList(), createdAt = 0)
+        val asked = Msg(Kind.USER, "Call Cady", t)
+        assertTrue(repeats(conv(asked, Msg(Kind.STEP, "Looking", t + 1000)), "Call Cady", t + 2000))
+        assertFalse(repeats(conv(asked), "Call Cady", t + 30_000))  // later: meant again
+        assertFalse(repeats(conv(asked, Msg(Kind.STATUS, "Stopped", t + 1000)), "Call Cady", t + 2000))  // stopped, then asked again
+        assertFalse(repeats(conv(asked, Msg(Kind.AGENT, "Calling her.", t + 1000)), "Call Cady", t + 2000))  // answered
+        assertFalse(repeats(conv(asked), "Call Katie", t + 2000))
+        assertFalse(repeats(conv(Msg(Kind.USER, "Call Cady", t, data = "{}")), "Call Cady", t + 2000))  // that was a page's
+    }
+
     /**
      * Prints [before] after its agent line, then answers each message with "re: " its text; once stdin is closed it
      * exits only when [exit] opens (phone-agent's cleanup).
