@@ -1,4 +1,4 @@
-Apache License 2.0: Droid, Android Jetpack, Kotlin, sherpa-onnx, Material Symbols, Apache Commons
+Apache License 2.0: Android Jetpack, Kotlin, sherpa-onnx, Material Symbols, Apache Commons
 
 Apache Commons Compress
 Copyright 2002-2025 The Apache Software Foundation

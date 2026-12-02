@@ -253,7 +253,7 @@ Pushing a tag such as `v0.9` runs [`release.yml`](../.github/workflows/release.y
 
 Droid is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It installs each agent from its maker and you sign in with your own account.
 
-Droid is Apache-2.0; the app lists all of this under Settings → About, with the full license texts under About → Licenses. Everything below is downloaded at setup rather than shipped, except sherpa-onnx, onnxruntime's C headers and proot, whose exact source is attached to each release:
+Droid is GPL-3.0; the app lists all of this under Settings → About, with the full license texts under About → Licenses. Everything below is downloaded at setup rather than shipped, except sherpa-onnx, onnxruntime's C headers and proot, whose exact source is attached to each release:
 
 - [Claude Code](https://claude.com/claude-code) by Anthropic, under Anthropic's terms; installed from claude.ai.
 - [Alpine Linux](https://alpinelinux.org) minirootfs and packages.

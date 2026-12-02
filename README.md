@@ -107,6 +107,7 @@ Found a problem? [Open an issue](https://github.com/AlexanderDetkov/droid/issues
 
 ## License
 
-Apache-2.0. Droid is an independent project, not affiliated with Anthropic or OpenAI. It installs Claude Code, Codex or
-OpenCode from their makers, and you sign in with your own account. Everything else it uses, and their licenses, is listed
-in the app under Settings → About.
+Droid is free software under the [GNU GPL 3.0](LICENSE): you can use, change and share it, and if you share a changed
+version, you share its source under the same license. It's an independent project, not affiliated with Anthropic or
+OpenAI. It installs Claude Code, Codex or OpenCode from their makers, and you sign in with your own account. Everything
+else it uses, and their licenses, is listed in the app under Settings → About.

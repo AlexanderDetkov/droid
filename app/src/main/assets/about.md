@@ -1,4 +1,4 @@
-Droid runs an AI agent on your phone: Claude Code, Codex or OpenCode. It's free and open source, under the Apache License 2.0. It's an independent project, not affiliated with or endorsed by Anthropic or OpenAI.
+Droid runs an AI agent on your phone: Claude Code, Codex or OpenCode. It's free and open source, under the GNU General Public License 3.0. It's an independent project, not affiliated with or endorsed by Anthropic or OpenAI.
 
 Source, releases and issues: https://github.com/AlexanderDetkov/droid
 
@@ -28,4 +28,4 @@ Source, releases and issues: https://github.com/AlexanderDetkov/droid
 - **NVIDIA TitaNet small** (Apache-2.0, NeMo): voice match.
 - **Kyutai Pocket TTS** in sherpa-onnx's ONNX export, for non-commercial use only: Droid's voice, which imitates its "bria" sample. https://github.com/kyutai-labs/pocket-tts
 
-Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+GNU General Public License 3.0: https://www.gnu.org/licenses/gpl-3.0.html
