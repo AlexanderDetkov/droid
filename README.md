@@ -1,27 +1,36 @@
-<p align="center"><img src="docs/readme/icon.png" width="80" alt=""></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.png">
+    <img src="docs/readme/logo.png" width="252" alt="Droid">
+  </picture>
+</p>
 
-<h1 align="center">Droid</h1>
+<h3 align="center">An AI that uses your apps for you.</h3>
 
-<p align="center">An AI that uses your apps for you.<br>
-Say what you need, and it does the job on your Android phone while you keep using it.</p>
+<p align="center">Say what you need, and it does the job on your Android phone while you keep using it.</p>
 
 <p align="center">
-  <a href="https://github.com/AlexanderDetkov/droid/releases/latest/download/droid-arm64.apk"><b>Download</b></a> ·
+  <a href="https://github.com/AlexanderDetkov/droid/releases/latest/download/droid-arm64.apk"><img src="docs/readme/download.png" width="285" alt="Download for Android"></a>
+</p>
+
+<p align="center">
+  Android 14 or later · Free and open source ·
   <a href="https://alexanderdetkov.github.io/droid/">Website</a> ·
-  <a href="#install">Install</a> ·
   <a href="docs/how-it-works.md">How it works</a>
 </p>
 
 <br>
 
-<p align="center"><img src="docs/readme/demo.gif" width="300" alt="Droid filling out a form, finding photos and answering in a small app, while the phone stays free"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/demo-dark.webp">
+    <img src="docs/readme/demo.webp" width="560" alt="Asked to fill out a dentist's new patient form, Droid works on its own screen while you keep using your phone: it finds the insurance card in Photos and the X-ray in Drive, fills in the form, and asks before it sends">
+  </picture>
+</p>
 
 <br>
 
 ## What it does
-
-<p align="center"><img src="docs/readme/screens.png" width="760" alt="Droid's home screen; Dash reading the Tahoe group chat on his own screen; the app he made: Sam owes you $206.62, with Ask Sam to pay"></p>
-
 
 - **Uses your apps.** It taps and types the way you do, on a screen of its own, so it works with almost any app.
 - **Does the whole job.** It finds what it needs across your apps and acts in them.
@@ -33,32 +42,53 @@ Say what you need, and it does the job on your Android phone while you keep usin
   Chinese, Japanese, Korean, Hindi and Indonesian: the screens, Dash and voice input.
 - **No Droid servers.** Your logins stay on your phone, and the code is open.
 
+<br>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screens-dark.png">
+    <img src="docs/readme/screens.png" width="800" alt="Just ask: Droid's home screen. It uses your apps: Dash reading the Tahoe group chat on his own screen. Answers you can use: the app he made, Sam owes you $206.62, with Ask Sam to pay">
+  </picture>
+</p>
+
 ## Install
 
-You need Android 14 or later.
-
-1. On your phone, download [droid-arm64.apk](https://github.com/AlexanderDetkov/droid/releases/latest/download/droid-arm64.apk)
-   and open it. When Android asks, allow installing apps from your browser, then tap Install.
-   If you use [Obtainium](https://obtainium.imranr.dev), [add Droid to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/AlexanderDetkov/droid)
-   instead, and it installs each new version for you.
-2. Open Droid and follow Dash. Without root, he walks you through turning on Wireless debugging and pairing once.
+1. **Download [droid-arm64.apk](https://github.com/AlexanderDetkov/droid/releases/latest/download/droid-arm64.apk)
+   on your phone** and open it. When Android asks, allow installing apps from your browser, then tap Install.
+2. **Open Droid and follow Dash.** Without root, he walks you through turning on Wireless debugging and pairing once.
    When Android asks, tick **Always allow on this network**, so Droid starts by itself after a restart.
-3. Pick an AI. Setup takes about five minutes.
+3. **Pick an AI.** Setup takes about five minutes.
 
-Droid takes about 350 MB, plus about 600 MB for voice (170 MB in Chinese, Japanese and Korean, 890 MB in Hindi and Indonesian), which downloads on Wi-Fi. Without root, it needs Developer options and
-USB debugging left on. Releases are signed with the same key every time (certificate SHA-256
-`82:2F:C0:67:BF:29:8D:07:16:DF:D1:54:0F:13:FF:DB:5D:C7:2D:B9:F3:02:F0:24:9D:25:1A:D2:CE:4E:CF:8F`).
+> [!TIP]
+> If you use [Obtainium](https://obtainium.imranr.dev),
+> [add Droid to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/AlexanderDetkov/droid)
+> instead, and it installs each new version for you.
 
-To remove it, tap Settings → Setup and updates → Remove Droid's Linux, then uninstall the app.
+**You need** Android 14 or later and about 350 MB, plus about 600 MB for voice, which downloads on Wi-Fi (170 MB in
+Chinese, Japanese and Korean; 890 MB in Hindi and Indonesian). Without root, Developer options and USB debugging stay on.
+
+**To remove it,** tap Settings → Setup and updates → Remove Droid's Linux, then uninstall the app.
+
+<details>
+<summary>Check the download</summary>
+<br>
+
+Every release is signed with the same key. Its certificate's SHA-256:
+
+```
+82:2F:C0:67:BF:29:8D:07:16:DF:D1:54:0F:13:FF:DB:5D:C7:2D:B9:F3:02:F0:24:9D:25:1A:D2:CE:4E:CF:8F
+```
+
+</details>
 
 ## Privacy and safety
 
-- What the agent reads goes to the AI you picked: your requests, pictures of its screen, and whatever it opens. Droid
-  itself only downloads what setup needs and checks GitHub for updates once a day.
-- The agent has real power on your phone, and with root it can read every app's data. A web page or a message could try
-  to steer it, so give it jobs you'd trust it with.
-- Without root, USB debugging stays on, and some banking apps refuse to run while it is.
-- Voice match is weaker than your fingerprint: a recording of your voice can pass it.
+- **Your AI sees what Droid works on.** Your requests, pictures of its screen and whatever it opens go to the AI you
+  picked. Droid itself only downloads what setup needs and checks GitHub for updates once a day.
+- **It has real power on your phone.** With root it can read every app's data. A web page or a message could try to
+  steer it, so give it jobs you'd trust it with.
+- **Without root, USB debugging stays on,** and some banking apps refuse to run while it is.
+- **Voice match is weaker than your fingerprint:** a recording of your voice can pass it.
 
 ## Build
 
