@@ -175,4 +175,7 @@
     <string name="settings_permission_other">이 기능을 쓰려면 Droid에 이 권한이 필요해요. Android의 설정 → 앱 → Droid → 권한에서 허용하세요</string>
 
     <string name="settings_new_chat_title">새 채팅</string>
+    <string name="settings_share_title">Droid 공유하기</string>
+    <string name="settings_share_detail">친구에게 링크 보내기</string>
+    <string name="settings_share_text">Droid는 안드로이드 폰의 앱을 대신 사용해 줍니다. 무료 오픈 소스: https://getdroid.app/?ref=share</string>
 </resources>

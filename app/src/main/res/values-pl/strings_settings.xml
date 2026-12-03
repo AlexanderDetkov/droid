@@ -187,4 +187,7 @@
     <string name="settings_permission_other">Droid potrzebuje tu tego uprawnienia. Zezwól w Androidzie: Ustawienia → Aplikacje → Droid → Uprawnienia</string>
 
     <string name="settings_new_chat_title">Nowy czat</string>
+    <string name="settings_share_title">Udostępnij Droida</string>
+    <string name="settings_share_detail">Wyślij link znajomemu</string>
+    <string name="settings_share_text">Droid korzysta z aplikacji na twoim telefonie z Androidem za ciebie. Darmowy i open source: https://getdroid.app/?ref=share</string>
 </resources>

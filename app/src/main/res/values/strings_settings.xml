@@ -247,4 +247,7 @@
 
     <!-- A new chat's title when its first message has no words (kept with the chat) -->
     <string name="settings_new_chat_title">New chat</string>
+    <string name="settings_share_title">Share Droid</string>
+    <string name="settings_share_detail">Send a friend the link</string>
+    <string name="settings_share_text">Droid uses the apps on your Android phone for you. Free and open source: https://getdroid.app/?ref=share</string>
 </resources>

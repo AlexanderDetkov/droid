@@ -175,4 +175,7 @@
     <string name="settings_permission_other">Droid 需要此权限才能执行此操作。请在 Android 的“设置”→“应用”→“Droid”→“权限”中允许。</string>
 
     <string name="settings_new_chat_title">新对话</string>
+    <string name="settings_share_title">分享 Droid</string>
+    <string name="settings_share_detail">把链接发给朋友</string>
+    <string name="settings_share_text">Droid 替你使用安卓手机上的应用。免费开源： https://getdroid.app/?ref=share</string>
 </resources>

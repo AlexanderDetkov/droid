@@ -175,4 +175,7 @@
     <string name="settings_permission_other">この操作には、この権限が Droid に必要です。Android の「設定」→「アプリ」→「Droid」→「権限」で許可してください</string>
 
     <string name="settings_new_chat_title">新しいチャット</string>
+    <string name="settings_share_title">Droidをシェア</string>
+    <string name="settings_share_detail">友だちにリンクを送る</string>
+    <string name="settings_share_text">DroidはAndroidスマホのアプリをあなたの代わりに使います。無料でオープンソース： https://getdroid.app/?ref=share</string>
 </resources>

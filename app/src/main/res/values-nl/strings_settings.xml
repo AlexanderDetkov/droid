@@ -179,4 +179,7 @@
     <string name="settings_permission_other">Droid heeft hiervoor deze toestemming nodig. Sta dit toe in Android via Instellingen → Apps → Droid → Rechten</string>
 
     <string name="settings_new_chat_title">Nieuwe chat</string>
+    <string name="settings_share_title">Droid delen</string>
+    <string name="settings_share_detail">Stuur een vriend de link</string>
+    <string name="settings_share_text">Droid gebruikt de apps op je Android-telefoon voor je. Gratis en open source: https://getdroid.app/?ref=share</string>
 </resources>

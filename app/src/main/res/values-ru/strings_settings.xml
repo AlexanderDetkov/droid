@@ -187,4 +187,7 @@
     <string name="settings_permission_other">Для этого Droid нужно разрешение. Предоставьте его в настройках Android: Настройки → Приложения → Droid → Разрешения</string>
 
     <string name="settings_new_chat_title">Новый чат</string>
+    <string name="settings_share_title">Поделиться Droid</string>
+    <string name="settings_share_detail">Отправить ссылку другу</string>
+    <string name="settings_share_text">Droid сам пользуется приложениями на вашем Android-телефоне. Бесплатно и с открытым кодом: https://getdroid.app/?ref=share</string>
 </resources>

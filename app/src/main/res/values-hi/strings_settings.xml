@@ -179,4 +179,7 @@
     <string name="settings_permission_other">इसके लिए Droid को यह अनुमति चाहिए. Android की सेटिंग → ऐप्लिकेशन → Droid → अनुमतियां में जाकर इसे चालू करें</string>
 
     <string name="settings_new_chat_title">नई चैट</string>
+    <string name="settings_share_title">Droid शेयर करें</string>
+    <string name="settings_share_detail">किसी दोस्त को लिंक भेजें</string>
+    <string name="settings_share_text">Droid आपके Android फ़ोन के ऐप्स आपके लिए चलाता है। मुफ़्त और ओपन सोर्स: https://getdroid.app/?ref=share</string>
 </resources>

@@ -132,6 +132,9 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
             NavItem(R.drawable.ic_language, stringResource(R.string.settings_language_title), Language.name(Language.current(LocalContext.current)),
                 { pickLanguage = true }, "settings_language")
             if (pickLanguage) LanguageSheet { pickLanguage = false }
+            val shareMsg = stringResource(R.string.settings_share_text)
+            NavItem(R.drawable.ic_share, stringResource(R.string.settings_share_title), stringResource(R.string.settings_share_detail),
+                { shareText(app, shareMsg) }, "settings_share")
             NavItem(R.drawable.ic_setup, stringResource(R.string.settings_setup_title),
                 stringResource(if (setup.voiceMissing > 0) R.string.settings_setup_update_speech else R.string.settings_setup_detail), onSetup, "settings_setup")
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {

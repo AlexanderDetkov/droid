@@ -183,4 +183,7 @@
     <string name="settings_permission_other">Droid necesita este permiso para esto. Concédelo en Ajustes de Android → Aplicaciones → Droid → Permisos</string>
 
     <string name="settings_new_chat_title">Chat nuevo</string>
+    <string name="settings_share_title">Compartir Droid</string>
+    <string name="settings_share_detail">Envía el enlace a un amigo</string>
+    <string name="settings_share_text">Droid usa las apps de tu móvil Android por ti. Gratis y de código abierto: https://getdroid.app/?ref=share</string>
 </resources>

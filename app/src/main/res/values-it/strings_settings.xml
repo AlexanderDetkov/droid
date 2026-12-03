@@ -167,4 +167,7 @@
     <string name="settings_permission_camera">Per questo Droid ha bisogno della fotocamera. Consentila nelle Impostazioni di Android → App → Droid → Autorizzazioni</string>
     <string name="settings_permission_other">Per questo Droid ha bisogno di questa autorizzazione. Concedila nelle Impostazioni di Android → App → Droid → Autorizzazioni</string>
     <string name="settings_new_chat_title">Nuova chat</string>
+    <string name="settings_share_title">Condividi Droid</string>
+    <string name="settings_share_detail">Manda il link a un amico</string>
+    <string name="settings_share_text">Droid usa le app del tuo telefono Android al posto tuo. Gratis e open source: https://getdroid.app/?ref=share</string>
 </resources>
