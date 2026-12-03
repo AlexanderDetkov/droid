@@ -15,7 +15,7 @@
 
 <p align="center">
   Android 14 or later · Free and open source ·
-  <a href="https://alexanderdetkov.github.io/droid/">Website</a> ·
+  <a href="https://getdroid.app/">Website</a> ·
   <a href="docs/how-it-works.md">How it works</a>
 </p>
 
