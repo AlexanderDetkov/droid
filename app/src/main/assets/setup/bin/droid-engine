@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a non-Claude agent engine (Codex, OpenCode) and speak Claude Code's stream-json, which is all Droid parses.
 
-Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL]      (ENGINE: codex | opencode)
+Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]      (ENGINE: codex | opencode)
        droid-engine --replay ENGINE FILE       (tests: convert a recorded event stream)
   stdin:  Claude stream-json user messages, one per line: {"type":"user","message":{"role":"user","content":"..."}}.
           Neither engine takes a message mid-turn, so a message that arrives while a turn runs is queued and sent as
@@ -28,6 +28,50 @@ import time
 from datetime import datetime
 
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
+
+# Setup's custom OpenAI-compatible provider for Codex: its settings and optional key, and the provider id Codex gets.
+CODEX_PROVIDER_ID = 'droid_custom'
+PROVIDER_JSON = '/root/.droid/provider.json'
+PROVIDER_KEY = '/root/.droid/provider.key'
+CODEX_REASONING = ('minimal', 'low', 'medium', 'high', 'xhigh')
+
+
+def codex_provider():
+    """Setup's custom OpenAI-compatible provider for Codex, as Codex's -c arguments and env: (model, args, env).
+    (None, [], {}) when none is set. A malformed settings file raises ValueError."""
+    try:
+        with open(PROVIDER_JSON, encoding='utf-8') as f:
+            conf = json.load(f)
+    except OSError:
+        return None, [], {}
+    except ValueError as e:
+        raise ValueError(f'Custom provider settings are not valid JSON: {e}')
+    if not isinstance(conf, dict):
+        raise ValueError('Custom provider settings are not valid JSON')
+    base_url = conf.get('base_url')
+    if not isinstance(base_url, str) or not base_url.strip():
+        raise ValueError('Custom provider has no base URL')
+    base_url = base_url.strip()
+    model = conf.get('model')
+    model = model.strip() if isinstance(model, str) and model.strip() else None
+    wire_api = conf.get('wire_api')
+    wire_api = wire_api.strip() if isinstance(wire_api, str) and wire_api.strip() else 'responses'
+    try:
+        with open(PROVIDER_KEY, encoding='utf-8') as f:
+            key = f.read().strip()
+    except OSError:
+        key = ''
+    p = f'model_providers.{CODEX_PROVIDER_ID}'
+    args = ['-c', f'model_provider="{CODEX_PROVIDER_ID}"',
+            '-c', f'{p}.name="Custom"',
+            '-c', f'{p}.base_url={json.dumps(base_url)}',
+            '-c', f'{p}.wire_api={json.dumps(wire_api)}']
+    env = {}
+    if key:
+        # (codex errors when env_key names an unset variable, so only with a key)
+        args += ['-c', f'{p}.env_key="DROID_PROVIDER_API_KEY"']
+        env['DROID_PROVIDER_API_KEY'] = key
+    return model, args, env
 
 
 def describe_command(cmd):
@@ -103,7 +147,7 @@ class Codex(Translator):
     mcp_tool_call, web_search, ...), turn.completed | turn.failed."""
 
     @staticmethod
-    def command(session, model, search=True):
+    def command(session, model, search=True, provider=None, reasoning=''):
         args = ['codex', 'exec']
         if session:
             args.append('resume')
@@ -113,6 +157,10 @@ class Codex(Translator):
             args += ['-m', model]
         if search:
             args += ['-c', 'web_search="live"']
+        if provider:
+            args += provider
+        if reasoning in CODEX_REASONING:
+            args += ['-c', 'model_reasoning_effort="%s"' % reasoning]
         if session:
             args.append(session)
         return args + ['-']  # the prompt comes on stdin
@@ -370,10 +418,12 @@ def opencode_watch(child, tr, last, quiet=60):
 
 
 class Runner:
-    def __init__(self, engine, session, model):
+    def __init__(self, engine, session, model, reasoning=''):
+        self.engine = engine
         self.cls = ENGINES[engine]
         self.session = session
         self.model = model or (opencode_default() if engine == 'opencode' else None)
+        self.reasoning = reasoning
         self.child = None
 
     def kill_child(self):
@@ -389,13 +439,22 @@ class Runner:
         tr = self.cls(self.session)
         for ev in tr.start():
             emit(ev)
-        cmd = self.cls.command(self.session, self.model)
-        stdin_prompt = self.cls.prompt_on_stdin
-        if not stdin_prompt:
-            cmd = cmd + [prompt]
         env = dict(os.environ)
         env.setdefault('OPENCODE_DISABLE_AUTOUPDATE', 'true')
         env.setdefault('OPENCODE_CONFIG_CONTENT', json.dumps({'autoupdate': False, 'snapshot': False, 'share': 'disabled'}))
+        if self.engine == 'codex':
+            try:
+                provider_model, provider_args, provider_env = codex_provider()
+            except ValueError as e:
+                emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': str(e)})
+                return
+            cmd = self.cls.command(self.session, self.model or provider_model, provider=provider_args, reasoning=self.reasoning)
+            env.update(provider_env)
+        else:
+            cmd = self.cls.command(self.session, self.model)
+        stdin_prompt = self.cls.prompt_on_stdin
+        if not stdin_prompt:
+            cmd = cmd + [prompt]
         try:
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE if stdin_prompt else subprocess.DEVNULL,
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
@@ -464,17 +523,19 @@ def main(argv):
     if len(argv) < 2 or argv[1] not in ENGINES:
         sys.stderr.write(__doc__)
         return 2
-    engine, session, model = argv[1], None, None
+    engine, session, model, reasoning = argv[1], None, None, ''
     a = argv[2:]
     while a:
         if a[0] == '--resume' and len(a) > 1:
             session, a = a[1], a[2:]
         elif a[0] == '--model' and len(a) > 1:
             model, a = a[1], a[2:]
+        elif a[0] == '--reasoning' and len(a) > 1:
+            reasoning, a = a[1], a[2:]
         else:
             sys.stderr.write(f'unknown argument: {a[0]}\n')
             return 2
-    runner = Runner(engine, session, model)
+    runner = Runner(engine, session, model, reasoning)
 
     def stop(*_):
         runner.kill_child()

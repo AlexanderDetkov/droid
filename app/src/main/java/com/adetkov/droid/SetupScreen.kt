@@ -217,7 +217,8 @@ private fun rememberWithPermissions(): (() -> Unit) -> Unit {
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val note = android.Manifest.permission.POST_NOTIFICATIONS
         // Turned down for good (twice, and Android won't ask again): the switch is in Droid's notification settings
-        if (granted[note] == false && (ctx as? android.app.Activity)?.shouldShowRequestPermissionRationale(note) == false) {
+        // (POST_NOTIFICATIONS is a runtime permission only on Android 13 and later)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && granted[note] == false && (ctx as? android.app.Activity)?.shouldShowRequestPermissionRationale(note) == false) {
             after = null
             try {
                 ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -228,9 +229,12 @@ private fun rememberWithPermissions(): (() -> Unit) -> Unit {
         after?.invoke(); after = null
     }
     return { then ->
-        after = then
-        permissions.launch(listOfNotNull(android.Manifest.permission.POST_NOTIFICATIONS,
-            AdbHelper.LOCAL_NETWORK.takeIf { android.os.Build.VERSION.SDK_INT >= 37 }).toTypedArray())
+        val needs = buildList {
+            if (android.os.Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
+            if (android.os.Build.VERSION.SDK_INT >= 37) add(AdbHelper.LOCAL_NETWORK)
+        }
+        if (needs.isEmpty()) { after = null; then() }
+        else { after = then; permissions.launch(needs.toTypedArray()) }
     }
 }
 
@@ -492,6 +496,7 @@ private fun SecureSettings(s: SetupState) {
 /** Starts pairing and opens Settings where its first step is, once the notification that guides it (and takes the code) can show. */
 private fun pair(setup: Setup, ctx: android.content.Context) {
     setup.pair()
+    if (setup.state.value.pairing == null) return  // (pairing didn't start: e.g. it needs Android 12, see Setup.pair)
     if (ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) openDeveloperOptions(ctx, PairingService.WIRELESS_KEY)
 }
 
@@ -520,6 +525,7 @@ private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
         }
         if (codex != null && s.signInUrl == null) {
             KeyEntry(stringResource(R.string.setup_use_openai_key), "setup_codex_key", idle, null) { _, key -> setup.codexApiKey(key) }
+            CustomProviderEntry(setup, s, idle)
         }
         AnimatedVisibility(s.signInUrl != null && s.deviceCode != null) {
             DeviceSignIn(s.signInUrl.orEmpty(), s.deviceCode.orEmpty(), setup)
@@ -733,6 +739,64 @@ private fun DeviceSignIn(url: String, code: String, setup: Setup) {
             TextButton(::open) { Text(stringResource(R.string.setup_open), color = P.text) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(setup::cancelSignIn) { Text(stringResource(R.string.setup_cancel), color = P.muted) } }
+    }
+}
+
+/**
+ * Codex's custom OpenAI-compatible provider: a link that opens Base URL, model and optional API key fields, or, once
+ * saved, its address and model with a Clear button (see [Setup.customProvider] and [Setup.clearCustomProvider]).
+ */
+@Composable
+private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
+    val prefs = (LocalContext.current.applicationContext as DroidApp).prefs
+    val provider by prefs.provider.collectAsState()
+    val model = provider.model.ifEmpty { s.others[Engine.CODEX]?.provider.orEmpty() }
+    val configured = provider.set || s.others[Engine.CODEX]?.provider != null
+    var open by rememberSaveable { mutableStateOf(false) }
+    var url by rememberSaveable(open) { mutableStateOf(provider.url) }
+    var modelName by rememberSaveable(open) { mutableStateOf(provider.model) }
+    var key by remember { mutableStateOf("") }  // not saved with the screen's state
+    // Saved: the form is replaced by the provider's line; a failure leaves the fields as typed.
+    LaunchedEffect(configured) { if (configured) { open = false; key = "" } }
+    if (configured) {
+        Row(Modifier.fillMaxWidth().padding(start = 54.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val words = when {
+                provider.url.isNotEmpty() -> stringResource(R.string.setup_custom_provider_set, provider.url, model)
+                model.isNotBlank() -> stringResource(R.string.setup_engine_custom_provider, model)
+                else -> stringResource(R.string.setup_engine_custom_provider_plain)
+            }
+            Text(words, Modifier.weight(1f).testTag("setup_provider_set"), style = MaterialTheme.typography.bodySmall, color = P.muted)
+            TextButton({ setup.clearCustomProvider() }, Modifier.testTag("setup_provider_clear"), enabled = idle) {
+                Text(stringResource(R.string.setup_custom_provider_clear), color = P.muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
+    if (!open) {
+        TextButton({ open = true }, Modifier.padding(start = 54.dp).testTag("setup_provider_entry"), enabled = idle) {
+            Text(stringResource(R.string.setup_custom_provider), color = P.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
+    @Composable fun field(value: String, hint: String, tag: String, secret: Boolean = false, set: (String) -> Unit) =
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
+            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
+            BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
+                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = if (secret) androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default)
+        }
+    Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        field(url, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { url = it }
+        field(modelName, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { modelName = it }
+        field(key, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { key = it }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ open = false; key = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
+            Action(stringResource(R.string.setup_action_save), "setup_provider_save", idle && url.isNotBlank() && modelName.isNotBlank(), primary = true) {
+                setup.customProvider(url, modelName, key)
+            }
+        }
     }
 }
 

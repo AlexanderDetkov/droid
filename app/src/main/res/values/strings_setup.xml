@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Title of step 1 without root. Quotes Android's labels: Wireless debugging. -->
     <string name="setup_wireless_title">Wireless debugging</string>
 
@@ -189,6 +189,8 @@
     <!-- Start is Droid's own button in Setup. -->
     <string name="setup_pair_err_timeout">No pairing code came within 10 minutes; tap Start to try again.</string>
     <string name="setup_pair_err_notifications">Allow Droid\'s notifications: the pairing code goes into one.</string>
+    <!-- Shown without root on Android 11, where pairing with the six-digit code isn't possible; root still works. -->
+    <string name="setup_err_pair_needs_android12" tools:ignore="MissingTranslation">Wireless debugging pairing needs Android 12 or newer. On Android 11, use root instead.</string>
     <!-- Notification title, with a reply box for the code. -->
     <string name="setup_pair_code_title">Type the code here</string>
     <!-- Notification text. Quotes Android's labels: Wi-Fi pairing code (the heading above the digits in the pairing dialog). -->
@@ -340,6 +342,26 @@
     <string name="setup_add_provider_key">Add a provider API key</string>
     <!-- Hint in an empty text field. Keep the four provider ids. -->
     <string name="setup_provider_hint">Provider (anthropic, openai, google, openrouter)</string>
+    <!-- Small text button under Codex: save a custom OpenAI-compatible provider. -->
+    <string name="setup_custom_provider" tools:ignore="MissingTranslation">Use a custom OpenAI-compatible provider</string>
+    <!-- Shown once saved: the provider's base URL and model. %1$s: the base URL. %2$s: the model. -->
+    <string name="setup_custom_provider_set" tools:ignore="MissingTranslation">Custom provider: %1$s · %2$s</string>
+    <!-- Hint in an empty text field. -->
+    <string name="setup_custom_provider_url_hint" tools:ignore="MissingTranslation">Base URL, e.g. https://api.openai.com/v1</string>
+    <!-- Hint in an empty text field. -->
+    <string name="setup_custom_provider_model_hint" tools:ignore="MissingTranslation">Model, e.g. gpt-5</string>
+    <!-- Hint in an empty text field. -->
+    <string name="setup_custom_provider_key_hint" tools:ignore="MissingTranslation">API key (optional)</string>
+    <!-- Text button: removes the saved custom provider. -->
+    <string name="setup_custom_provider_clear" tools:ignore="MissingTranslation">Clear</string>
+    <!-- Shown as Codex's status when a custom provider is saved. %1$s: its model. -->
+    <string name="setup_engine_custom_provider" tools:ignore="MissingTranslation">Custom provider: %1$s</string>
+    <!-- Shown as Codex's status when a custom provider is saved without a model name. -->
+    <string name="setup_engine_custom_provider_plain" tools:ignore="MissingTranslation">Custom provider</string>
+    <!-- Setup error: a custom provider's base URL isn't valid. -->
+    <string name="setup_err_provider_url" tools:ignore="MissingTranslation">Enter a base URL like https://api.example.com/v1</string>
+    <!-- Setup error: a custom provider's model name isn't valid. -->
+    <string name="setup_err_provider_model" tools:ignore="MissingTranslation">Enter a model name Codex accepts</string>
     <string name="setup_pick_agent_note">Pick the agent for new chats in Settings. A chat keeps the agent it started with.</string>
     <!-- Content description of a tick mark. -->
     <string name="setup_done">Done</string>

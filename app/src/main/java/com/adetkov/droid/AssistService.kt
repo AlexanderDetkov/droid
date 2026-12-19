@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,9 +22,12 @@ import kotlin.concurrent.thread
  * Over an app, Android also hands the session a screenshot of that app, taken before the panel appears (Android's
  * "Use screenshot" assistant setting); it goes to the panel as an attachment through [DroidApp.assistShot].
  */
-class AssistService : VoiceInteractionService()
+class AssistService : VoiceInteractionService() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+}
 
 class AssistSessionService : VoiceInteractionSessionService() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = AssistSession(this)
 }
 
@@ -60,10 +64,18 @@ private class AssistSession(ctx: Context) : VoiceInteractionSession(ctx) {
         if (wantShot) main.postDelayed(giveUp, 5_000) else hide()
     }
 
+    /** The activities Android lists under [key] in [b]: the typed getter is Android 13+, the old one before (and either way the key may be absent). */
+    @Suppress("DEPRECATION")
+    private fun parcelables(b: Bundle?, key: String): List<ComponentName>? {
+        if (b == null) return null
+        if (Build.VERSION.SDK_INT >= 33) return b.getParcelableArrayList(key, ComponentName::class.java)
+        return b.getParcelableArrayList<ComponentName>(key)
+    }
+
     /** Whether only the home screen is showing, from the apps Android lists as on screen (none listed: not known). */
     @android.annotation.SuppressLint("InlinedApi")  // Android 14 doesn't send the list: not known
     private fun overHome(args: Bundle?): Boolean {
-        val onScreen = args?.getParcelableArrayList(KEY_FOREGROUND_ACTIVITIES, ComponentName::class.java)
+        val onScreen = parcelables(args, KEY_FOREGROUND_ACTIVITIES)
         if (onScreen.isNullOrEmpty()) return false
         val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
             ?.activityInfo?.packageName ?: return false
@@ -74,7 +86,7 @@ private class AssistSession(ctx: Context) : VoiceInteractionSession(ctx) {
     @android.annotation.SuppressLint("InlinedApi")
     private fun appOver(args: Bundle?): String? {
         val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
-        val pkg = args?.getParcelableArrayList(KEY_FOREGROUND_ACTIVITIES, ComponentName::class.java)
+        val pkg = parcelables(args, KEY_FOREGROUND_ACTIVITIES)
             ?.firstOrNull { it.packageName != home && it.packageName != context.packageName }?.packageName ?: return null
         return try { context.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } } catch (_: Exception) { pkg }
     }

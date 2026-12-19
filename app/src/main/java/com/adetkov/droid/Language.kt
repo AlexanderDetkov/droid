@@ -3,6 +3,8 @@ package com.adetkov.droid
 import android.app.LocaleConfig
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import android.os.LocaleList
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -22,19 +24,44 @@ import java.util.Locale
 
 /**
  * Droid's language: Android's own per-app language (Settings → Apps → Droid → Language holds the same choice), which
- * Android keeps and applies itself. Until the owner picks one, Droid follows the phone, in a language it has.
+ * Android keeps and applies itself (Android 13 and later). On Android 11 and 12 Droid keeps the choice itself in its
+ * preferences and applies it by wrapping contexts ([wrap]). Until the owner picks one, Droid follows the phone, in a
+ * language it has.
  */
 object Language {
+    /** Droid's languages on Android 11 and 12 (no per-app language there), as BCP-47 tags, matching res/values-* (English is res/values). */
+    private val TAGS = listOf("en", "es", "fr", "de", "pt", "it", "ru", "uk", "pl", "nl", "zh-CN", "ja", "ko", "hi", "id")
+
     /** The languages Droid has (res/values-*, which the build lists in its locale config), with their [name]s, by name. */
     fun all(ctx: Context): List<Pair<Locale, String>> {
-        val list = LocaleConfig(ctx).supportedLocales ?: return listOf(Locale.ENGLISH to name(Locale.ENGLISH))
-        // (not Android's test languages, which debug builds have: English XA, AR XB)
-        return (0 until list.size()).map { list[it] }.filter { it.country !in setOf("XA", "XB") }.map { it to name(it) }
-            .sortedWith(compareBy(java.text.Collator.getInstance(Locale.ROOT)) { it.second })
+        val locales = if (Build.VERSION.SDK_INT >= 33) {
+            val list = LocaleConfig(ctx).supportedLocales ?: return listOf(Locale.ENGLISH to name(Locale.ENGLISH))
+            // (not Android's test languages, which debug builds have: English XA, AR XB)
+            (0 until list.size()).map { list[it] }.filter { it.country !in setOf("XA", "XB") }
+        } else TAGS.map { Locale.forLanguageTag(it) }
+        return locales.map { it to name(it) }.sortedWith(compareBy(java.text.Collator.getInstance(Locale.ROOT)) { it.second })
     }
 
     /** The language Droid shows now ([Strings.app]'s where no Context is at hand). */
     fun current(ctx: Context = Strings.app): Locale = ctx.resources.configuration.locales[0]
+
+    /** The language saved on Android 11 and 12, if the owner picked one there. */
+    private fun saved(ctx: Context): Locale? =
+        ctx.getSharedPreferences("prefs", 0).getString("locale", null)?.takeIf { it.isNotEmpty() }?.let(Locale::forLanguageTag)
+
+    /**
+     * On Android 11 and 12, [base] set to Droid's saved language (or [base] itself when none is saved or Android applies
+     * it itself, 13+). Used by every component's `attachBaseContext`.
+     */
+    fun wrap(base: Context): Context {
+        if (Build.VERSION.SDK_INT >= 33) return base
+        val l = saved(base) ?: return base
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(l)
+        LocaleList.setDefault(LocaleList(l))
+        Locale.setDefault(l)
+        return base.createConfigurationContext(config)
+    }
 
     /** Whether Droid is in English. */
     fun english(ctx: Context = Strings.app) = current(ctx).language == "en"
@@ -50,7 +77,16 @@ object Language {
      * language with a model of its own downloads it in Setup).
      */
     fun set(ctx: Context, l: Locale) {
-        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList(l)
+        if (Build.VERSION.SDK_INT >= 33) {
+            ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList(l)
+        } else {
+            // Android 11 and 12: Droid keeps the choice and applies it itself (see [wrap]); the screens redraw on recreate.
+            ctx.getSharedPreferences("prefs", 0).edit().putString("locale", l.toLanguageTag()).apply()
+            Locale.setDefault(l)
+            LocaleList.setDefault(LocaleList(l))
+            Strings.app = wrap(ctx.applicationContext)
+            (ctx as? android.app.Activity)?.recreate()
+        }
         (ctx.applicationContext as DroidApp).speech.release()
     }
 }

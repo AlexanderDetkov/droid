@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 11 and 12: a multicast lock to hear mDNS while finding Wireless debugging's ports (Discovery). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Without root: Android 17 lets an app search the local network by mDNS, which is how Droid finds Wireless
          debugging's ports on this phone, only with this permission (otherwise each search asks the user to pick a device). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

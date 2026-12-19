@@ -120,4 +120,21 @@ class SetupTest {
         assertEquals("Installed, 1 provider key", EngineStatus(true, true, keys = 1).detail)
         assertEquals("Installed, free models only until you add a key", EngineStatus(true, true, keys = 0).detail)
     }
+
+    @Test fun aCustomProviderIsDescribedByItsModel() {
+        assertEquals("Custom provider: llama-3", EngineStatus(true, true, provider = "llama-3").detail)
+        assertEquals("Custom provider", EngineStatus(true, true, provider = "").detail)
+        // A custom provider is what Codex runs with, even if Codex itself is signed in too.
+        assertEquals("Custom provider: llama-3", EngineStatus(true, true, line = "Logged in using ChatGPT", provider = "llama-3").detail)
+    }
+
+    @Test fun customProviderUrlsAreChecked() {
+        assertTrue(providerUrlOk("https://api.openai.com/v1"))
+        assertTrue(providerUrlOk("http://10.0.2.2:11434/v1"))
+        assertFalse(providerUrlOk(""))
+        assertFalse(providerUrlOk("ftp://example.com"))
+        assertFalse(providerUrlOk("https://"))
+        assertFalse(providerUrlOk("https://example.com/v1 with space"))
+        assertFalse(providerUrlOk("not a url"))
+    }
 }

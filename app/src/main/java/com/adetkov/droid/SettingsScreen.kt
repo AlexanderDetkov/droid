@@ -109,9 +109,14 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
             }
             // who you are, and the AI new chats use, in a line: "Claude Max · Smartest", or what's left to set up
             val usable = if (engine == Engine.CLAUDE) setup.signedIn else setup.others[engine]?.signedIn == true
+            val codexProvider = if (engine == Engine.CODEX) setup.others[engine]?.provider else null
             KitRow(stringResource(R.string.settings_account), Modifier.testTag("settings_account"),
                 sub = if (!usable) stringResource(R.string.settings_account_not_set_up, aiName(engine)) else listOfNotNull(
-                    if (engine == Engine.CLAUDE) planLabel(setup.plan) ?: "Claude" else aiName(engine),
+                    if (engine == Engine.CLAUDE) planLabel(setup.plan) ?: "Claude"
+                    else if (codexProvider != null) {
+                        if (codexProvider.isBlank()) stringResource(R.string.setup_engine_custom_provider_plain)
+                        else stringResource(R.string.setup_engine_custom_provider, codexProvider)
+                    } else aiName(engine),
                     engine.model(prefs.model(engine)).takeIf { engine.models.size > 1 && it.alias.isNotEmpty() }?.label,
                 ).joinToString(" · "),
                 lead = { Avatar(setup.email.takeIf { engine == Engine.CLAUDE }, 42.dp) }, onClick = onAccount, trailing = { Chevron() })
@@ -165,6 +170,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
     val setup by app.setup.state.collectAsState()
     val engine by prefs.engine.collectAsState()
     val models by prefs.models.collectAsState()
+    val reasoning by prefs.reasoning.collectAsState()
     SubScreen(stringResource(R.string.settings_account_title), onBack, backTag = "account_close") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             // who's signed in to Claude; with no Claude account, the AI that new chats use
@@ -205,6 +211,19 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
                 Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }
+            }
+            if (engine == Engine.CODEX) {
+                KitLabel(stringResource(R.string.settings_how_hard))
+                Box(Modifier.padding(top = 8.dp)) {
+                    Segmented(
+                        listOf(stringResource(R.string.settings_reasoning_default), stringResource(R.string.settings_reasoning_low),
+                            stringResource(R.string.settings_reasoning_medium), stringResource(R.string.settings_reasoning_high)),
+                        REASONING_LEVELS.indexOf(reasoning).coerceAtLeast(0),
+                        tags = listOf("default", "low", "medium", "high"),
+                    ) { i -> prefs.setReasoning(REASONING_LEVELS[i]); app.runner.dropWarm() }
+                }
+                Text(stringResource(R.string.settings_reasoning_detail), Modifier.padding(start = 4.dp, top = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             }
             Spacer(Modifier.height(18.dp))
             KitRow(stringResource(R.string.settings_other_sign_in), Modifier.testTag("other_sign_in"), sub = stringResource(R.string.settings_other_sign_in_detail), line = true,

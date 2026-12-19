@@ -13,10 +13,10 @@ android {
 
     defaultConfig {
         applicationId = "com.adetkov.droid"
-        minSdk = 34
+        minSdk = 30
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.11"
+        versionCode = 6
+        versionName = "0.11.1"
         externalNativeBuild { ndkBuild { abiFilters += listOf("arm64-v8a", "x86_64") } }  // the CPUs the APKs are split by
     }
 

@@ -43,6 +43,20 @@ class EngineTest {
         assertFalse("DROID_DEV" in startCommand("/a", null, "", Engine.CLAUDE))
     }
 
+    @Test fun codexReasoningIsPassedToThePhoneAgent() {
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex --reasoning high",
+            startCommand("/a", null, "", Engine.CODEX, reasoning = "high"))
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex --resume $uuid --model gpt-5.1-codex --reasoning low",
+            startCommand("/a", uuid, "gpt-5.1-codex", Engine.CODEX, reasoning = "low"))
+        // Only Codex gets it, and only a level Droid offers.
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent", startCommand("/a", null, "", Engine.CLAUDE, reasoning = "high"))
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine opencode", startCommand("/a", null, "", Engine.OPENCODE, reasoning = "high"))
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex", startCommand("/a", null, "", Engine.CODEX, reasoning = "extreme"))
+        assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex", startCommand("/a", null, "", Engine.CODEX, reasoning = ""))
+        assertEquals("", reasoningFlag(Engine.CODEX, "minimal"))
+        assertEquals(" --reasoning high", reasoningFlag(Engine.CODEX, "high"))
+    }
+
     @Test fun shellHostCommandsUseItsOwnFolder() {
         assertEquals("DROID_APK='/a' $SHELL_BASE/enter.sh phone-agent", startCommand("/a", null, "", Engine.CLAUDE, SHELL_BASE))
         assertTrue(forgetCommand(uuid, Engine.CLAUDE, SHELL_BASE)!!.startsWith("rm -rf $SHELL_BASE/rootfs/root/.claude/projects/-root/$uuid.jsonl"))

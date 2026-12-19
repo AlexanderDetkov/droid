@@ -339,12 +339,15 @@ private class AudioMic(private val rec: AudioRecord, private val audio: AudioMan
 
     override fun close() {
         rec.stop(); rec.release()
-        if (headset) audio.clearCommunicationDevice()  // the headset goes back to music quality, for the answer read aloud
+        if (headset) audio.clearComm()  // the headset goes back to music quality, for the answer read aloud
     }
 
     companion object {
-        /** Bluetooth headsets, whose mic Android uses only when asked to. (A wired or USB one's is used anyway.) */
-        private val HEADSETS = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET)
+        /** Bluetooth headsets, whose mic Android uses only when asked to. (A wired or USB one's is used anyway; BLE only on Android 12+.) */
+        private val HEADSETS: Set<Int> = HashSet<Int>().apply {
+            add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+            if (android.os.Build.VERSION.SDK_INT >= 31) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
 
         /**
          * The microphone: a Bluetooth headset's when one is connected (it's at the mouth wherever the phone is), else
@@ -353,12 +356,15 @@ private class AudioMic(private val rec: AudioRecord, private val audio: AudioMan
         @SuppressLint("MissingPermission")
         fun open(audio: AudioManager): Mic? {
             // Asking for the headset brings up its mic link, which takes a moment: until then this records from the
-            // phone, and then follows the route.
-            val headset = audio.availableCommunicationDevices.firstOrNull { it.type in HEADSETS }
-                ?.takeIf { audio.setCommunicationDevice(it) }
+            // phone, and then follows the route. (Choosing the device is Android 12+; on Android 11 there is only the
+            // phone microphone path.)
+            var headset: AudioDeviceInfo? = null
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                headset = audio.availableCommunicationDevices.firstOrNull { it.type in HEADSETS }?.takeIf { audio.setCommunicationDevice(it) }
+            }
             val format = AudioFormat.ENCODING_PCM_FLOAT
             val size = maxOf(AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, format), MIC_RATE * 4)
-            fun fail(): Mic? { if (headset != null) audio.clearCommunicationDevice(); return null }
+            fun fail(): Mic? { if (headset != null) audio.clearComm(); return null }
             val rec = try {
                 AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, MIC_RATE, AudioFormat.CHANNEL_IN_MONO, format, size)
             } catch (e: Exception) { return fail() }
@@ -378,6 +384,9 @@ private class AudioMic(private val rec: AudioRecord, private val audio: AudioMan
         }
     }
 }
+
+/** Clears the microphone route chosen by [AudioMic.open]; choosing one is Android 12+ (see there). */
+private fun AudioManager.clearComm() { if (android.os.Build.VERSION.SDK_INT >= 31) clearCommunicationDevice() }
 
 /** Plays a 16 kHz WAV file at real-time pace in place of the microphone (debug builds, for testing). */
 class WavMic(path: String) : Mic {

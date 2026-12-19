@@ -1,6 +1,5 @@
 package com.adetkov.droid
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,9 +35,9 @@ fun startTask(ctx: Context, convId: String?, text: String, files: List<Attachmen
 /** Has [AgentService] keep the process alive while chat [id] runs. */
 private fun serve(ctx: Context, id: String) {
     try { ctx.startForegroundService(Intent(ctx, AgentService::class.java).putExtra(EXTRA_CONV, id)) }
-    catch (e: ForegroundServiceStartNotAllowedException) {
-        // From the background without an exemption (a wake-up on an alarm Android may delay): the task was sent and
-        // runs as long as Android lets the app.
+    catch (e: IllegalStateException) {
+        // From the background without an exemption (a wake-up on an alarm Android may delay: ForegroundServiceStartNotAllowedException
+        // is an IllegalStateException, API 31+): the task was sent and runs as long as Android lets the app.
         Log.w("Droid", "agent service: ${e.message}")
     }
 }
@@ -104,6 +103,9 @@ private const val CH_DONE = "done"
  * Android doesn't freeze the app and the screen closes on time, and so does an agent exiting after its answer.
  */
 class AgentService : Service() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     // Main thread, like onStartCommand, so the two never race.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val app get() = application as DroidApp
@@ -132,11 +134,11 @@ class AgentService : Service() {
             return START_NOT_STICKY
         }
         if (id == null) { stopSelf(startId); return START_NOT_STICKY }
-        nm.createNotificationChannel(NotificationChannel(CH_RUN, getString(R.string.settings_channel_running), NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_DONE, getString(R.string.settings_channel_done), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_RUN, str(R.string.settings_channel_running), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_DONE, str(R.string.settings_channel_done), NotificationManager.IMPORTANCE_DEFAULT))
         tracked += id
         if (fgId == null || fgId !in app.runner.screens.value) fgId = id
-        startForeground(nid(fgId!!), ongoing(fgId!!), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        startForegroundCompat(nid(fgId!!), ongoing(fgId!!))
         if (loop?.isActive != true) loop = scope.launch { watch() }
         return START_NOT_STICKY
     }
@@ -173,7 +175,7 @@ class AgentService : Service() {
             if (fgId !in shown) {
                 // Only exiting runs: one of them, as finishing up, until they've gone or one goes on.
                 fgId = busy.firstOrNull() ?: shown.firstOrNull() ?: runs.first()
-                startForeground(nid(fgId!!), ongoing(fgId!!), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                startForegroundCompat(nid(fgId!!), ongoing(fgId!!))
             }
             for (id in shown) {
                 if (id in busy) tracked += id
@@ -186,6 +188,12 @@ class AgentService : Service() {
     }
 
 
+    /** The specialUse foreground-service type is Android 14+; before that the service is simply a foreground service of no type. */
+    private fun startForegroundCompat(id: Int, n: Notification) {
+        if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(id, n)
+    }
+
     private fun open(id: String, watch: Boolean): PendingIntent = PendingIntent.getActivity(
         this, nid(id) * 4 + if (watch) 1 else 0,
         Intent(this, MainActivity::class.java)
@@ -195,7 +203,7 @@ class AgentService : Service() {
     )
 
     private fun action(icon: Int, title: String, pi: PendingIntent, unlock: Boolean = false) =
-        Notification.Action.Builder(Icon.createWithResource(this, icon), title, pi).setAuthenticationRequired(unlock).build()
+        notificationAction(Icon.createWithResource(this, icon), title, pi, unlock)
 
     /** Stop for a working run; for one that answered, closes its screen (see [Runner.stop]). */
     private fun stop(id: String): PendingIntent = PendingIntent.getService(
@@ -225,16 +233,16 @@ class AgentService : Service() {
         return Notification.Builder(this, CH_RUN)
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(true, app.runner.doing.value[id], null, waiting = page != null))
-            .apply { if (page != null) setSubText(getString(R.string.settings_notify_your_turn)) }
+            .apply { if (page != null) setSubText(str(R.string.settings_notify_your_turn)) }
             .setContentTitle(conv?.let(::appName) ?: "Droid")
-            .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { getString(R.string.settings_notify_waiting) } } ?: conv?.let { latestStatus(it.messages) } ?: getString(R.string.settings_notify_working))
+            .setContentText(page?.let { PageInfo.of(it).title.ifEmpty { str(R.string.settings_notify_waiting) } } ?: conv?.let { latestStatus(it.messages) } ?: str(R.string.settings_notify_working))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setUsesChronometer(true)
             .setShowWhen(true)
             .setWhen(app.runner.running.value[id]?.started ?: System.currentTimeMillis())
             .setContentIntent(open(id, false))
-            .addAction(action(R.drawable.ic_stop, getString(R.string.settings_notify_stop), stop(id)))
+            .addAction(action(R.drawable.ic_stop, str(R.string.settings_notify_stop), stop(id)))
             .build()
             .also { it.flags = it.flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT }
     }
@@ -250,12 +258,12 @@ class AgentService : Service() {
             .dash(mood?.feel ?: if (outcome == Outcome.ASKS) Feel.NEEDS_YOU else Feel.IDLE)
             .apply { turnLabel(outcome, mood)?.let { setSubText(it) } }
             .setContentTitle(conv?.let(::appName) ?: "Droid")
-            .setContentText(getString(if (closesAt != null) R.string.settings_notify_holding_timed else R.string.settings_notify_holding))
+            .setContentText(str(if (closesAt != null) R.string.settings_notify_holding_timed else R.string.settings_notify_holding))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .apply { if (closesAt != null) setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setWhen(closesAt) else setShowWhen(false) }
             .setContentIntent(open(id, false))
-            .addAction(action(R.drawable.ic_close, getString(R.string.settings_notify_close), stop(id)))
+            .addAction(action(R.drawable.ic_close, str(R.string.settings_notify_close), stop(id)))
             .build()
             .also { it.flags = it.flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT }
     }
@@ -271,7 +279,7 @@ class AgentService : Service() {
             .setSmallIcon(R.drawable.ic_notify)
             .dash(chatFeel(false, null, lastOutcome(messages, false), lastMood(messages)))
             .setContentTitle(conv?.let(::appName) ?: "Droid")
-            .setContentText(getString(R.string.settings_notify_finishing))
+            .setContentText(str(R.string.settings_notify_finishing))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -285,7 +293,7 @@ class AgentService : Service() {
         val conv = app.store.get(id) ?: return null
         val last = conv.messages.lastOrNull { it.kind == Kind.AGENT || it.kind == Kind.STATUS || it.kind == Kind.NOTE }
         // A failure says what it means, as the chat does (see plainStatus)
-        val text = last?.let { m -> if (m.kind == Kind.STATUS) plainStatus(m.text, conv.engine)?.text ?: m.text else m.text } ?: getString(R.string.settings_notify_done)
+        val text = last?.let { m -> if (m.kind == Kind.STATUS) plainStatus(m.text, conv.engine)?.text ?: m.text else m.text } ?: str(R.string.settings_notify_done)
         val outcome = lastOutcome(conv.messages, false)
         val mood = lastMood(conv.messages)
         return Notification.Builder(this, CH_DONE)

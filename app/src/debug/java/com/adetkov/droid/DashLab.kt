@@ -65,6 +65,9 @@ import kotlin.math.sin
  * `--es only yourturn,morph` just those clips.
  */
 class DashLab : ComponentActivity() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Language.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

@@ -43,7 +43,12 @@ if [ -z "$OWNER" ]; then
   # proot, from the APK (built by tools/proot/build.sh), for this phone's CPU.
   ABI=$(getprop ro.product.cpu.abi)
   mkdir -p $BASE/bin
-  unzip -p "$APK" "lib/$ABI/libproot.so" > $BASE/bin/proot.new
+  # Android 11/12's toybox has no unzip: the app's own Java (Bridge, run as the shell user from the APK) writes it out;
+  # unzip where the shell has it.
+  if ! CLASSPATH="$APK" app_process / com.adetkov.droid.Bridge extract "$APK" "lib/$ABI/libproot.so" "$BASE/bin/proot.new" >/dev/null 2>&1; then
+    rm -f "$BASE/bin/proot.new"
+    command -v unzip >/dev/null 2>&1 && unzip -p "$APK" "lib/$ABI/libproot.so" > "$BASE/bin/proot.new" || true
+  fi
   [ -s $BASE/bin/proot.new ] || { echo "No proot for $ABI in $APK" >&2; exit 1; }
   chmod 755 $BASE/bin/proot.new && mv $BASE/bin/proot.new $BASE/bin/proot
 fi

@@ -1,6 +1,7 @@
 package com.adetkov.droid.adb
 
 import android.net.ssl.SSLSockets
+import android.os.Build
 import java.io.DataInputStream
 import java.io.EOFException
 import com.adetkov.droid.HelperException
@@ -36,6 +37,8 @@ object Adb {
      * fingerprint of the server's certificate, for [shell] to recognise this adbd by. Throws on a wrong code.
      */
     fun pair(key: AdbKey, port: Int, code: String): String {
+        // The TLS exporter (RFC 5705) the SPAKE2 password is bound to (SSLSockets.exportKeyingMaterial) arrived in API 31.
+        if (Build.VERSION.SDK_INT < 31) throw IOException("Wireless debugging pairing requires Android 12 or newer")
         val raw = Socket().apply { connect(InetSocketAddress("127.0.0.1", port), TIMEOUT_MS); soTimeout = TIMEOUT_MS; tcpNoDelay = true }
         raw.use {
             val tls = key.sslContext().socketFactory.createSocket(raw, "127.0.0.1", port, true) as SSLSocket

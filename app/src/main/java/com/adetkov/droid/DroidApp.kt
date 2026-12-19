@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class DroidApp : Application() {
+    // Android 11 and 12 have no per-app language: Droid applies its saved one to the base context itself (see Language.wrap).
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     lateinit var store: Store
     lateinit var runner: Runner
     lateinit var backend: Backend
@@ -67,9 +71,9 @@ class DroidApp : Application() {
         voiceMatch = VoiceMatch(this)
         // Voice match's misses start over at any unlock, not just one into Droid (this process lives on: the assistant
         // service is bound).
-        registerReceiver(object : BroadcastReceiver() {
+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) = voiceMatch.resetIfUnlocked()
-        }, IntentFilter(Intent.ACTION_USER_PRESENT), RECEIVER_NOT_EXPORTED)
+        }, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         clearRunNotifications(this)  // no run is up in a new process
         setup = Setup(this).also { it.refreshOnStart() }
         // What the agent asks of the app with its `droid` command: pages to put somewhere, wake-ups, notifications.

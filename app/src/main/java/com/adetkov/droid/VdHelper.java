@@ -10,7 +10,6 @@
 package com.adetkov.droid;
 
 import android.annotation.SuppressLint;
-import android.content.AttributionSource;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Bitmap;
@@ -19,6 +18,7 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
 import android.media.ImageReader;
+import android.os.Build;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -34,7 +34,7 @@ import java.lang.reflect.Field;
 
 // Hidden APIs are the point: a display that keeps running while the phone is locked needs a VirtualDevice, which
 // only the system or a shell-privileged process (like this one) can create.
-@SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "WrongConstant"})
+@SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "WrongConstant", "NewApi"})
 @SuppressWarnings("deprecation")  // Looper.prepareMainLooper: still how a process without an app sets up its main thread
 public class VdHelper {
     static final String PKG = "com.android.shell";
@@ -45,10 +45,17 @@ public class VdHelper {
         FakeContext(Context base) { super(base); }
         @Override public String getPackageName() { return PKG; }
         @Override public String getOpPackageName() { return PKG; }
-        @Override public AttributionSource getAttributionSource() {
-            return new AttributionSource.Builder(2000).setPackageName(PKG).build();
-        }
         @Override public Context getApplicationContext() { return this; }
+    }
+
+    // Android 12+ (API 31): the framework asks for the attribution source (Context.getAttributionSource, AttributionSource).
+    // A class of its own, loaded only on 31+, so Android 11 never has to resolve those types.
+    @android.annotation.TargetApi(31)
+    static class FakeContext31 extends FakeContext {
+        FakeContext31(Context base) { super(base); }
+        @Override public android.content.AttributionSource getAttributionSource() {
+            return new android.content.AttributionSource.Builder(2000).setPackageName(PKG).build();
+        }
     }
 
     /**
@@ -145,6 +152,7 @@ public class VdHelper {
     // while the phone's own screen is asleep (Android 17 ignores FLAG_OWN_DISPLAY_GROUP otherwise).
     static VirtualDisplay createOnVirtualDevice(Context ctx, int associationId, int w, int h, int dpi,
                                                 ImageReader reader, int flags) throws Exception {
+        if (Build.VERSION.SDK_INT < 34) throw new UnsupportedOperationException("VirtualDevice needs Android 14");
         Object binder = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "virtualdevice");
         Class<?> ivdm = Class.forName("android.companion.virtual.IVirtualDeviceManager");
         Object svc = Class.forName("android.companion.virtual.IVirtualDeviceManager$Stub")
@@ -259,17 +267,20 @@ public class VdHelper {
             System.exit(0);
         }
         Looper.prepareMainLooper();
-        Context ctx = new FakeContext(systemContext());
+        Context base = systemContext();
+        Context ctx = Build.VERSION.SDK_INT >= 31 ? new FakeContext31(base) : new FakeContext(base);
         initialApplication(ctx);
 
         ImageReader reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3);
         VirtualDisplay vd = null;
-        if (associationId > 0) {
+        if (associationId > 0 && Build.VERSION.SDK_INT >= 34) {
             try {
                 vd = createOnVirtualDevice(ctx, associationId, w, h, dpi, reader, flags);
             } catch (Throwable e) {
                 System.out.println("virtualDevice: " + cause(e));
             }
+        } else if (associationId > 0) {
+            System.out.println("virtualDevice: needs Android 14+, using a plain display");
         }
         if (vd == null) vd = createPlain(ctx, w, h, dpi, reader, flags);
         int displayId = vd.getDisplay().getDisplayId();
@@ -748,20 +759,34 @@ public class VdHelper {
     static boolean topFailed;
 
     // The visible activity on top of this display (its component, flattened), or null. IActivityTaskManager, as shell
-    // (MANAGE_ACTIVITY_TASKS); its root tasks come top first.
+    // (MANAGE_ACTIVITY_TASKS on Android 12+, MANAGE_ACTIVITY_STACKS on Android 11); its root tasks come top first.
     static String topActivity(int displayId) {
         try {
+            if (taskManager == null) taskManager = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
             if (rootTasksOnDisplay == null) {
-                taskManager = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
-                rootTasksOnDisplay = taskManager.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class);
+                try {
+                    rootTasksOnDisplay = taskManager.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class);
+                } catch (NoSuchMethodException e) {  // Android 11: getAllStackInfosOnDisplay
+                    rootTasksOnDisplay = taskManager.getClass().getMethod("getAllStackInfosOnDisplay", int.class);
+                }
             }
-            for (Object info : (java.util.List<?>) rootTasksOnDisplay.invoke(taskManager, displayId)) {
+            Object tasks = rootTasksOnDisplay.invoke(taskManager, displayId);
+            Iterable<?> infos;
+            if (tasks instanceof Object[]) {
+                infos = java.util.Arrays.asList((Object[]) tasks);
+            } else if (tasks instanceof Iterable) {
+                infos = (Iterable<?>) tasks;
+            } else {
+                return null;
+            }
+            for (Object info : infos) {
+                if (info == null) continue;
                 Object top = info.getClass().getField("topActivity").get(info);
                 if (info.getClass().getField("visible").getBoolean(info) && top instanceof android.content.ComponentName)
                     return ((android.content.ComponentName) top).flattenToShortString();
             }
-        } catch (Exception e) {
-            if (!topFailed) System.out.println("topActivity: " + e);
+        } catch (Throwable e) {
+            if (!topFailed) System.out.println("topActivity: " + cause(e));
             topFailed = true;
         }
         return null;
@@ -976,20 +1001,53 @@ public class VdHelper {
 
     static Object inputManager;
     static java.lang.reflect.Method injectEvent, setDisplayId;
+    static boolean injectResolved, injectLogged;
 
-    // InputManagerGlobal (Android 14+) injects for the calling uid; shell holds INJECT_EVENTS. Asynchronous, like scrcpy.
+    // InputManagerGlobal (Android 14+) injects for the calling uid; on Android 11/12 the hidden InputManager does. Shell
+    // holds INJECT_EVENTS. Asynchronous, like scrcpy.
     static synchronized void inject(InputEvent e, int displayId) {
-        try {
-            if (inputManager == null) {
-                Class<?> c = Class.forName("android.hardware.input.InputManagerGlobal");
-                inputManager = c.getMethod("getInstance").invoke(null);
-                injectEvent = c.getMethod("injectInputEvent", InputEvent.class, int.class);
+        if (!injectResolved) {
+            try {
                 setDisplayId = InputEvent.class.getMethod("setDisplayId", int.class);
+            } catch (Throwable x) {
+                setDisplayId = null;
+                if (!injectLogged) { injectLogged = true; System.out.println("inject: " + cause(x)); }
             }
+            Throwable first = null;
+            if (Build.VERSION.SDK_INT >= 34) {
+                try {
+                    Class<?> c = Class.forName("android.hardware.input.InputManagerGlobal");
+                    inputManager = c.getMethod("getInstance").invoke(null);
+                    injectEvent = c.getMethod("injectInputEvent", InputEvent.class, int.class);
+                } catch (Throwable x) {
+                    first = x;
+                    inputManager = null;
+                    injectEvent = null;
+                }
+            }
+            if (inputManager == null || injectEvent == null) {
+                try {
+                    Class<?> c = Class.forName("android.hardware.input.InputManager");
+                    inputManager = c.getMethod("getInstance").invoke(null);
+                    injectEvent = c.getMethod("injectInputEvent", InputEvent.class, int.class);
+                } catch (Throwable x) {
+                    inputManager = null;
+                    injectEvent = null;
+                    if (!injectLogged) { injectLogged = true; System.out.println("inject: " + (first != null ? cause(first) + " / " : "") + cause(x)); }
+                }
+            }
+            // Retry on the next event if any lookup failed (a transient failure, say): only a full set is latched.
+            injectResolved = inputManager != null && injectEvent != null && setDisplayId != null;
+        }
+        if (inputManager == null || injectEvent == null || setDisplayId == null) return;
+        try {
             setDisplayId.invoke(e, displayId);
             injectEvent.invoke(inputManager, e, 0);  // INJECT_INPUT_EVENT_MODE_ASYNC
-        } catch (Exception x) {
-            System.out.println("inject: " + x);
+        } catch (Throwable x) {
+            if (!injectLogged) {
+                injectLogged = true;
+                System.out.println("inject: " + cause(x));
+            }
         }
     }
 

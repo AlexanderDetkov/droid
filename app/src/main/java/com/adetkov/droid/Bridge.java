@@ -43,6 +43,10 @@ public class Bridge {
     static String sh = "/system/bin/sh";
 
     public static void main(String[] args) throws Exception {
+        if (args != null && args.length >= 4 && args[0].equals("extract")) {
+            extract(args[1], args[2], args[3]);
+            return;
+        }
         String t = System.getenv("DROID_TOKEN");
         if (t == null || t.length() < 32) {
             System.out.println("error=no DROID_TOKEN");
@@ -55,6 +59,21 @@ public class Bridge {
         System.out.println("port=" + port);
         System.out.flush();
         listen(ss);
+    }
+
+    /**
+     * `app_process ... com.adetkov.droid.Bridge extract APK ENTRY DEST`: writes one entry of the APK to DEST. For
+     * install.sh: Android 11/12's toybox has no unzip, and the app's own Java reads the zip whatever it is packed with.
+     */
+    static void extract(String apk, String entry, String dest) throws IOException {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apk)) {
+            java.util.zip.ZipEntry e = zip.getEntry(entry);
+            if (e == null) throw new java.io.FileNotFoundException(entry + " in " + apk);
+            try (InputStream in = zip.getInputStream(e); OutputStream out = new java.io.FileOutputStream(dest)) {
+                byte[] buf = new byte[65536];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            }
+        }
     }
 
     static void listen(ServerSocket ss) throws IOException {

@@ -134,7 +134,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         try {
             // The app's instructions for the agent, as they are for this phone, where phone-agent gives them to every
             // engine. Written at each start (one quick call), so a Linux reinstalled meanwhile has them too.
-            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current(app))))
+            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current())))
             put(h, "etc/resolv.conf", resolvConf(networkDns(app), asset("setup/resolv.conf")))  // this network's DNS first
             if (migrated != h.base) { migrate(h); migrated = h.base }
             // The scripts the agent's side of the app lives in, as this app has them (Setup's Update installs them
@@ -151,8 +151,10 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
                 scripts = h.base
             } }
         } catch (e: IOException) { Log.w("Droid", "system instructions: ${e.message}") }
-        val devWritable = h === RootHost && (app.applicationContext as? DroidApp)?.prefs?.protectDev?.value == false
-        return HostProc(h.exec(startCommand(apk, sessionId, model, engine, h.base, devWritable), mergeStderr = false), h)
+        val prefs = (app.applicationContext as? DroidApp)?.prefs
+        val devWritable = h === RootHost && prefs?.protectDev?.value == false
+        val reasoning = prefs?.reasoningFor(engine).orEmpty()
+        return HostProc(h.exec(startCommand(apk, sessionId, model, engine, h.base, devWritable, reasoning), mergeStderr = false), h)
     }
 
     /**
@@ -304,14 +306,19 @@ internal fun isOldDefaultInstructions(text: String): Boolean =
 /**
  * The host command that starts a run. Claude gets no --engine, so an older phone-agent in the rootfs still works.
  * [devWritable]: the owner turned off "Protect Android's /dev", so with root the run may change it (see enter.sh).
+ * [reasoning]: Codex's reasoning level ("low", "medium" or "high"); ignored for the other engines.
  */
 internal fun startCommand(apk: String, sessionId: String?, model: String, engine: Engine, base: String = RootHost.base,
-                          devWritable: Boolean = false): String {
+                          devWritable: Boolean = false, reasoning: String = ""): String {
     val e = if (engine == Engine.CLAUDE) "" else " --engine ${engine.id}"
     val resume = sessionId?.takeIf { engine.sessionId.matches(it) }?.let { " --resume $it" }.orEmpty()
     val m = model.takeIf { engine.validModel(it) && it.isNotEmpty() }?.let { " --model $it" }.orEmpty()
-    return "${if (devWritable) "DROID_DEV=rw " else ""}DROID_APK='$apk' $base/enter.sh phone-agent$e$resume$m"
+    return "${if (devWritable) "DROID_DEV=rw " else ""}DROID_APK='$apk' $base/enter.sh phone-agent$e$resume$m${reasoningFlag(engine, reasoning)}"
 }
+
+/** phone-agent's flag for [reasoning]: only Codex, and only a level Droid offers ("" leaves the engine's default). */
+internal fun reasoningFlag(engine: Engine, reasoning: String): String =
+    if (engine == Engine.CODEX && reasoning.isNotEmpty() && reasoning in REASONING_LEVELS) " --reasoning $reasoning" else ""
 
 /**
  * The host command that deletes a session where its engine keeps it, or null for an id that isn't one (ids go into a

@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -109,6 +111,9 @@ private const val AWAY_MS = 15 * 60_000L
 
 class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<Request?>(null)
+
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -351,7 +356,8 @@ private fun Root(request: Request?, modifier: Modifier) {
         return
     }
     LaunchedEffect(Unit) {
-        if (!askedNotif && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        // POST_NOTIFICATIONS is a runtime permission only on Android 13 and later; before that notifications are allowed by default.
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotif && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         askedNotif = true
     }

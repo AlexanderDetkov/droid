@@ -2,10 +2,17 @@ package com.adetkov.droid
 
 import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+/** Codex's reasoning levels Droid offers ("" leaves the choice to the engine). */
+internal val REASONING_LEVELS = listOf("", "low", "medium", "high")
+
+/** A custom OpenAI-compatible provider saved for the Codex engine, as the UI shows it (the files are in Droid's Linux). */
+data class ProviderPrefs(val set: Boolean = false, val url: String = "", val model: String = "")
 
 /** The user's settings. Each one is a flow the UI watches; setters persist at once. */
 class Prefs(private val ctx: Context) {
@@ -18,6 +25,16 @@ class Prefs(private val ctx: Context) {
     val models = MutableStateFlow(Engine.entries.associateWith { e ->
         sp.getString(modelKey(e), "").orEmpty().takeIf(e::validModel).orEmpty()
     })
+    /** How hard Codex thinks ("" = its default); only the Codex engine uses it. */
+    val reasoning = MutableStateFlow(
+        sp.getString("reasoning_codex", "").orEmpty().takeIf { it in REASONING_LEVELS }.orEmpty(),
+    )
+    /** The custom OpenAI-compatible provider saved for Codex, as the UI knows it (Setup writes the files in the Linux). */
+    val provider = MutableStateFlow(ProviderPrefs(
+        sp.getBoolean("provider_set", false),
+        sp.getString("provider_url", "").orEmpty(),
+        sp.getString("provider_model", "").orEmpty(),
+    ))
     /** Read the answer aloud when the request was spoken. */
     val speakReplies = MutableStateFlow(sp.getBoolean("speak", false))
     /** Dash makes the home page each day: the owner's day at a glance (see [HomeDay]). */
@@ -52,16 +69,37 @@ class Prefs(private val ctx: Context) {
         sp.edit { putStringSet("not_now", m.map { "${it.key}:${it.value}" }.toSet()) }
     }
     fun setTheme(v: ThemeMode) { theme.value = v; sp.edit { putString("theme", v.name) }; applyTheme() }
-    /** Tells Android too, so its splash and window behind Droid match from the first frame. */
-    fun applyTheme() = ctx.getSystemService(UiModeManager::class.java).setApplicationNightMode(when (theme.value) {
-        ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO; ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO; ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
-    })
+    /** Tells Android too, so its splash and window behind Droid match from the first frame (Android 12 and later; before that Compose's theme still follows [theme]). */
+    fun applyTheme() {
+        if (Build.VERSION.SDK_INT < 31) return
+        ctx.getSystemService(UiModeManager::class.java).setApplicationNightMode(when (theme.value) {
+            ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO; ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO; ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+        })
+    }
     fun setEngine(v: Engine) { engine.value = v; sp.edit { putString("engine", v.id) } }
     fun setModel(e: Engine, v: String) {
         if (!e.validModel(v)) return
         models.value = models.value + (e to v); sp.edit { putString(modelKey(e), v) }
     }
     fun model(e: Engine) = models.value[e].orEmpty()
+    fun setReasoning(v: String) {
+        if (v !in REASONING_LEVELS) return
+        reasoning.value = v
+        sp.edit { putString("reasoning_codex", v) }
+    }
+    /** The reasoning level for [e]: Codex's, or "" for any other engine. */
+    fun reasoningFor(e: Engine) = if (e == Engine.CODEX) reasoning.value else ""
+    fun setProvider(url: String, model: String) {
+        provider.value = ProviderPrefs(true, url, model)
+        sp.edit { putBoolean("provider_set", true); putString("provider_url", url); putString("provider_model", model) }
+    }
+    fun clearProvider() {
+        val cleared = provider.value.model
+        provider.value = ProviderPrefs()
+        sp.edit { remove("provider_set"); remove("provider_url"); remove("provider_model") }
+        // The model custom provider set as Codex's is no model for Codex's own sign-in.
+        if (cleared.isNotEmpty() && model(Engine.CODEX) == cleared) setModel(Engine.CODEX, "")
+    }
     /** Each engine's own commands, as its runs last listed them ("compact", "context"…): what typing "/" offers. */
     val commands = MutableStateFlow(Engine.entries.associateWith { e ->
         sp.getString("commands_${e.id}", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()

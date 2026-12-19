@@ -125,6 +125,12 @@ object Later {
         return Wake(o.optString("conv"), o.optLong("at"), o.optString("text"), o.optString("note").ifEmpty { null })
     }
 
+    /** Whether Droid may set exact alarms: always on Android 11 (the permission didn't exist yet), and on 12+ when Android allows it. */
+    private fun canExact(am: AlarmManager): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true
+        return am.canScheduleExactAlarms()
+    }
+
     /** Sets [o]'s alarm; false if Android won't (too many of the app's, or exact alarms taken away meanwhile). */
     private fun arm(ctx: Context, o: JSONObject): Boolean {
         val am = ctx.getSystemService(AlarmManager::class.java)
@@ -132,7 +138,7 @@ object Later {
         val at = o.optLong("at").coerceAtLeast(System.currentTimeMillis() + 1000)
         // Exact when Droid may set exact alarms (see allowExact); otherwise Android may delay it a little.
         return try {
-            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            if (canExact(am)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             true
         } catch (e: RuntimeException) { android.util.Log.w("Droid", "later: ${e.message}"); false }
     }
@@ -147,6 +153,8 @@ object Later {
      */
     private fun allowExact(ctx: Context) {
         if (hasExact) return
+        // Android 11: always allowed (no SCHEDULE_EXACT_ALARM yet).
+        if (android.os.Build.VERSION.SDK_INT < 31) { hasExact = true; return }
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (!am.canScheduleExactAlarms()) {
             try { (ctx.applicationContext as DroidApp).host.exec("appops set ${ctx.packageName} SCHEDULE_EXACT_ALARM allow").run { outputStream.close(); waitFor() } }

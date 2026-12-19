@@ -1,8 +1,9 @@
 #!/bin/sh
 # Run one agent session on the phone, on its own hidden display; several can run at once.
-# Usage: phone-agent [--engine claude|codex|opencode] [--resume SESSION_ID] [--model MODEL]
+# Usage: phone-agent [--engine claude|codex|opencode] [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]
 #   --engine picks the agent (default claude). Codex and OpenCode run through droid-engine, which speaks the same
 #   stream-json as Claude Code, so everything below holds for every engine.
+#   --reasoning LEVEL (Codex only: minimal, low, medium, high or xhigh) is how hard it thinks; other engines ignore it.
 #   stdin:  Claude Code stream-json user messages; write more at any time to talk to it mid-task,
 #           close it to let the session finish. No first message within FIRST_WAIT (3 min) ends the run, and so does
 #           its lease running out: {"type":"lease","until":EPOCH_SECONDS} lines (not passed on) keep it up until then.
@@ -13,8 +14,26 @@
 # Keep stdin for Claude only; setup commands like `cmd` would otherwise read it.
 exec 3<&0 </dev/null
 ENGINE=claude
-case "$1" in --engine) ENGINE=$2; shift 2 ;; esac
+REASONING=
+# --engine and --reasoning are taken out of "$@" wherever they are (Start puts --reasoning last); the rest, such as
+# --resume and --model, stays in "$@" in its order. An option is consumed with its value, so a model name that looks
+# like a flag (--engine, say) stays the model.
+ARGS=$#
+while [ "$ARGS" -gt 0 ]; do
+  case "$1" in
+    --engine|--reasoning)
+      [ "$ARGS" -ge 2 ] || break
+      if [ "$1" = --engine ]; then ENGINE=$2; else REASONING=$2; fi
+      shift 2; ARGS=$((ARGS - 2)) ;;
+    --resume|--model)
+      [ "$ARGS" -ge 2 ] || break
+      set -- "$@" "$1" "$2"; shift 2; ARGS=$((ARGS - 2)) ;;
+    *) set -- "$@" "$1"; shift; ARGS=$((ARGS - 1)) ;;
+  esac
+done
 case "$ENGINE" in claude|codex|opencode) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
+# (droid-engine takes these; anything else is dropped, as if it wasn't given)
+case "$REASONING" in minimal|low|medium|high|xhigh) ;; *) REASONING= ;; esac
 
 # A chat's session exists only in the Linux it ran in: after switching between root and Wireless debugging, or
 # reinstalling Droid's Linux, it's gone, and resuming it would fail every time. Such a chat goes on in a new session.
@@ -144,6 +163,7 @@ else
   mkdir -p "${AG%/*}"
   { grep -v /tmp/screen.png $SYSTEM 2>/dev/null; printf "\n\n# The owner's instructions\n\n"; cat /root/.claude/CLAUDE.md 2>/dev/null; } > "$AG.$$"
   mv -f "$AG.$$" "$AG"
+  [ -n "$REASONING" ] && set -- "$@" --reasoning "$REASONING"
   feed | python3 -I /usr/local/bin/droid-engine "$ENGINE" "$@" &
 fi
 CLAUDE=$!

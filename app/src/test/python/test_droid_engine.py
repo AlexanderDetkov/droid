@@ -77,6 +77,78 @@ class Codex(unittest.TestCase):
         self.assertEqual(r[-2:], ['sid', '-'])
         self.assertNotIn('-m', r)
 
+    def test_command_with_provider_and_reasoning(self):
+        c = de.Codex.command(None, 'm1', provider=['-c', 'model_provider="droid_custom"'], reasoning='high')
+        self.assertEqual(c[:2], ['codex', 'exec'])
+        self.assertEqual(c[-1], '-')
+        self.assertIn('model_provider="droid_custom"', c)
+        self.assertIn('model_reasoning_effort="high"', c)
+        r = de.Codex.command('sid', '', reasoning='high')
+        self.assertEqual(r[2:4], ['resume', '--json'])
+        self.assertEqual(r[-2:], ['sid', '-'])
+        self.assertIn('model_reasoning_effort="high"', r)
+        # Only the levels Codex accepts are passed on.
+        self.assertNotIn('model_reasoning_effort="extreme"', de.Codex.command(None, 'm1', reasoning='extreme'))
+        for level in ('minimal', 'low', 'medium', 'high', 'xhigh'):
+            self.assertIn('model_reasoning_effort="%s"' % level, de.Codex.command(None, '', reasoning=level))
+
+
+class Provider(unittest.TestCase):
+    """Setup's custom OpenAI-compatible provider files for Codex (codex_provider)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.dir.name
+        self.json = os.path.join(d, 'provider.json')
+        self.key = os.path.join(d, 'provider.key')
+        self.patches = [mock.patch.object(de, 'PROVIDER_JSON', self.json), mock.patch.object(de, 'PROVIDER_KEY', self.key)]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.dir.cleanup()
+
+    def write(self, conf, key=None):
+        with open(self.json, 'w') as f:
+            json.dump(conf, f)
+        if key is not None:
+            with open(self.key, 'w') as f:
+                f.write(key)
+
+    def test_missing(self):
+        self.assertEqual(de.codex_provider(), (None, [], {}))
+
+    def test_with_key(self):
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3', 'wire_api': 'responses'}, '  secret\n')
+        model, args, env = de.codex_provider()
+        self.assertEqual(model, 'llama-3')
+        self.assertEqual(env, {'DROID_PROVIDER_API_KEY': 'secret'})
+        self.assertIn('model_provider="droid_custom"', args)
+        self.assertIn('model_providers.droid_custom.name="Custom"', args)
+        self.assertIn('model_providers.droid_custom.base_url="https://api.example.com/v1"', args)
+        self.assertIn('model_providers.droid_custom.wire_api="responses"', args)
+        self.assertIn('model_providers.droid_custom.env_key="DROID_PROVIDER_API_KEY"', args)
+
+    def test_without_key(self):
+        # No key file: no env_key (codex errors on one naming an unset variable) and no env var.
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'})
+        model, args, env = de.codex_provider()
+        self.assertEqual(model, 'llama-3')
+        self.assertEqual(env, {})
+        self.assertNotIn('model_providers.droid_custom.env_key="DROID_PROVIDER_API_KEY"', args)
+        self.assertIn('model_providers.droid_custom.wire_api="responses"', args)  # the default
+
+    def test_bad_settings(self):
+        with open(self.json, 'w') as f:
+            f.write('{ not json')
+        with self.assertRaises(ValueError):
+            de.codex_provider()
+        self.write({'base_url': ' '})
+        with self.assertRaises(ValueError):
+            de.codex_provider()
+
 
 class OpenCode(unittest.TestCase):
     def test_new(self):

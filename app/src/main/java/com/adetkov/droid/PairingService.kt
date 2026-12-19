@@ -27,6 +27,9 @@ import kotlin.concurrent.thread
  * keeps listening while Settings is in front.
  */
 class PairingService : Service() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     private val app get() = application as DroidApp
     private val nm by lazy { getSystemService(NotificationManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
@@ -62,7 +65,9 @@ class PairingService : Service() {
         if (discovery == null) DevSettings.wirelessSeen = null
         shown = step()
         val step = STEPS[shown]
-        startForeground(ID, note(getString(step.title), getString(step.how), ask = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val n = note(getString(step.title), getString(step.how), ask = false)
+        // The specialUse type is Android 14+; before that the service is simply a foreground service of no type.
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)
         app.setup.pairingStatus(PairStatus.STEP, shown)  // the setup screen too: [guide] only says a step when it changes
         if (discovery != null) return
         if (!app.adb.canDiscover) return finish(false, str(R.string.setup_problem_no_local_network))
@@ -109,8 +114,9 @@ class PairingService : Service() {
                 working = false
                 port = 0  // Settings closes the dialog after a failed try; wait for the next one
                 shown = 2
-                nm.notify(ID, note(getString(R.string.setup_pair_failed_title), getString(R.string.setup_pair_failed_text), ask = false))
-                app.setup.pairingStatus(PairStatus.FAILED, 2)
+                val why = e.message
+                nm.notify(ID, note(getString(R.string.setup_pair_failed_title), why ?: getString(R.string.setup_pair_failed_text), ask = false))
+                app.setup.pairingStatus(PairStatus.FAILED, 2, error = why)
                 return@thread
             }
             nm.notify(ID, note(getString(R.string.setup_pair_note_starting), null, ask = false))
@@ -161,7 +167,11 @@ class PairingService : Service() {
 
     private fun service(action: String, mutable: Boolean) = PendingIntent.getService(this, action.hashCode(),
         Intent(this, PairingService::class.java).setAction(action),
-        PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.FLAG_UPDATE_CURRENT or when {
+            !mutable -> PendingIntent.FLAG_IMMUTABLE
+            Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+            else -> 0  // before Android 12 pending intents are mutable by default
+        })
 
     private fun openApp() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)

@@ -19,6 +19,9 @@
   <a href="docs/how-it-works.md">How it works</a>
 </p>
 
+> **This fork** supports Android 11+ (API 30) and adds a custom OpenAI-compatible provider for the Codex engine
+> (Setup → Other agents), with selectable reasoning levels (Settings → Account).
+
 <br>
 
 <p align="center">

@@ -46,13 +46,16 @@ private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
 
 /**
  * An engine besides Claude Code: installed in the chroot, usable (signed in, or needing no sign-in), and what its check
- * said: Codex's own [line] ("Logged in using ChatGPT"), or how many provider [keys] OpenCode has.
+ * said: Codex's own [line] ("Logged in using ChatGPT"), its custom [provider]'s model ("" if unnamed), or how many
+ * provider [keys] OpenCode has.
  */
-data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null) {
+data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null,
+                        val provider: String? = null) {
     /** What the UI says of it, in the owner's language. */
     val detail: String get() = when {
         !installed -> str(R.string.setup_engine_not_installed)
         !signedIn -> str(R.string.setup_engine_sign_in_needed)
+        provider != null -> if (provider.isBlank()) str(R.string.setup_engine_custom_provider_plain) else str(R.string.setup_engine_custom_provider, provider)
         line != null -> line
         keys == null -> str(R.string.setup_engine_signed_in)
         keys > 0 -> plural(R.plurals.setup_engine_provider_keys, keys, keys)
@@ -173,7 +176,8 @@ class Setup(private val app: DroidApp) {
         email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
         others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
             EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
-                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 })
+                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 },
+                prefs.getString("${it.id}.provider", null))
         },
     ))
     private val host get() = app.host
@@ -207,6 +211,10 @@ class Setup(private val app: DroidApp) {
      * asks for its code in a notification, then starts Droid's helper. See [PairingService].
      */
     fun pair() {
+        if (Build.VERSION.SDK_INT < 31) {
+            state.update { it.copy(error = str(R.string.setup_err_pair_needs_android12)) }
+            return
+        }
         DevSettings.wirelessSeen = null  // (an earlier look's may be over; the pairing's own says, see PairingService)
         val step = PairingService.step(app)
         state.update { it.copy(error = null, pairing = PairStatus.STEP, pairStep = step) }
@@ -343,6 +351,34 @@ class Setup(private val app: DroidApp) {
     fun codexApiKey(key: String) = step(R.string.setup_busy_saving_key) {
         val r = run("${host.base}/enter.sh codex login --with-api-key", stdin = key.trim() + "\n")
         if (r.code != 0) throw r.out.lines().lastOrNull { it.isNotBlank() }?.let(::IOException) ?: IOException(str(R.string.setup_err_key_not_saved))
+        check()
+    }
+
+    /**
+     * Saves a custom OpenAI-compatible provider for Codex: its settings in /root/.droid/provider.json and its key (if
+     * one is given) in /root/.droid/provider.key, both mode 600 and written atomically, and the model new Codex chats
+     * start with. A blank key removes any saved key, for a provider that needs none.
+     */
+    fun customProvider(baseUrl: String, model: String, key: String) = step(R.string.setup_busy_saving_key) {
+        val url = baseUrl.trim()
+        val m = model.trim()
+        if (!providerUrlOk(url)) throw IOException(str(R.string.setup_err_provider_url))
+        if (!Engine.MODEL_NAME.matches(m)) throw IOException(str(R.string.setup_err_provider_model))
+        val payload = JSONObject().put("base_url", url).put("model", m).put("wire_api", "responses").put("key", key.trim()).toString()
+        val r = run("${host.base}/enter.sh python3 -I -c '$SAVE_PROVIDER'", stdin = payload)
+        if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
+        app.prefs.setModel(Engine.CODEX, m)
+        app.prefs.setProvider(url, m)
+        app.runner.dropWarm()
+        check()
+    }
+
+    /** Removes the custom provider saved for Codex (its files and the app's record of it), back to Codex's own sign-in. */
+    fun clearCustomProvider() = step(R.string.setup_busy_saving_key) {
+        val r = run("${host.base}/enter.sh rm -f /root/.droid/provider.json /root/.droid/provider.key")
+        if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
+        app.prefs.clearProvider()
+        app.runner.dropWarm()
         check()
     }
 
@@ -625,18 +661,31 @@ class Setup(private val app: DroidApp) {
     /** This Droid on this Android: a hidden display that started once is checked again only when either changes. */
     private fun displayKey() = "${Updates.version(app)} ${Build.FINGERPRINT}"
 
-    private fun checkEngines(installed: Boolean): Map<Engine, EngineStatus> {
-        if (!installed) return emptyMap()
+    /** What a full check found of the engines besides Claude, and whether Codex's custom provider file is surely gone. */
+    private class EngineCheck(val statuses: Map<Engine, EngineStatus>, val providerAbsent: Boolean = false)
+
+    private fun checkEngines(installed: Boolean): EngineCheck {
+        if (!installed) return EngineCheck(emptyMap())
         val bin = "${host.rootfs}/root/.local/bin"
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
+        var providerAbsent = false
         for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
             0 -> out[e] = if (e == Engine.CODEX) {
-                val r = probe("${host.base}/enter.sh codex login status")
-                val ok = r.code == 0
-                // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
-                last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
-                    ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
+                // A custom provider needs no sign-in: its settings are what Codex runs with (see droid-engine).
+                val pj = probe("cat ${host.rootfs}/root/.droid/provider.json 2>/dev/null")
+                val provider = pj.takeIf { it.code == 0 }?.let { p -> runCatching { JSONObject(p.out) }.getOrNull() }
+                    ?.takeIf(::isCustomProvider)
+                if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
+                else {
+                    // Only a file that is surely gone ends the app's record of a provider: a failed or malformed read keeps it.
+                    if (probe("test -e ${host.rootfs}/root/.droid/provider.json").code == 1) providerAbsent = true
+                    val r = probe("${host.base}/enter.sh codex login status")
+                    val ok = r.code == 0
+                    // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
+                    last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
+                        ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
+                }
             } else {
                 // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
                 val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -645,7 +694,7 @@ class Setup(private val app: DroidApp) {
             1 -> {}  // not installed
             else -> last[e]?.let { out[e] = it }  // no answer (the helper, say): what the last check found stands
         }
-        return out
+        return EngineCheck(out, providerAbsent)
     }
 
     /** One check at a time, so an older one never overwrites a newer answer. */
@@ -700,7 +749,10 @@ class Setup(private val app: DroidApp) {
         fun field(name: String) = status?.takeIf { signedIn && !it.isNull(name) }?.optString(name)?.takeIf { it.isNotBlank() }
         val email = if (kept) last.email else field("email")
         val plan = if (kept) last.plan else field("subscriptionType")
-        val others = if (full) checkEngines(installed) else last.others
+        val engines = if (full) checkEngines(installed) else EngineCheck(last.others)
+        val others = engines.statuses
+        // A custom Codex provider the Linux no longer has (removed outside Setup, or a Linux reinstalled): forget its record.
+        if (engines.providerAbsent) app.prefs.clearProvider()
         val screenshots = assistant && probe("settings get secure $SCREENSHOTS; settings get secure $SCREEN_TEXT").out.lines()
             .filter { it.isNotBlank() }.all { it.trim() == "1" }
         // Every task needs its hidden display: a phone that won't start one says so here, with why, not in each task.
@@ -727,10 +779,11 @@ class Setup(private val app: DroidApp) {
     /** Keeps what a check found of the other agents for the next process, which needs it before its first check. */
     private fun SharedPreferences.Editor.putOthers(others: Map<Engine, EngineStatus>) = OTHERS.forEach { e ->
         val s = others[e]
-        listOf("installed", "signedIn", "line", "keys", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
+        listOf("installed", "signedIn", "line", "keys", "provider", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
         if (s != null) {
             putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn)
             s.line?.let { putString("${e.id}.line", it) }; s.keys?.let { putInt("${e.id}.keys", it) }
+            s.provider?.let { putString("${e.id}.provider", it) }
         }
     }
 
@@ -915,6 +968,44 @@ internal fun parseDeviceAuth(output: String): Pair<String?, String?> {
     return url to code
 }
 
+/** Whether [url] can be a custom provider's base URL: http or https, a host, and no spaces. */
+internal fun providerUrlOk(url: String): Boolean =
+    Regex("^https?://\\S+$").matches(url) && runCatching { URI(url).rawAuthority?.isNotBlank() == true }.getOrDefault(false)
+
+/**
+ * Whether [o] is a custom provider droid-engine can use: by the same rules as its `codex_provider()`, a JSON object
+ * whose `base_url` is a non-blank string.
+ */
+internal fun isCustomProvider(o: JSONObject?): Boolean =
+    o != null && !o.isNull("base_url") && (o.opt("base_url") as? String)?.isNotBlank() == true
+
+/** The custom provider's model name, as droid-engine reads it ("" if none). */
+internal fun providerModel(o: JSONObject): String = (o.opt("model") as? String)?.trim().orEmpty()
+
+/**
+ * Saves Codex's custom provider: JSON on stdin ({base_url, model, wire_api, key}). provider.json and, if a key is given,
+ * provider.key are written atomically, mode 600; a blank key removes provider.key.
+ */
+private val SAVE_PROVIDER = """
+import json, os, sys
+d = json.load(sys.stdin)
+base = "/root/.droid"
+os.makedirs(base, mode=0o700, exist_ok=True)
+def write(name, text):
+    p = os.path.join(base, name)
+    fd = os.open(p + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(p + ".new", p)
+write("provider.json", json.dumps({"base_url": d["base_url"], "model": d["model"], "wire_api": d["wire_api"]}))
+key = (d.get("key") or "").strip()
+if key:
+    write("provider.key", key + "\n")
+elif os.path.exists(os.path.join(base, "provider.key")):
+    os.remove(os.path.join(base, "provider.key"))
+""".trimIndent().replace("'", "\"")
+
 /** Saves one API key into OpenCode's auth.json (mode 600): argv[1] is the provider, the key comes on stdin. */
 private val SAVE_KEY = """
 import json, os, sys
@@ -929,6 +1020,7 @@ if not key:
     sys.exit('Empty key')
 d[sys.argv[1]] = {'type': 'api', 'key': key}
 fd = os.open(p + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.fchmod(fd, 0o600)
 with os.fdopen(fd, 'w') as f:
     json.dump(d, f)
 os.replace(p + '.new', p)
