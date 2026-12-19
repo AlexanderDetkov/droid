@@ -923,7 +923,7 @@ private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boo
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ProviderLabel(stringResource(R.string.setup_custom_provider_key_label))
-            val sameOrigin = ProviderModels.sameOrigin(state.savedUrl, state.url)
+            val sameOrigin = ProviderModels.sameOrigin(state.savedUrl.trim(), state.url.trim())
             val keyHint = when {
                 state.removeKey -> stringResource(R.string.setup_custom_provider_key_removed_hint)
                 state.savedKey && !state.removeKey && !sameOrigin && state.key.isEmpty() -> stringResource(R.string.setup_custom_provider_key_new_origin_hint)
@@ -946,7 +946,7 @@ private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boo
                 state.fetchError = null
                 scope.launch {
                     try {
-                        val reuse = state.savedKey && !state.removeKey && ProviderModels.sameOrigin(state.savedUrl, state.url)
+                        val reuse = state.savedKey && !state.removeKey && ProviderModels.sameOrigin(state.savedUrl.trim(), state.url.trim())
                         val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key, reuse) }
                         state.fetched = list
                     } catch (e: Exception) {

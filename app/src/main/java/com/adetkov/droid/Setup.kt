@@ -1493,6 +1493,7 @@ def write_file(path, text):
     with os.fdopen(fd, 'w') as f:
         f.write(text)
 cur_json, cur_key = current_paths()
+old_gen = os.path.basename(os.path.dirname(cur_json)) if cur_json.startswith(providers + os.sep) else ''
 old = read_json(cur_json)
 old_key = read_key(cur_key)
 conf = {k: v for k, v in old.items() if k not in ('key', 'models')}
@@ -1524,7 +1525,7 @@ for p in (legacy_json, legacy_key):
     except OSError:
         pass
 for name in os.listdir(providers):
-    if name != gen:
+    if name != gen and name != old_gen:
         try:
             shutil.rmtree(os.path.join(providers, name))
         except OSError:
