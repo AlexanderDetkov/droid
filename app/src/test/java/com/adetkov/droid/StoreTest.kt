@@ -38,6 +38,33 @@ class StoreTest {
         assertFalse(bad(f).exists())
     }
 
+    @Test fun anOldChatWithoutAnEngineIsClaude() {
+        val f = file()
+        f.writeText("""[${conv("old")},{"id":"pi","title":"T","sessionId":null,"createdAt":1,"updatedAt":1,"running":false,"engine":"pi","messages":[]}]""")
+        val store = Store(f)
+        assertEquals(Engine.CLAUDE, store.get("old")?.engine)
+        assertEquals(Engine.PI, store.get("pi")?.engine)
+    }
+
+    @Test fun savedChatsKeepTheirEngine() {
+        val f = file().also { it.delete() }
+        val store = Store(f, wait = 60_000)
+        val pi = store.create("pi chat", Engine.PI)
+        val claude = store.create("claude chat", Engine.CLAUDE)
+        store.saveNow()
+        val until = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < until) {
+            if (f.exists() && runCatching { JSONArray(f.readText()).length() }.getOrNull() == 2) break
+            Thread.sleep(50)
+        }
+        val json = JSONArray(f.readText())
+        assertEquals("pi", json.getJSONObject(0).getString("engine"))
+        assertEquals("claude", json.getJSONObject(1).getString("engine"))
+        val reloaded = Store(f)
+        assertEquals(Engine.PI, reloaded.get(pi.id)?.engine)
+        assertEquals(Engine.CLAUDE, reloaded.get(claude.id)?.engine)
+    }
+
     /** A wake-up's message exists nowhere else once it is out of later.json. */
     @Test fun saveNowDoesntWait() {
         val f = file().also { it.delete() }

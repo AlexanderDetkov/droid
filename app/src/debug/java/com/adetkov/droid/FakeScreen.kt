@@ -30,7 +30,7 @@ import kotlin.concurrent.thread
  * instead of its canned one (see [script]). To put them there:
  *
  *     adb push frames/. /data/local/tmp/fake-screen/
- *     adb shell run-as com.adetkov.droid cp -r /data/local/tmp/fake-screen files/
+ *     adb shell run-as com.deutche042.droid cp -r /data/local/tmp/fake-screen files/
  */
 class FakeScreen private constructor(private val server: ServerSocket, private val dir: File) {
     val token: String = UUID.randomUUID().toString()

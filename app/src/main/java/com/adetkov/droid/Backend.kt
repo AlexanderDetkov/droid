@@ -313,8 +313,8 @@ internal fun isOldDefaultInstructions(text: String): Boolean =
 /**
  * The host command that starts a run. Claude gets no --engine, so an older phone-agent in the rootfs still works.
  * [devWritable]: the owner turned off "Protect Android's /dev", so with root the run may change it (see enter.sh).
- * [reasoning]: the engine's reasoning level (Codex's "low", "medium" or "high"; Pi's "off".."max"); ignored for the
- * other engines.
+ * [reasoning]: the engine's reasoning level (Codex's "minimal".."xhigh"; Pi's "off".."max"); ignored for the other
+ * engines.
  */
 internal fun startCommand(apk: String, sessionId: String?, model: String, engine: Engine, base: String = RootHost.base,
                           devWritable: Boolean = false, reasoning: String = ""): String {

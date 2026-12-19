@@ -58,7 +58,7 @@ import kotlin.math.sin
 
 /**
  * Debug builds: Dash at every size and feeling, and the chat's morphs on buttons, to look at them closely.
- * `adb shell am start -n com.adetkov.droid/.DashLab [--es page feels|morph|work|after]`: work cycles through what an
+ * `adb shell am start -n com.deutche042.droid/com.adetkov.droid.DashLab [--es page feels|morph|work|after]`: work cycles through what an
  * agent does (each pose and its reaction), after shows what a finished turn leaves (your turn, failed) and the
  * notification pictures. export writes his motion in every state as PNG frames (and a still of each) to the app's
  * external files (export/, a `.done` file when finished), for design pages; `--ef scale 2` renders them twice as big,

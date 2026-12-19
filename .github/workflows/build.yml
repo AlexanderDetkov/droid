@@ -1,22 +1,213 @@
-name: Build
+name: Build & Release
 
 on:
   push:
-  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '15 2 * * *'
+  workflow_dispatch:
 
 jobs:
-  build:
+  sync:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      run_build: ${{ steps.sync.outputs.run_build }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ github.token }}
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Sync with upstream
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          run_build=false
+          emit() { echo "run_build=$run_build" >> "$GITHUB_OUTPUT"; }
+
+          git remote add upstream https://github.com/AlexanderDetkov/droid.git
+          if ! git fetch upstream main; then
+            echo "::error::Could not fetch upstream main."
+            exit 1
+          fi
+          # Make sure the remote-tracking ref exists even if this Git wrote only FETCH_HEAD.
+          git rev-parse --verify --quiet refs/remotes/upstream/main >/dev/null || git fetch upstream || { echo "::error::Could not resolve upstream/main."; exit 1; }
+
+          ahead=$(git rev-list --count HEAD..upstream/main) || { echo "::error::Could not compare with upstream/main."; exit 1; }
+          echo "Upstream commits not in HEAD: $ahead"
+          if [ "$ahead" -eq 0 ]; then
+            echo "Already up to date with upstream."
+            emit
+            exit 0
+          fi
+
+          upstream_sha=$(git rev-parse --short upstream/main)
+          upstream_full=$(git rev-parse upstream/main)
+          # A GITHUB_TOKEN push can't change .github/workflows/* (the workflows permission isn't grantable to it):
+          # such upstream changes are reported for manual resolution instead of auto-merged.
+          workflow_changes=$(git diff --name-only HEAD upstream/main -- .github/workflows)
+          if [ -z "$workflow_changes" ]; then
+            if git merge --no-edit upstream/main; then
+              if ! git push origin HEAD:main; then
+                echo "::error::Merged upstream $upstream_sha but could not push to main."
+                emit
+                exit 1
+              fi
+              run_build=true
+              emit
+              exit 0
+            fi
+            conflicts=$(git diff --name-only --diff-filter=U || true)
+            git merge --abort || true
+            echo "Merge conflict with upstream $upstream_sha:"
+            printf '%s\n' "$conflicts"
+            reason="could not merge upstream/main (commit $upstream_sha, https://github.com/AlexanderDetkov/droid/commit/$upstream_full) into main"
+            files_label="Conflicting files:"
+          else
+            conflicts="$workflow_changes"
+            echo "Upstream changes workflow files; not auto-merging:"
+            printf '%s\n' "$conflicts"
+            reason="upstream (commit $upstream_sha, https://github.com/AlexanderDetkov/droid/commit/$upstream_full) changes GitHub Actions workflow files, which the built-in token cannot push to main"
+            files_label="Workflow files changed:"
+          fi
+
+          title="Upstream sync needs manual resolution"
+          conflict_list=$(printf '%s\n' "$conflicts" | sed 's/^/- /')
+          body=$(printf 'Automatic sync with upstream https://github.com/AlexanderDetkov/droid did not update main: %s.\n\n%s\n\n%s\n\nResolve the conflicts locally, or merge upstream manually and push to main.\n' "$reason" "$files_label" "$conflict_list")
+          existing=$(gh issue list --state open --limit 100 --json title --jq '[.[] | select(.title == "Upstream sync needs manual resolution")] | length' 2>/dev/null || echo 0)
+          if [ "${existing:-0}" = "0" ]; then
+            if ! gh issue create --title "$title" --body "$body"; then
+              echo "::warning::Could not create the upstream sync issue; resolve the conflict manually."
+            fi
+          else
+            echo "An open issue '$title' already exists."
+          fi
+          emit
+
+  build:
+    needs: sync
+    if: always() && (github.event_name == 'push' || needs.sync.outputs.run_build == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Test, lint and build
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+      - name: Compute version
+        id: version
+        run: |
+          set -euo pipefail
+          # Fallback versionName in app/build.gradle.kts:
+          # versionName = (providers.gradleProperty("droidVersionName").orNull ?: "0.12.0")
+          BASE=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=.*orNull[[:space:]]*\?:[[:space:]]*"([0-9][^"]*)".*/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$BASE" ]; then
+            BASE=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([0-9][^"]*)".*/\1/p' app/build.gradle.kts | head -n1)
+          fi
+          if [ -z "$BASE" ]; then
+            echo "::error::Could not read the fallback versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          VNAME="${BASE}.${GITHUB_RUN_NUMBER}"
+          VCODE=$((100 + GITHUB_RUN_NUMBER))
+          echo "Base version: $BASE"
+          echo "Release version: v$VNAME (versionCode $VCODE)"
+          echo "vname=$VNAME" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+      - name: Configure signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing signing secret $name; refusing to build an unsigned release."
+              exit 1
+            fi
+          done
+          # Base64 pasted from Windows may carry CRLF: strip whitespace before decoding.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n \t' | base64 -d > "$RUNNER_TEMP/release.jks"
+          # Write Java properties with proper escaping (backslashes, leading/trailing spaces, control chars).
+          python3 - <<'PY'
+          import os
+
+          def esc(v):
+              out = []
+              for i, ch in enumerate(v):
+                  if ch == '\\':
+                      out.append('\\\\')
+                  elif ch == '\t':
+                      out.append('\\t')
+                  elif ch == '\n':
+                      out.append('\\n')
+                  elif ch == '\r':
+                      out.append('\\r')
+                  elif ch == '\f':
+                      out.append('\\f')
+                  elif ch in ':=#!' or (ch == ' ' and (i == 0 or i == len(v) - 1)):
+                      out.append('\\' + ch)
+                  else:
+                      out.append(ch)
+              return ''.join(out)
+
+          fields = [
+              ('storeFile', os.environ['RUNNER_TEMP'] + '/release.jks'),
+              ('storePassword', os.environ['KEYSTORE_PASSWORD']),
+              ('keyAlias', os.environ['KEY_ALIAS']),
+              ('keyPassword', os.environ['KEY_PASSWORD']),
+          ]
+          with open('keystore.properties', 'w') as f:
+              for key, value in fields:
+                  f.write(key + '=' + esc(value) + '\n')
+          PY
+      - name: Test, lint and build signed release
+        env:
+          VNAME: ${{ steps.version.outputs.vname }}
+          VCODE: ${{ steps.version.outputs.vcode }}
+        run: ./gradlew -PdroidVersionName="$VNAME" -PdroidVersionCode="$VCODE" testDebugUnitTest lintDebug assembleRelease
+      - name: Collect release APKs
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-arm64-v8a-release*.apk out/droid-arm64.apk
+          cp app/build/outputs/apk/release/app-x86_64-release*.apk out/droid-x86_64.apk
+          ls -lh out
+      - name: Pack proot and talloc sources
+        run: tools/proot/build.sh --source out/proot-source.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: droid-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: droid-release-apk
+          path: out/*
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VNAME: ${{ steps.version.outputs.vname }}
+        run: |
+          set -euo pipefail
+          BUILT=$(git rev-parse HEAD)
+          NOTES="Automated build from commit ${BUILT} (run ${GITHUB_RUN_ID}). Signed release APK for Android 12+."
+          if gh release view "v$VNAME" >/dev/null 2>&1; then
+            # A re-run of the same run re-uploads and refreshes the release instead of failing on an existing tag.
+            gh release upload "v$VNAME" out/* --clobber
+            gh release edit "v$VNAME" --notes "$NOTES"
+          else
+            gh release create "v$VNAME" out/* --target "$BUILT" --title "Droid $VNAME" --notes "$NOTES"
+          fi

@@ -97,6 +97,8 @@ class Codex(unittest.TestCase):
 class Provider(unittest.TestCase):
     """Setup's custom OpenAI-compatible provider files for Codex (codex_provider)."""
 
+    DEFAULT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         d = self.dir.name
@@ -127,13 +129,64 @@ class Provider(unittest.TestCase):
             f.write('{ not json')
         with self.assertRaises(ValueError):
             de.read_provider()
+        # A legacy file (no 'models'): one model entry with the defaults, in a chat (Chat Completions) provider.
         self.write({'base_url': ' https://api.example.com/v1 ', 'model': ' llama-3 ', 'wire_api': 'responses'}, '  secret\n')
-        self.assertEqual(de.read_provider(), ('https://api.example.com/v1', 'llama-3', 'responses', 'secret'))
+        p = de.read_provider()
+        self.assertEqual((p['base_url'], p['model'], p['wire_api'], p['key']), ('https://api.example.com/v1', 'llama-3', 'responses', 'secret'))
+        self.assertEqual(p['models'], [{'id': 'llama-3', 'context_window': 128000, 'max_tokens': 16384, 'reasoning': True,
+                                         'thinking_levels': self.DEFAULT_LEVELS}])
+        self.assertTrue(p['legacy'])
         os.remove(self.key)
         self.write({'base_url': 'http://10.0.2.2:11434/v1'})
-        self.assertEqual(de.read_provider(), ('http://10.0.2.2:11434/v1', None, 'responses', ''))
+        p = de.read_provider()
+        self.assertEqual((p['base_url'], p['model'], p['wire_api'], p['key']), ('http://10.0.2.2:11434/v1', None, 'chat', ''))
+        self.assertEqual(p['models'], [])
         self.write({'base_url': 'https://api.example.com/v1', 'model': 'm'})
-        self.assertEqual(de.read_provider(), ('https://api.example.com/v1', 'm', 'responses', ''))
+        self.assertEqual(de.read_provider()['wire_api'], 'chat')  # the default
+        # A legacy file's top-level limits become its single model's limits.
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'm', 'context_window': 32000, 'max_tokens': 4000})
+        entry = de.read_provider()['models'][0]
+        self.assertEqual((entry['context_window'], entry['max_tokens']), (32000, 4000))
+
+    def test_models_list(self):
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'wire_api': 'chat', 'models': [
+            {'id': 'big', 'context_window': 200000, 'max_tokens': 32000, 'reasoning': True, 'thinking_levels': ['low', 'high', 'max']},
+            {'id': 'small', 'context_window': 8000, 'max_tokens': 2000, 'reasoning': False, 'thinking_levels': []},
+        ]}, 'k')
+        p = de.read_provider()
+        self.assertFalse(p['legacy'])
+        self.assertEqual([m['id'] for m in p['models']], ['big', 'small'])
+        self.assertEqual((p['models'][0]['context_window'], p['models'][0]['max_tokens']), (200000, 32000))
+        self.assertEqual(p['models'][0]['thinking_levels'], ['low', 'high', 'max'])
+        self.assertFalse(p['models'][1]['reasoning'])
+        self.assertEqual(p['models'][1]['thinking_levels'], self.DEFAULT_LEVELS)  # nothing valid selected: all
+        # Without a top-level model, the first listed model is the default (so Setup's readiness matches the runner).
+        self.write({'base_url': 'https://api.example.com/v1', 'models': [{'id': 'first'}, {'id': 'second'}]})
+        self.assertEqual(de.read_provider()['model'], 'first')
+        self.assertEqual(de.codex_provider()[0], 'first')
+
+    def test_invalid_settings(self):
+        self.write({'base_url': 'https://api.example.com/v1', 'wire_api': 'magic'})
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        self.write({'base_url': 'http://example.com/v1'})  # plain http only to localhost or a private address
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        self.write({'base_url': 'ftp://example.com/v1'})
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'bad model'})
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        self.write({'base_url': 'https://api.example.com/v1', 'models': [{'id': 'm; reboot'}]})
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        self.write({'base_url': 'https://api.example.com/v1', 'models': 'nope'})
+        with self.assertRaises(ValueError):
+            de.read_provider()
+        # Local http IS allowed.
+        self.write({'base_url': 'http://localhost:11434/v1', 'model': 'm'})
+        self.assertEqual(de.read_provider()['base_url'], 'http://localhost:11434/v1')
 
     def test_with_key(self):
         self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3', 'wire_api': 'responses'}, '  secret\n')
@@ -145,15 +198,40 @@ class Provider(unittest.TestCase):
         self.assertIn('model_providers.droid_custom.base_url="https://api.example.com/v1"', args)
         self.assertIn('model_providers.droid_custom.wire_api="responses"', args)
         self.assertIn('model_providers.droid_custom.env_key="DROID_PROVIDER_API_KEY"', args)
+        self.assertIn('model_context_window=128000', args)  # the legacy model's default limit
 
-    def test_without_key(self):
+    def test_without_key_defaults_to_chat(self):
         # No key file: no env_key (codex errors on one naming an unset variable) and no env var.
         self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'})
         model, args, env = de.codex_provider()
         self.assertEqual(model, 'llama-3')
         self.assertEqual(env, {})
         self.assertNotIn('model_providers.droid_custom.env_key="DROID_PROVIDER_API_KEY"', args)
-        self.assertIn('model_providers.droid_custom.wire_api="responses"', args)  # the default
+        self.assertIn('model_providers.droid_custom.wire_api="chat"', args)  # the default
+
+    def test_context_window_follows_the_selected_model(self):
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'context_window': 64000, 'models': [
+            {'id': 'big', 'context_window': 200000, 'max_tokens': 32000},
+            {'id': 'small', 'context_window': 8000, 'max_tokens': 2000},
+        ]})
+        model, args, _ = de.codex_provider()
+        self.assertEqual(model, 'big')
+        self.assertIn('model_context_window=200000', args)
+        model, args, _ = de.codex_provider('small')
+        self.assertEqual(model, 'small')
+        self.assertIn('model_context_window=8000', args)
+        # Not in the models list: the provider-level context_window, when there is one.
+        model, args, _ = de.codex_provider('other')
+        self.assertEqual(model, 'other')
+        self.assertIn('model_context_window=64000', args)
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'models': [{'id': 'big', 'context_window': 1000}]})
+        self.assertFalse(any(a.startswith('model_context_window=') for a in de.codex_provider('other')[1]))
+
+    def test_key_never_in_arguments(self):
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'}, 'sk-secret-value\n')
+        _, args, env = de.codex_provider()
+        self.assertNotIn('sk-secret-value', ' '.join(args))
+        self.assertEqual(env, {'DROID_PROVIDER_API_KEY': 'sk-secret-value'})
 
     def test_bad_settings(self):
         with open(self.json, 'w') as f:
@@ -161,6 +239,9 @@ class Provider(unittest.TestCase):
         with self.assertRaises(ValueError):
             de.codex_provider()
         self.write({'base_url': ' '})
+        with self.assertRaises(ValueError):
+            de.codex_provider()
+        self.write({'base_url': 'https://api.example.com/v1', 'wire_api': 'other'})
         with self.assertRaises(ValueError):
             de.codex_provider()
 
@@ -384,6 +465,15 @@ class Pi(unittest.TestCase):
             c = de.Pi.command('pi-4f2c1a9b7d3e', 'llama-3', level)
             self.assertEqual(c[c.index('--thinking') + 1], level)
 
+    def test_thinking_level_is_omitted_when_the_model_does_not_support_it(self):
+        conf = {'models': [{'id': 'llama-3', 'thinking_levels': ['low', 'high']}]}
+        self.assertEqual(de.pi_thinking_for(conf, 'llama-3', 'high'), 'high')
+        self.assertEqual(de.pi_thinking_for(conf, 'llama-3', 'max'), '')
+        self.assertEqual(de.pi_thinking_for(conf, 'llama-3', 'off'), '')
+        self.assertEqual(de.pi_thinking_for(conf, 'other', 'max'), 'max')  # not in the list: all levels
+        self.assertEqual(de.pi_thinking_for(conf, 'llama-3', 'bogus'), '')
+        self.assertEqual(de.pi_thinking_for(None, 'llama-3', 'max'), 'max')
+
     def test_new_session_id_is_valid(self):
         sid = de.new_session_id()
         self.assertRegex(sid, self.SID)
@@ -393,28 +483,79 @@ class Pi(unittest.TestCase):
 class PiSettings(unittest.TestCase):
     """Pi's models.json, written from Setup's custom provider, and Runner's missing-provider error."""
 
+    LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+    def provider(self, **kw):
+        conf = {'base_url': 'https://api.example.com/v1', 'model': 'llama-3', 'wire_api': 'chat', 'key': '',
+                'models': [{'id': 'llama-3', 'context_window': 128000, 'max_tokens': 16384, 'reasoning': True,
+                            'thinking_levels': list(self.LEVELS)}],
+                'context_window': None, 'max_tokens': None, 'legacy': False}
+        conf.update(kw)
+        return conf
+
     def test_models_config(self):
-        conf = de.pi_models_config('https://api.example.com/v1', 'llama-3', True)
+        conf = de.pi_models_config(self.provider(key='secret'))
         self.assertEqual(list(conf['providers']), ['droid-custom'])
         p = conf['providers']['droid-custom']
         self.assertEqual(p['baseUrl'], 'https://api.example.com/v1')
         self.assertEqual(p['api'], 'openai-completions')
         self.assertEqual(p['apiKey'], '$DROID_PROVIDER_API_KEY')
         self.assertEqual(p['models'], [{
-            'id': 'llama-3', 'name': 'llama-3', 'reasoning': True, 'contextWindow': 32768, 'maxTokens': 4096,
-            'input': ['text', 'image'], 'thinkingLevelMap': {'xhigh': 'high', 'max': 'high'}}])
-        self.assertEqual(de.pi_models_config('http://10.0.2.2:11434/v1', 'm', False)['providers']['droid-custom']['apiKey'], 'droid')
-        tuned = de.pi_models_config('https://api.example.com/v1', 'small', True, context_window=8000, max_tokens=2000)['providers']['droid-custom']['models'][0]
-        self.assertEqual((tuned['contextWindow'], tuned['maxTokens']), (8000, 2000))
-        capped = de.pi_models_config('https://api.example.com/v1', 'small', True, context_window=4000, max_tokens=8000)['providers']['droid-custom']['models'][0]
-        self.assertEqual((capped['contextWindow'], capped['maxTokens']), (4000, 4000))
+            'id': 'llama-3', 'name': 'llama-3', 'reasoning': True, 'contextWindow': 128000, 'maxTokens': 16384,
+            'input': ['text', 'image'],
+            'thinkingLevelMap': {'off': 'off', 'minimal': 'minimal', 'low': 'low', 'medium': 'medium',
+                                 'high': 'high', 'xhigh': 'xhigh', 'max': 'max'}}])
+        self.assertEqual(de.pi_models_config(self.provider(base_url='http://10.0.2.2:11434/v1'))['providers']['droid-custom']['apiKey'], 'droid')
+        self.assertEqual(de.pi_models_config(self.provider(wire_api='responses'))['providers']['droid-custom']['api'], 'openai-responses')
+
+    def test_models_config_lists_all_models_and_hides_unselected_levels(self):
+        conf = self.provider(wire_api='responses', models=[
+            {'id': 'big', 'context_window': 200000, 'max_tokens': 64000, 'reasoning': True, 'thinking_levels': ['low', 'high', 'xhigh']},
+            {'id': 'plain', 'context_window': 8000, 'max_tokens': 2000, 'reasoning': False, 'thinking_levels': ['off', 'max']},
+        ])
+        p = de.pi_models_config(conf, 'plain')['providers']['droid-custom']
+        self.assertEqual(p['api'], 'openai-responses')
+        big, plain = p['models']
+        self.assertEqual(big['id'], 'big')
+        self.assertEqual((big['contextWindow'], big['maxTokens']), (200000, 64000))
+        self.assertEqual(big['thinkingLevelMap'], {'off': None, 'minimal': None, 'low': 'low', 'medium': None,
+                                                   'high': 'high', 'xhigh': 'xhigh', 'max': None})
+        self.assertEqual(plain['id'], 'plain')
+        self.assertFalse(plain['reasoning'])
+        self.assertEqual(plain['thinkingLevelMap'], {'off': 'off', 'minimal': None, 'low': None, 'medium': None,
+                                                     'high': None, 'xhigh': None, 'max': 'max'})
+        # A selected model not in the list is added, with the provider-level limits or the defaults.
+        extra = de.pi_models_config(conf, 'other')['providers']['droid-custom']['models']
+        self.assertEqual([m['id'] for m in extra], ['other', 'big', 'plain'])
+        self.assertEqual((extra[0]['contextWindow'], extra[0]['maxTokens']), (128000, 16384))
+
+    def test_legacy_single_model_generates_one_entry(self):
+        conf = self.provider(legacy=True, key='secret')
+        m = de.pi_models_config(conf)['providers']['droid-custom']['models']
+        self.assertEqual(len(m), 1)
+        self.assertEqual(m[0]['id'], 'llama-3')
+        self.assertEqual(m[0]['thinkingLevelMap']['xhigh'], 'xhigh')
+        # A --model override on a legacy file is the one entry, with its top-level limits or the defaults.
+        m = de.pi_models_config(conf, 'override')['providers']['droid-custom']['models']
+        self.assertEqual([x['id'] for x in m], ['override'])
+        self.assertEqual((m[0]['contextWindow'], m[0]['maxTokens']), (128000, 16384))
+        tuned = self.provider(legacy=True, context_window=8000, max_tokens=2000)
+        m = de.pi_models_config(tuned, 'override')['providers']['droid-custom']['models'][0]
+        self.assertEqual((m['contextWindow'], m['maxTokens']), (8000, 2000))
+
+    def test_models_cap_max_tokens_to_context(self):
+        conf = self.provider(model='small', models=[{'id': 'small', 'context_window': 4000, 'max_tokens': 8000, 'reasoning': True,
+                                                     'thinking_levels': list(self.LEVELS)}])
+        m = de.pi_models_config(conf)['providers']['droid-custom']['models'][0]
+        self.assertEqual((m['contextWindow'], m['maxTokens']), (4000, 4000))
 
     def test_write_models_is_atomic(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'pi', 'models.json')
-            de.write_pi_models('https://api.example.com/v1', 'llama-3', has_key=False, path=path)
+            conf = self.provider(key='secret')
+            de.write_pi_models(conf, path=path)
             with open(path, encoding='utf-8') as f:
-                self.assertEqual(json.load(f), de.pi_models_config('https://api.example.com/v1', 'llama-3', False))
+                self.assertEqual(json.load(f), de.pi_models_config(conf))
             self.assertFalse(os.path.exists(path + '.new'))
             self.assertEqual([f for f in os.listdir(os.path.dirname(path)) if f.endswith('.new')], [])
             if os.name == 'posix':  # Windows doesn't keep POSIX mode bits
@@ -423,10 +564,11 @@ class PiSettings(unittest.TestCase):
     def test_write_models_leaves_unchanged_file_and_uses_own_temp_name(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'models.json')
+            conf = self.provider()
             with open(path, 'w', encoding='utf-8') as f:
-                f.write(json.dumps(de.pi_models_config('https://api.example.com/v1', 'llama-3', False)))
+                f.write(json.dumps(de.pi_models_config(conf)))
             with mock.patch.object(de.os, 'replace', side_effect=AssertionError('rewrote an unchanged file')):
-                de.write_pi_models('https://api.example.com/v1', 'llama-3', has_key=False, path=path)
+                de.write_pi_models(conf, path=path)
             seen = []
             real_replace = os.replace
 
@@ -435,10 +577,10 @@ class PiSettings(unittest.TestCase):
                 real_replace(src, dst)
 
             with mock.patch.object(de.os, 'replace', side_effect=spy), mock.patch.object(de.os, 'getpid', return_value=4242):
-                de.write_pi_models('https://api.example.com/v1', 'other-model', has_key=False, path=path)
+                de.write_pi_models(conf, 'other-model', path=path)
             self.assertEqual(seen, [path + '.4242.new'])
             with open(path, encoding='utf-8') as f:
-                self.assertEqual(json.load(f), de.pi_models_config('https://api.example.com/v1', 'other-model', False))
+                self.assertEqual(json.load(f), de.pi_models_config(conf, 'other-model'))
 
     def test_runner_without_provider_is_a_setup_error(self):
         sent = []
@@ -452,7 +594,8 @@ class PiSettings(unittest.TestCase):
     def test_runner_without_model_is_a_setup_error(self):
         sent = []
         runner = de.Runner('pi', None, None)
-        with mock.patch.object(de, 'read_provider', return_value=('https://api.example.com/v1', None, 'responses', 'k')), \
+        provider = self.provider(model=None, models=[])
+        with mock.patch.object(de, 'read_provider', return_value=provider), \
                 mock.patch.object(de, 'emit', side_effect=sent.append), mock.patch.object(de.subprocess, 'Popen') as popen:
             runner.turn('hello', False)
         self.assertEqual(sent, [{'type': 'result', 'subtype': 'error', 'is_error': True, 'result': 'Set up a custom provider in Setup'}])
@@ -468,15 +611,32 @@ class PiSettings(unittest.TestCase):
         self.assertTrue(sent[-1]['is_error'])
         popen.assert_not_called()
 
+    def test_runner_omits_a_thinking_level_the_model_does_not_offer(self):
+        provider = self.provider(model='big', models=[{'id': 'big', 'context_window': 8000, 'max_tokens': 2000,
+                                                        'reasoning': True, 'thinking_levels': ['low', 'high']}])
+        for level, expected in [('high', True), ('max', False)]:
+            sent = []
+            runner = de.Runner('pi', None, 'big', level)
+            with mock.patch.object(de, 'read_provider', return_value=provider), \
+                    mock.patch.object(de, 'emit', side_effect=sent.append), \
+                    mock.patch.object(de, 'write_pi_models'), \
+                    mock.patch.object(de.subprocess, 'Popen', side_effect=OSError('no pi')) as popen:
+                runner.turn('hello', False)
+            cmd = popen.call_args[0][0]
+            self.assertEqual('--thinking' in cmd, expected)
+            if expected:
+                self.assertEqual(cmd[cmd.index('--thinking') + 1], 'high')
+
     def test_runner_model_override_wins(self):
         sent = []
         runner = de.Runner('pi', None, 'override-model')
-        provider = ('https://api.example.com/v1', 'provider-model', 'responses', '')
-        with mock.patch.object(de, 'read_provider', return_value=provider), mock.patch.object(de, 'provider_limits', return_value=(None, None)), \
+        provider = self.provider(model='provider-model', models=[{'id': 'provider-model', 'context_window': 64000, 'max_tokens': 8000,
+                                                                   'reasoning': True, 'thinking_levels': list(self.LEVELS)}])
+        with mock.patch.object(de, 'read_provider', return_value=provider), \
                 mock.patch.object(de, 'emit', side_effect=sent.append), \
                 mock.patch.object(de, 'write_pi_models') as write, mock.patch.object(de.subprocess, 'Popen', side_effect=OSError('no pi')):
             runner.turn('hello', False)
-        write.assert_called_once_with('https://api.example.com/v1', 'override-model', False, None, None)
+        write.assert_called_once_with(provider, 'override-model')
         self.assertEqual(sent[0]['subtype'], 'init')
         self.assertRegex(sent[0]['session_id'], Pi.SID)
         self.assertTrue(sent[-1]['is_error'])

@@ -173,6 +173,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
     val engine by prefs.engine.collectAsState()
     val models by prefs.models.collectAsState()
     val reasoning by prefs.reasoning.collectAsState()
+    val provider by prefs.provider.collectAsState()
     SubScreen(stringResource(R.string.settings_account_title), onBack, backTag = "account_close") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             // who's signed in to Claude; with no Claude account, the AI that new chats use
@@ -188,9 +189,11 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
             KitRow(who, sub = whoSub, lead = { Avatar(setup.email, 42.dp) })
             KitLabel(stringResource(R.string.settings_ai_for_new_chats))
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Engine.entries.forEach { e ->
+                // Pi first: the default engine; the enum's own order stays as it is.
+                val order = listOf(Engine.PI, Engine.CODEX, Engine.OPENCODE, Engine.CLAUDE)
+                order.forEach { e ->
                     val usable = if (e == Engine.CLAUDE) setup.signedIn else setup.others[e]?.signedIn == true
-                    val sub = when {
+                    val base = when {
                         e == Engine.CLAUDE && setup.signedIn -> planLabel(setup.plan)?.let { stringResource(R.string.settings_ai_claude_plan, it) }
                             ?: stringResource(R.string.settings_ai_claude_account)
                         e == Engine.CLAUDE -> stringResource(R.string.settings_ai_not_set_up)
@@ -199,14 +202,15 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                         e == Engine.PI -> (setup.others[e]?.takeIf { it.needsProvider }?.detail ?: stringResource(R.string.settings_ai_pi_not_set_up))
                         else -> stringResource(R.string.settings_ai_free_not_set_up)
                     }
-                    AiOption(aiName(e), sub, picked = e == engine, usable = usable, tag = "engine_" + e.id) {
+                    AiOption(aiName(e), base, icon = engineIcon(e), picked = e == engine, usable = usable,
+                        badge = if (e == Engine.PI) stringResource(R.string.settings_ai_default_badge) else null, tag = "engine_" + e.id) {
                         if (usable) prefs.setEngine(e) else onSetup()
                     }
                 }
             }
             val choices = engine.models
             if (choices.size > 1) {
-                KitLabel(stringResource(R.string.settings_how_hard))
+                KitLabel(stringResource(R.string.settings_model_title))
                 val current = choices.indexOfFirst { it.alias == models[engine].orEmpty() }.coerceAtLeast(0)
                 Box(Modifier.padding(top = 8.dp)) {
                     Segmented(choices.map { it.label }, current, tags = choices.map { it.alias.ifEmpty { "default" } }) { prefs.setModel(engine, choices[it].alias) }
@@ -214,32 +218,35 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 Text(stringResource(R.string.settings_model_next_message, choices[current].detail), Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
-                Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }
-            }
-            if (engine == Engine.CODEX) {
-                KitLabel(stringResource(R.string.settings_how_hard))
-                Box(Modifier.padding(top = 8.dp)) {
-                    Segmented(
-                        listOf(stringResource(R.string.settings_reasoning_default), stringResource(R.string.settings_reasoning_low),
-                            stringResource(R.string.settings_reasoning_medium), stringResource(R.string.settings_reasoning_high)),
-                        REASONING_LEVELS.indexOf(reasoning[Engine.CODEX].orEmpty()).coerceAtLeast(0),
-                        tags = listOf("default", "low", "medium", "high"),
-                    ) { i -> prefs.setReasoning(Engine.CODEX, REASONING_LEVELS[i]); app.runner.dropWarm() }
+                val providerModels = if (engine == Engine.CODEX || engine == Engine.PI)
+                    providerModelList(provider, setup.others[engine]?.provider) else emptyList()
+                Box(Modifier.padding(top = 14.dp)) {
+                    ModelItem(engine, models[engine].orEmpty(), providerModels) { id ->
+                        prefs.setModel(engine, id); app.runner.dropWarm()
+                    }
                 }
-                Text(stringResource(R.string.settings_reasoning_detail), Modifier.padding(start = 4.dp, top = 10.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
-            } else if (engine == Engine.PI) {
+                if (providerModels.isNotEmpty()) {
+                    val selected = models[engine].orEmpty().ifEmpty { provider.model }
+                    val info = providerModels.firstOrNull { it.id == selected }
+                    modelLimitsText(info)?.let {
+                        Text(it, Modifier.padding(start = 4.dp, top = 10.dp).testTag("settings_model_limits"),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
+                    }
+                }
+            }
+            if (engine == Engine.CODEX || engine == Engine.PI) {
                 KitLabel(stringResource(R.string.settings_how_hard))
-                val labels = listOf(
-                    stringResource(R.string.settings_reasoning_default), stringResource(R.string.settings_reasoning_off),
-                    stringResource(R.string.settings_reasoning_minimal), stringResource(R.string.settings_reasoning_low),
-                    stringResource(R.string.settings_reasoning_medium), stringResource(R.string.settings_reasoning_high),
-                    stringResource(R.string.settings_reasoning_xhigh), stringResource(R.string.settings_reasoning_max),
-                )
-                val tags = listOf("default", "off", "minimal", "low", "medium", "high", "xhigh", "max")
-                val current = PI_REASONING_LEVELS.indexOf(reasoning[Engine.PI].orEmpty()).coerceAtLeast(0)
-                ThinkingChoices(labels, tags, current) { i -> prefs.setReasoning(Engine.PI, PI_REASONING_LEVELS[i]); app.runner.dropWarm() }
-                Text(stringResource(R.string.settings_reasoning_pi_detail), Modifier.padding(start = 4.dp, top = 10.dp),
+                // Pi's selector offers only the levels the picked provider model supports (unknown: all of them).
+                val levels = if (engine == Engine.PI) {
+                    val selected = models[engine].orEmpty().ifEmpty { provider.model }
+                    piLevelsFor(provider.models.firstOrNull { it.id == selected })
+                } else reasoningLevels(engine)
+                val labels = levels.map { stringResource(reasoningLabel(it)) }
+                val tags = levels.map { it.ifEmpty { "default" } }
+                val current = levels.indexOf(reasoning[engine].orEmpty()).coerceAtLeast(0)
+                ThinkingChoices(labels, tags, current) { i -> prefs.setReasoning(engine, levels[i]); app.runner.dropWarm() }
+                Text(stringResource(if (engine == Engine.PI) R.string.settings_reasoning_pi_detail else R.string.settings_reasoning_detail),
+                    Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             }
             Spacer(Modifier.height(18.dp))
@@ -249,15 +256,23 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
     }
 }
 
-/** One AI to pick: its name, what it takes, and a check while it's the one. */
+/** One AI to pick: its [icon], name (with a [badge], e.g. Pi's Default), what it takes, and a check while it's the one. */
 @Composable
-private fun AiOption(name: String, sub: String, picked: Boolean, usable: Boolean, tag: String, onClick: () -> Unit) {
+private fun AiOption(name: String, sub: String, icon: Int, picked: Boolean, usable: Boolean, badge: String? = null, tag: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(if (picked) Lavender else P.bg).border(1.5.dp, if (picked) Ring else P.hairline, shape)
-        .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(if (picked) P.bg.copy(alpha = .7f) else P.surface), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (picked) CallText else P.text)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
-            Text(sub, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = if (picked) CallText else P.text)
+                if (badge != null) Text(badge, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(P.call).padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = OnCall)
+            }
+            Text(sub, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = if (picked) CallText.copy(alpha = .8f) else P.muted)
         }
         when {
             picked -> Box(Modifier.size(26.dp).clip(CircleShape).background(P.call), contentAlignment = Alignment.Center) {
@@ -266,6 +281,54 @@ private fun AiOption(name: String, sub: String, picked: Boolean, usable: Boolean
             !usable -> Chevron()
             else -> Box(Modifier.size(26.dp).clip(CircleShape).border(2.dp, P.hairline, CircleShape))
         }
+    }
+}
+
+/** Each engine's icon on its card (24 dp, tint-friendly). */
+private fun engineIcon(e: Engine): Int = when (e) {
+    Engine.PI -> R.drawable.ic_engine_pi
+    Engine.CODEX -> R.drawable.ic_engine_codex
+    Engine.OPENCODE -> R.drawable.ic_engine_opencode
+    Engine.CLAUDE -> R.drawable.ic_engine_claude
+}
+
+/** The string resource of a reasoning/thinking level's label ("" is the default choice). */
+internal fun reasoningLabel(level: String): Int = when (level) {
+    "off" -> R.string.settings_reasoning_off
+    "minimal" -> R.string.settings_reasoning_minimal
+    "low" -> R.string.settings_reasoning_low
+    "medium" -> R.string.settings_reasoning_medium
+    "high" -> R.string.settings_reasoning_high
+    "xhigh" -> R.string.settings_reasoning_xhigh
+    "max" -> R.string.settings_reasoning_max
+    else -> R.string.settings_reasoning_default
+}
+
+/** A token count as the owner reads it, e.g. 128,000. */
+internal fun tokenCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
+
+/** The provider's models for the model menu: the default model first, the rest as saved, else the provider's status model. */
+private fun providerModelList(provider: ProviderPrefs, statusModel: String?): List<ProviderModel> {
+    val out = LinkedHashMap<String, ProviderModel>()
+    val default = provider.model.trim()
+    if (default.isNotEmpty()) out[default] = provider.models.firstOrNull { it.id == default } ?: ProviderModel(default)
+    provider.models.forEach { m -> if (m.id.isNotBlank() && m.id !in out) out[m.id] = m }
+    val status = statusModel?.trim().orEmpty()
+    if (status.isNotEmpty() && status !in out) out[status] = ProviderModel(status)
+    return out.values.toList()
+}
+
+/** [m]'s context window and max output as one line, when the provider named either; null when it named neither. */
+@Composable
+internal fun modelLimitsText(m: ProviderModel?): String? {
+    if (m == null) return null
+    val cw = m.contextWindow.takeIf { it > 0 }
+    val mt = m.maxTokens.takeIf { it > 0 }
+    return when {
+        cw != null && mt != null -> stringResource(R.string.settings_model_limits, tokenCount(cw), tokenCount(mt))
+        cw != null -> stringResource(R.string.settings_model_context_only, tokenCount(cw))
+        mt != null -> stringResource(R.string.settings_model_output_only, tokenCount(mt))
+        else -> null
     }
 }
 
@@ -349,7 +412,7 @@ internal fun ToggleItem(icon: Int, title: String, detail: String?, on: Boolean, 
     KitRow(title, Modifier.testTag(tag), sub = detail, lead = { IconTile(icon) }, onClick = { set(!on) }) { KitSwitch(on, set) }
 
 @Composable
-private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
+private fun ModelItem(engine: Engine, model: String, providerModels: List<ProviderModel> = emptyList(), set: (String) -> Unit) {
     Box {
         var open by remember { mutableStateOf(false) }
         var typing by remember { mutableStateOf(false) }
@@ -361,13 +424,11 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
         }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = P.sheet) {
             engine.models.forEach { m ->
-                Row(Modifier.width(280.dp).clickable { set(m.alias); open = false }.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(m.label, style = MaterialTheme.typography.titleSmall)
-                        Text(m.detail, style = MaterialTheme.typography.bodySmall, color = P.muted)
-                    }
-                    Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), tint = if (m.alias == model) P.text else Color.Transparent)
+                ModelRow(m.label, m.detail, m.alias == model) { set(m.alias); open = false }
+            }
+            providerModels.forEach { m ->
+                ModelRow(m.id, modelLimitsText(m) ?: stringResource(R.string.settings_model_from_provider), m.id == model) {
+                    set(m.id); open = false
                 }
             }
             if (engine.custom) Row(Modifier.width(280.dp).clickable { open = false; typing = true }.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -382,6 +443,19 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** One choice in [ModelItem]'s menu: a name, a line about it, and a check while it's the picked one. */
+@Composable
+private fun ModelRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.width(280.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = P.muted)
+        }
+        Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), tint = if (selected) P.text else Color.Transparent)
     }
 }
 

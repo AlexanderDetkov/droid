@@ -13,7 +13,7 @@ import java.net.URL
  * Settings shows the new version, linked to its release page.
  */
 object Updates {
-    const val REPO = "AlexanderDetkov/droid"
+    const val REPO = "deutche042-ctrl/droid-android11"
     const val SOURCE = "https://github.com/$REPO"
     private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     private const val EVERY_MS = 24 * 3600_000L

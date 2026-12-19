@@ -194,8 +194,6 @@
     <string name="setup_pair_err_notifications">Allow Droid\'s notifications: the pairing code goes into one.</string>
     <!-- Shown when Droid could not listen for Wireless debugging's services on this phone's Wi-Fi. Quotes Android's labels: Wireless debugging. -->
     <string name="setup_pair_err_discovery" tools:ignore="MissingTranslation">Couldn\'t listen for Wireless debugging on this Wi-Fi. Check that Wi-Fi is on, then try again.</string>
-    <!-- Shown without root on Android 11, where pairing with the six-digit code isn't possible; root still works. -->
-    <string name="setup_err_pair_needs_android12" tools:ignore="MissingTranslation">Wireless debugging pairing needs Android 12 or newer. On Android 11, use root instead.</string>
     <!-- Notification title, with a reply box for the code. -->
     <string name="setup_pair_code_title">Type the code here</string>
     <!-- Notification text. Quotes Android's labels: Wi-Fi pairing code (the heading above the digits in the pairing dialog). -->
@@ -367,22 +365,78 @@
     <string name="setup_provider_hint">Provider (anthropic, openai, google, openrouter)</string>
     <!-- Small text button under Codex: save a custom OpenAI-compatible provider. -->
     <string name="setup_custom_provider" tools:ignore="MissingTranslation">Use a custom OpenAI-compatible provider</string>
+    <!-- Text button on a saved provider: opens the form again to change it. -->
+    <string name="setup_custom_provider_edit" tools:ignore="MissingTranslation">Change</string>
     <!-- Shown once saved: the provider's base URL and model. %1$s: the base URL. %2$s: the model. -->
     <string name="setup_custom_provider_set" tools:ignore="MissingTranslation">Custom provider: %1$s · %2$s</string>
+    <!-- Label above the provider's base URL field. -->
+    <string name="setup_custom_provider_url_label" tools:ignore="MissingTranslation">Base URL</string>
     <!-- Hint in an empty text field. -->
     <string name="setup_custom_provider_url_hint" tools:ignore="MissingTranslation">Base URL, e.g. https://api.openai.com/v1</string>
-    <!-- Hint in an empty text field. -->
-    <string name="setup_custom_provider_model_hint" tools:ignore="MissingTranslation">Model, e.g. gpt-5</string>
+    <!-- Label above the provider's API key field. -->
+    <string name="setup_custom_provider_key_label" tools:ignore="MissingTranslation">API key</string>
     <!-- Hint in an empty text field. -->
     <string name="setup_custom_provider_key_hint" tools:ignore="MissingTranslation">API key (optional)</string>
+    <!-- Hint in the empty key field while editing a saved provider. -->
+    <string name="setup_custom_provider_key_keep_hint" tools:ignore="MissingTranslation">Leave blank to keep the saved key</string>
+    <!-- Hint in the empty key field after Remove saved key. -->
+    <string name="setup_custom_provider_key_removed_hint" tools:ignore="MissingTranslation">The saved key will be removed when you save</string>
+    <!-- Small text button on a saved provider: removes the saved API key when the provider is saved. -->
+    <string name="setup_custom_provider_key_remove" tools:ignore="MissingTranslation">Remove saved key</string>
+    <!-- Content description of the control that shows or hides the API key. -->
+    <string name="setup_custom_provider_key_show" tools:ignore="MissingTranslation">Show API key</string>
+    <string name="setup_custom_provider_key_hide" tools:ignore="MissingTranslation">Hide API key</string>
+    <!-- Label above the provider's model field. -->
+    <string name="setup_custom_provider_model_label" tools:ignore="MissingTranslation">Model</string>
+    <!-- Hint in an empty text field. -->
+    <string name="setup_custom_provider_model_hint" tools:ignore="MissingTranslation">Model, e.g. gpt-5</string>
+    <!-- Button: asks the provider which models it serves (GET /models). -->
+    <string name="setup_custom_provider_fetch" tools:ignore="MissingTranslation">Fetch models</string>
+    <!-- Shown while the model list is fetched. -->
+    <string name="setup_custom_provider_fetching" tools:ignore="MissingTranslation">Fetching models…</string>
+    <!-- Heading over the list of models the provider returned. -->
+    <string name="setup_custom_provider_fetched" tools:ignore="MissingTranslation">Models from your provider</string>
+    <!-- Label above the context window field. -->
+    <string name="setup_custom_provider_context_label" tools:ignore="MissingTranslation">Context window</string>
+    <!-- Hint in an empty numeric field. -->
+    <string name="setup_custom_provider_context_hint" tools:ignore="MissingTranslation">Context window, e.g. 128000</string>
+    <!-- Label above the max output tokens field. -->
+    <string name="setup_custom_provider_max_tokens_label" tools:ignore="MissingTranslation">Max output tokens</string>
+    <!-- Hint in an empty numeric field. -->
+    <string name="setup_custom_provider_max_tokens_hint" tools:ignore="MissingTranslation">Max output tokens, e.g. 16384</string>
+    <!-- Label above the API type selector (Chat Completions or Responses API). -->
+    <string name="setup_custom_provider_wire_label" tools:ignore="MissingTranslation">API type</string>
+    <!-- One option of the API type selector; the OpenAI-compatible API most providers speak. -->
+    <string name="setup_custom_provider_wire_chat" tools:ignore="MissingTranslation">Chat Completions</string>
+    <!-- One option of the API type selector; OpenAI's newer API. -->
+    <string name="setup_custom_provider_wire_responses" tools:ignore="MissingTranslation">Responses API</string>
+    <!-- Under the API type selector when Chat Completions is picked. Keep the path as it is. -->
+    <string name="setup_custom_provider_wire_chat_detail" tools:ignore="MissingTranslation">Works with most OpenAI-compatible providers (POST /chat/completions).</string>
+    <!-- Under the API type selector when Responses API is picked. Keep the path as it is. -->
+    <string name="setup_custom_provider_wire_responses_detail" tools:ignore="MissingTranslation">OpenAI\'s newer API (POST /responses). Use it only if your provider supports it.</string>
+    <!-- Label above the reasoning model switch and thinking level chips. -->
+    <string name="setup_custom_provider_reasoning" tools:ignore="MissingTranslation">Reasoning model</string>
+    <string name="setup_custom_provider_thinking" tools:ignore="MissingTranslation">Thinking levels</string>
+    <!-- Warning under the base URL field when it starts with plain http://. -->
+    <string name="setup_custom_provider_http_warning" tools:ignore="MissingTranslation">Plain http:// sends your key unencrypted. Use it only on your local network.</string>
     <!-- Text button: removes the saved custom provider. -->
     <string name="setup_custom_provider_clear" tools:ignore="MissingTranslation">Clear</string>
+    <!-- Setup error: the custom provider's API type is neither chat nor responses. -->
+    <string name="setup_err_provider_wire" tools:ignore="MissingTranslation">Pick Chat Completions or Responses API</string>
+    <!-- Setup error while fetching a provider's models. %1$d: the HTTP status, e.g. 401. -->
+    <string name="setup_err_models_http" tools:ignore="MissingTranslation">Could not fetch models (HTTP %1$d)</string>
+    <!-- Setup error while fetching a provider's models. %1$s: a short technical reason. -->
+    <string name="setup_err_models_failed" tools:ignore="MissingTranslation">Could not fetch models: %1$s</string>
+    <!-- Setup error when a provider's /models returned an empty list. -->
+    <string name="setup_err_models_empty" tools:ignore="MissingTranslation">The provider listed no models</string>
+    <!-- Setup error when a provider's /models reply is too large to read. -->
+    <string name="setup_err_models_too_large" tools:ignore="MissingTranslation">The provider's model list is too large</string>
     <!-- Shown as Codex's status when a custom provider is saved. %1$s: its model. -->
     <string name="setup_engine_custom_provider" tools:ignore="MissingTranslation">Custom provider: %1$s</string>
     <!-- Shown as Codex's status when a custom provider is saved without a model name. -->
     <string name="setup_engine_custom_provider_plain" tools:ignore="MissingTranslation">Custom provider</string>
-    <!-- Setup error: a custom provider's base URL isn't valid. -->
-    <string name="setup_err_provider_url" tools:ignore="MissingTranslation">Enter a base URL like https://api.example.com/v1</string>
+    <!-- Setup error: a custom provider's base URL isn't valid (https anywhere; plain http only for localhost or a private network address). -->
+    <string name="setup_err_provider_url" tools:ignore="MissingTranslation">Enter an https:// base URL like https://api.example.com/v1. Plain http:// works only for localhost or a private network address.</string>
     <!-- Setup error: a custom provider's model name isn't valid. -->
     <string name="setup_err_provider_model" tools:ignore="MissingTranslation">Enter a model name your provider serves</string>
     <string name="setup_pick_agent_note">Pick the agent for new chats in Settings. A chat keeps the agent it started with.</string>
@@ -467,8 +521,8 @@
     <string name="setup_choice_chatgpt_detail">Smarter. A free account works.</string>
     <!-- Under the Claude button. Dash speaks. -->
     <string name="setup_choice_claude_detail">Works best with me. Paid plan.</string>
-    <!-- Under the Pi button. -->
-    <string name="setup_choice_pi_detail" tools:ignore="MissingTranslation">Lightweight. Your own provider.</string>
+    <!-- Under the Pi button (the default choice). -->
+    <string name="setup_choice_pi_detail" tools:ignore="MissingTranslation">Lightweight, with your own custom provider.</string>
     <!-- Headline on the first-run Pi provider page. -->
     <string name="setup_pi_provider_headline" tools:ignore="MissingTranslation">Connect your model</string>
     <!-- Under the headline on the first-run Pi provider page. -->

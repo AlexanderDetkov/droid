@@ -250,8 +250,8 @@ private fun rememberWithPermissions(): (() -> Unit) -> Unit {
     }
 }
 
-/** What a first run offers to think with: free models (OpenCode, no account), ChatGPT (Codex), Claude (Claude Code) or Pi (your own provider). */
-private enum class Brain(val engine: Engine) { FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), CLAUDE(Engine.CLAUDE), PI(Engine.PI) }
+/** What a first run offers to think with: Pi (the default, your own provider), free models (OpenCode, no account), ChatGPT (Codex) or Claude (Claude Code). */
+private enum class Brain(val engine: Engine) { PI(Engine.PI), FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), CLAUDE(Engine.CLAUDE) }
 
 private enum class Page { HELLO, CONNECT, PICK, WAIT, CHATGPT, CLAUDE, PI_PROVIDER, FIX, SCREEN, TROUBLE, READY }
 
@@ -279,10 +279,11 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     var skipFix by rememberSaveable { mutableStateOf(false) }
     var skipScreen by rememberSaveable { mutableStateOf(false) }
     var autoInstalled by rememberSaveable { mutableStateOf(false) }
-    // The custom provider Pi needs, as typed here (the key stays out of saved state)
-    var piUrl by rememberSaveable { mutableStateOf("") }
-    var piModel by rememberSaveable { mutableStateOf("") }
-    var piKey by remember { mutableStateOf("") }
+    // The custom provider Pi needs: the same form as Setup's, prefilled from what was saved (its key stays out of saved state)
+    val prefs = (ctx.applicationContext as DroidApp).prefs
+    val provider by prefs.provider.collectAsState()
+    val providerForm = remember { ProviderFormState(provider) }
+    val providerScroll = rememberScrollState()
     val brain = Brain.entries.firstOrNull { it.name == picked }
     val idle = s.busy == null && s.signInUrl == null && s.pairing == null
     // The install starts by itself once Droid is connected and an AI is picked (so a Pi pick's light install skips Claude),
@@ -314,7 +315,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         setup.finish(assistant = !s.assistant, voice = !s.voice && unmetered)
         onClose()
     }
-    fun another() { if (s.signInUrl != null) setup.cancelSignIn(); picked = null; paste = false; code = ""; piUrl = ""; piModel = ""; piKey = "" }
+    fun another() { if (s.signInUrl != null) setup.cancelSignIn(); picked = null; paste = false; code = ""; providerForm.reset(prefs.provider.value) }
     fun open(url: String?) { try { url?.let(uri::openUri) } catch (_: Exception) {} }  // no app handles web links
 
     val done = s.connected && s.installed && if (brain != null) s.usable(brain.engine) else s.ready
@@ -373,7 +374,6 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
             DashLine(words.headline, size = DashSize.BIG, rig = rig, modifier = Modifier.testTag("setup_headline"))
             AnimatedContent(words, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() },
                 contentAlignment = Alignment.TopStart, label = "words") { w ->
-                val providerScroll = rememberScrollState()
                 val scroll = if (page == Page.PI_PROVIDER) Modifier.verticalScroll(providerScroll) else Modifier
                 Column(Modifier.fillMaxWidth().padding(start = if (page == Page.PI_PROVIDER) 24.dp else 102.dp, end = 24.dp, top = 14.dp).then(scroll),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -387,12 +387,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                             maxLines = 5, overflow = TextOverflow.Ellipsis)
                     }
                     if (w.progress) LinearProgressIndicator(Modifier.padding(top = 4.dp).width(160.dp).clip(RoundedCornerShape(2.dp)), color = P.call, trackColor = P.raised)
-                    // Pi needs its custom OpenAI-compatible provider before it can answer: the same fields as Setup's
-                    if (page == Page.PI_PROVIDER) {
-                        ProviderField(piUrl, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { piUrl = it }
-                        ProviderField(piModel, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { piModel = it }
-                        ProviderField(piKey, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { piKey = it }
-                    }
+                    // Pi needs its custom OpenAI-compatible provider before it can answer: the same form as Setup's
+                    if (page == Page.PI_PROVIDER) ProviderFormFields(setup, providerForm, idle)
                 }
             }
             // The buttons, at the bottom of a space of one size, so Dash and the main button stay put from page to page
@@ -416,14 +412,15 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                 else -> Big(stringResource(R.string.setup_first_open_settings), "setup_open_settings", enabled = idle) { withPermissions { pair(setup, ctx) } }
                             }
                             Page.PICK -> {
-                                Choice(stringResource(R.string.setup_choice_free), stringResource(R.string.setup_choice_free_detail), "setup_free", primary = true) { pick(Brain.FREE) }
+                                // Pi first, the default: lightweight, with the owner's own OpenAI-compatible provider
+                                Choice("Pi", stringResource(R.string.setup_choice_pi_detail), "setup_pi", primary = true) { pick(Brain.PI) }
+                                Choice(stringResource(R.string.setup_choice_free), stringResource(R.string.setup_choice_free_detail), "setup_free") { pick(Brain.FREE) }
                                 Choice("ChatGPT", stringResource(R.string.setup_choice_chatgpt_detail), "setup_chatgpt") { pick(Brain.CHATGPT) }
                                 Choice("Claude", stringResource(R.string.setup_choice_claude_detail), "setup_claude") { pick(Brain.CLAUDE) }
-                                Choice("Pi", stringResource(R.string.setup_choice_pi_detail), "setup_pi") { pick(Brain.PI) }
                             }
                             Page.WAIT -> Big("", "setup_wait", enabled = false, hidden = true) {}
-                            Page.PI_PROVIDER -> Big(stringResource(R.string.setup_action_save), "setup_provider_save", enabled = idle && piUrl.isNotBlank() && piModel.isNotBlank()) {
-                                setup.customProvider(piUrl, piModel, piKey)
+                            Page.PI_PROVIDER -> Big(stringResource(R.string.setup_action_save), "setup_provider_save", enabled = idle && providerForm.url.isNotBlank() && providerForm.model.isNotBlank()) {
+                                setup.customProvider(providerForm.config())
                             }
                             Page.CHATGPT -> Big(stringResource(R.string.setup_action_open_chatgpt), "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
                             Page.CLAUDE -> if (paste && s.signInUrl != null) {
@@ -452,7 +449,11 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                     s.paired -> Small(stringResource(R.string.setup_action_pair_again), "setup_pair_again", enabled = idle) { withPermissions { pair(setup, ctx) } }
                                     s.su -> Small(stringResource(R.string.setup_use_root_instead), "setup_access", enabled = idle) { setup.setAccess(Access.ROOT) }
                                 }
-                                Page.CHATGPT, Page.PI_PROVIDER -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                Page.CHATGPT -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                Page.PI_PROVIDER -> {
+                                    Small(stringResource(R.string.setup_custom_provider_clear), "setup_provider_clear", enabled = idle) { setup.clearCustomProvider() }
+                                    Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                }
                                 Page.CLAUDE -> when {
                                     paste && s.signInUrl != null -> Small(stringResource(R.string.setup_back), "setup_back") { paste = false }
                                     s.signInUrl != null -> {
@@ -533,7 +534,7 @@ private fun SecureSettings(s: SetupState) {
 /** Starts pairing and opens Settings where its first step is, once the notification that guides it (and takes the code) can show. */
 private fun pair(setup: Setup, ctx: android.content.Context) {
     setup.pair()
-    if (setup.state.value.pairing == null) return  // (pairing didn't start: e.g. it needs Android 12, see Setup.pair)
+    if (setup.state.value.pairing == null) return  // (pairing didn't start, see Setup.pair)
     if (ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) openDeveloperOptions(ctx, PairingService.WIRELESS_KEY)
 }
 
@@ -817,21 +818,233 @@ private fun DeviceSignIn(url: String, code: String, setup: Setup) {
     }
 }
 
-/** A form field in a rounded box (the custom provider's base URL, model and API key, or an API key): [hint] shows while it's empty. */
+/** A form field in a rounded box: [hint] shows while it's empty; [secret] hides what's typed behind a show/hide eye. */
 @Composable
-private fun ProviderField(value: String, hint: String, tag: String, secret: Boolean = false, set: (String) -> Unit) =
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
-        if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
-        BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
-            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = if (secret) androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default)
+private fun ProviderField(value: String, hint: String, tag: String, secret: Boolean = false, numeric: Boolean = false, set: (String) -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    val hidden = secret && !shown
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
+            BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
+                visualTransformation = if (hidden) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = when {
+                    hidden -> androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+                    numeric -> androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    else -> androidx.compose.foundation.text.KeyboardOptions.Default
+                })
+        }
+        if (secret) {
+            val desc = stringResource(if (shown) R.string.setup_custom_provider_key_hide else R.string.setup_custom_provider_key_show)
+            Box(Modifier.padding(start = 8.dp).size(28.dp).clip(CircleShape).clickable { shown = !shown }.testTag("${tag}_toggle"),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_eye), desc, Modifier.size(20.dp), tint = if (shown) P.text else P.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderLabel(text: String) = Text(text, Modifier.padding(start = 2.dp), style = MaterialTheme.typography.labelMedium, color = P.muted)
+
+/** The custom provider form's state. The key is kept only while the screen is open (never in saved state). */
+private class ProviderFormState(provider: ProviderPrefs) {
+    var url by mutableStateOf("")
+    var key by mutableStateOf("")
+    /** Editing a saved provider: a blank key keeps its saved key unless [removeKey] is set. */
+    var savedKey by mutableStateOf(false)
+    var removeKey by mutableStateOf(false)
+    var model by mutableStateOf("")
+    var contextWindow by mutableStateOf(DEFAULT_CONTEXT_WINDOW.toString())
+    var maxTokens by mutableStateOf(DEFAULT_MAX_TOKENS.toString())
+    var wireApi by mutableStateOf(WIRE_CHAT)
+    var reasoning by mutableStateOf(true)
+    var thinking by mutableStateOf(THINKING_LEVELS.toSet())
+    var fetched by mutableStateOf<List<FetchedModel>>(emptyList())
+    var fetching by mutableStateOf(false)
+    var fetchError by mutableStateOf<String?>(null)
+
+    init { reset(provider) }
+
+    /** Prefills from [provider] (the saved settings, or empty for a new one). */
+    fun reset(provider: ProviderPrefs) {
+        val saved = provider.models.firstOrNull { it.id == provider.model }
+        url = provider.url
+        key = ""
+        savedKey = provider.set || provider.url.isNotEmpty() || provider.model.isNotEmpty()
+        removeKey = false
+        model = provider.model
+        contextWindow = ((saved?.contextWindow ?: 0).takeIf { it > 0 } ?: DEFAULT_CONTEXT_WINDOW).toString()
+        maxTokens = ((saved?.maxTokens ?: 0).takeIf { it > 0 } ?: DEFAULT_MAX_TOKENS).toString()
+        wireApi = provider.wireApi.takeIf { it in WIRE_APIS } ?: WIRE_CHAT
+        reasoning = saved?.reasoning ?: true
+        thinking = (saved?.thinkingLevels?.filter { it in THINKING_LEVELS }?.takeIf { it.isNotEmpty() } ?: THINKING_LEVELS).toSet()
+        fetched = provider.models.filter { it.id.isNotBlank() }.map { FetchedModel(it.id, it.contextWindow.takeIf { c -> c > 0 }, it.maxTokens.takeIf { m -> m > 0 }) }
+        fetching = false
+        fetchError = null
     }
 
+    /** What Save sends: the typed values, with the default model's limits from the context/max fields. */
+    fun config(): ProviderConfig = ProviderConfig(
+        baseUrl = url,
+        model = model,
+        key = key,
+        wireApi = wireApi,
+        models = fetched.map { ProviderModel(it.id, it.contextWindow ?: 0, it.maxTokens ?: 0) },
+        contextWindow = contextWindow.trim().toIntOrNull() ?: DEFAULT_CONTEXT_WINDOW,
+        maxTokens = maxTokens.trim().toIntOrNull() ?: DEFAULT_MAX_TOKENS,
+        reasoning = reasoning,
+        thinkingLevels = THINKING_LEVELS.filter { it in thinking },
+        keepKey = savedKey && !removeKey && key.isEmpty(),
+    )
+}
+
+/** The provider's fields: base URL, key, fetch models, model, limits, API type, thinking levels and reasoning switch. */
+@Composable
+private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boolean) {
+    val scope = rememberCoroutineScope()
+    val failText = stringResource(R.string.setup_err_models_failed, "")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_url_label))
+            ProviderField(state.url, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { state.url = it }
+            if (state.url.trim().startsWith("http://", ignoreCase = true)) {
+                Text(stringResource(R.string.setup_custom_provider_http_warning), Modifier.testTag("setup_provider_http_warning"),
+                    style = MaterialTheme.typography.bodySmall, color = P.muted)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_key_label))
+            val keyHint = when {
+                state.removeKey -> stringResource(R.string.setup_custom_provider_key_removed_hint)
+                state.savedKey -> stringResource(R.string.setup_custom_provider_key_keep_hint)
+                else -> stringResource(R.string.setup_custom_provider_key_hint)
+            }
+            ProviderField(state.key, keyHint, "setup_provider_key", secret = true) {
+                state.key = it
+                if (it.isNotEmpty()) state.removeKey = false
+            }
+            if (state.savedKey && !state.removeKey && state.key.isEmpty()) {
+                TextButton({ state.removeKey = true; state.key = "" }, Modifier.testTag("setup_provider_key_remove"), enabled = idle) {
+                    Text(stringResource(R.string.setup_custom_provider_key_remove), color = P.muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Action(stringResource(R.string.setup_custom_provider_fetch), "setup_provider_fetch", enabled = idle && !state.fetching && state.url.isNotBlank()) {
+                state.fetching = true
+                state.fetchError = null
+                scope.launch {
+                    try {
+                        val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key) }
+                        state.fetched = list
+                    } catch (e: Exception) {
+                        // A failed fetch keeps the models already loaded (a saved provider's), so Save doesn't drop them.
+                        state.fetchError = e.message?.takeIf { it.isNotBlank() } ?: failText
+                    } finally {
+                        state.fetching = false
+                    }
+                }
+            }
+            if (state.fetching) {
+                Text(stringResource(R.string.setup_custom_provider_fetching), Modifier.testTag("setup_provider_fetching"),
+                    style = MaterialTheme.typography.bodySmall, color = P.muted)
+            }
+        }
+        state.fetchError?.let {
+            Text(it, Modifier.testTag("setup_provider_fetch_error"), style = MaterialTheme.typography.bodySmall, color = P.danger)
+        }
+        if (state.fetched.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProviderLabel(stringResource(R.string.setup_custom_provider_fetched))
+                state.fetched.forEachIndexed { i, m ->
+                    val on = m.id == state.model
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) Lavender else P.raised)
+                        .clickable {
+                            state.model = m.id
+                            if ((m.contextWindow ?: 0) > 0) state.contextWindow = m.contextWindow.toString()
+                            if ((m.maxTokens ?: 0) > 0) state.maxTokens = m.maxTokens.toString()
+                        }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("setup_fetched_$i"), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.id, style = MaterialTheme.typography.bodyMedium, color = if (on) CallText else P.text)
+                            modelLimitsText(ProviderModel(m.id, m.contextWindow ?: 0, m.maxTokens ?: 0))?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = if (on) CallText.copy(alpha = .8f) else P.muted)
+                            }
+                        }
+                        if (on) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp), tint = CallText)
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_model_label))
+            ProviderField(state.model, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { state.model = it }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_context_label))
+            ProviderField(state.contextWindow, stringResource(R.string.setup_custom_provider_context_hint), "setup_provider_context", numeric = true) {
+                state.contextWindow = it.filter { c -> c.isDigit() }.take(9)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_max_tokens_label))
+            ProviderField(state.maxTokens, stringResource(R.string.setup_custom_provider_max_tokens_hint), "setup_provider_max_tokens", numeric = true) {
+                state.maxTokens = it.filter { c -> c.isDigit() }.take(7)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_wire_label))
+            val wires = listOf(WIRE_CHAT, WIRE_RESPONSES)
+            Box {
+                Segmented(
+                    listOf(stringResource(R.string.setup_custom_provider_wire_chat), stringResource(R.string.setup_custom_provider_wire_responses)),
+                    wires.indexOf(state.wireApi).coerceAtLeast(0), tags = wires,
+                ) { state.wireApi = wires[it] }
+            }
+            Text(stringResource(if (state.wireApi == WIRE_RESPONSES) R.string.setup_custom_provider_wire_responses_detail
+                else R.string.setup_custom_provider_wire_chat_detail), style = MaterialTheme.typography.bodySmall, color = P.muted)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ProviderLabel(stringResource(R.string.setup_custom_provider_reasoning))
+            KitRow(stringResource(R.string.setup_custom_provider_reasoning), Modifier.testTag("setup_provider_reasoning"),
+                onClick = { state.reasoning = !state.reasoning }) {
+                KitSwitch(state.reasoning) { state.reasoning = it }
+            }
+            ProviderLabel(stringResource(R.string.setup_custom_provider_thinking))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                THINKING_LEVELS.chunked(4).forEach { chunk ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        chunk.forEach { level ->
+                            val on = level in state.thinking
+                            Text(
+                                stringResource(reasoningLabel(level)),
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Lavender else P.raised)
+                                    .clickable {
+                                        state.thinking = if (on) {
+                                            if (state.thinking.size > 1) state.thinking - level else state.thinking
+                                        } else {
+                                            state.thinking + level
+                                        }
+                                    }.padding(horizontal = 12.dp, vertical = 6.dp).testTag("setup_thinking_$level"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                                color = if (on) CallText else P.text,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
- * Codex's and Pi's custom OpenAI-compatible provider: a link that opens Base URL, model and optional API key fields, or,
- * once saved, its address and model with a Clear button (see [Setup.customProvider] and [Setup.clearCustomProvider]).
+ * Codex's and Pi's custom OpenAI-compatible provider: a link that opens the provider form (base URL, key with fetch
+ * models, model, limits, API type, thinking levels), or, once saved, its address and model with Change and Clear
+ * buttons (see [Setup.customProvider] and [Setup.clearCustomProvider]).
  */
 @Composable
 private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
@@ -840,12 +1053,9 @@ private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
     val model = provider.model.ifEmpty { s.others[Engine.CODEX]?.provider.orEmpty().ifEmpty { s.others[Engine.PI]?.provider.orEmpty() } }
     val configured = provider.set || s.others[Engine.CODEX]?.provider != null || s.others[Engine.PI]?.provider != null
     var open by rememberSaveable { mutableStateOf(false) }
-    var url by rememberSaveable(open) { mutableStateOf(provider.url) }
-    var modelName by rememberSaveable(open) { mutableStateOf(provider.model) }
-    var key by remember { mutableStateOf("") }  // not saved with the screen's state
     // Saved: the form is replaced by the provider's line; a failure leaves the fields as typed.
-    LaunchedEffect(configured) { if (configured) { open = false; key = "" } }
-    if (configured) {
+    LaunchedEffect(configured) { if (configured) open = false }
+    if (configured && !open) {
         Row(Modifier.fillMaxWidth().padding(start = 54.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val words = when {
                 provider.url.isNotEmpty() -> stringResource(R.string.setup_custom_provider_set, provider.url, model)
@@ -853,6 +1063,9 @@ private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
                 else -> stringResource(R.string.setup_engine_custom_provider_plain)
             }
             Text(words, Modifier.weight(1f).testTag("setup_provider_set"), style = MaterialTheme.typography.bodySmall, color = P.muted)
+            TextButton({ open = true }, Modifier.testTag("setup_provider_edit"), enabled = idle) {
+                Text(stringResource(R.string.setup_custom_provider_edit), color = P.muted, style = MaterialTheme.typography.bodySmall)
+            }
             TextButton({ setup.clearCustomProvider() }, Modifier.testTag("setup_provider_clear"), enabled = idle) {
                 Text(stringResource(R.string.setup_custom_provider_clear), color = P.muted, style = MaterialTheme.typography.bodySmall)
             }
@@ -865,14 +1078,30 @@ private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
         }
         return
     }
+    val form = remember { ProviderFormState(provider) }
+    var saving by remember { mutableStateOf(false) }
+    // A save that finishes without an error closes the form (also when editing a saved provider); a failure keeps it open.
+    LaunchedEffect(saving, s.busy, s.error) {
+        if (saving && s.busy == null) {
+            if (s.error == null) open = false
+            saving = false
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ProviderField(url, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { url = it }
-        ProviderField(modelName, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { modelName = it }
-        ProviderField(key, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { key = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ open = false; key = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
-            Action(stringResource(R.string.setup_action_save), "setup_provider_save", idle && url.isNotBlank() && modelName.isNotBlank(), primary = true) {
-                setup.customProvider(url, modelName, key)
+        ProviderFormFields(setup, form, idle)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({
+                if (configured) { setup.clearCustomProvider(); open = false } else form.reset(ProviderPrefs())
+            }, Modifier.testTag("setup_provider_form_clear"), enabled = idle) {
+                Text(stringResource(R.string.setup_custom_provider_clear), color = P.danger, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton({ open = false }, Modifier.testTag("setup_provider_cancel"), enabled = idle) {
+                Text(stringResource(R.string.setup_cancel), color = P.muted)
+            }
+            Action(stringResource(R.string.setup_action_save), "setup_provider_save", idle && form.url.isNotBlank() && form.model.isNotBlank(), primary = true) {
+                saving = true
+                setup.customProvider(form.config())
             }
         }
     }

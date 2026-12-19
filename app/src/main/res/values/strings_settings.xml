@@ -84,10 +84,12 @@
     <string name="settings_ai_ready">Ready</string>
     <string name="settings_ai_chatgpt_not_set_up">Not set up yet: your ChatGPT account, free or paid</string>
     <string name="settings_ai_pi_not_set_up" tools:ignore="MissingTranslation">Not set up yet: install Pi and add a custom provider in Setup</string>
+    <!-- Badge on the Pi card: the engine Droid uses by default. -->
+    <string name="settings_ai_default_badge" tools:ignore="MissingTranslation">Default</string>
     <string name="settings_ai_free_not_set_up">Not set up yet: no account, simple jobs only</string>
     <!-- Section label above the model choice (Smartest / Balanced / Fastest) -->
     <string name="settings_how_hard">How hard it thinks</string>
-    <!-- Codex's reasoning level choices (Default / Low / Medium / High): keep each short. -->
+    <!-- Codex's and Pi's reasoning/thinking level choices (Default / Off / Minimal / Low / Medium / High / Extra high / Max): keep each short. -->
     <string name="settings_reasoning_default" tools:ignore="MissingTranslation">Default</string>
     <string name="settings_reasoning_off" tools:ignore="MissingTranslation">Off</string>
     <string name="settings_reasoning_minimal" tools:ignore="MissingTranslation">Minimal</string>
@@ -118,6 +120,14 @@
     <string name="settings_model_other_codex">A model name Codex accepts</string>
     <!-- Hint under "Other…" for Pi -->
     <string name="settings_model_other_pi" tools:ignore="MissingTranslation">A model your provider serves</string>
+    <!-- Line under a model picked from the custom provider, when the provider listed no limits. -->
+    <string name="settings_model_from_provider" tools:ignore="MissingTranslation">From your custom provider</string>
+    <!-- Details of the selected model's limits. %1$s: context window in tokens, e.g. 128,000. %2$s: max output tokens. -->
+    <string name="settings_model_limits" tools:ignore="MissingTranslation">Context %1$s tokens · Max output %2$s tokens</string>
+    <!-- Details when only the context window is known. %1$s: context window in tokens. -->
+    <string name="settings_model_context_only" tools:ignore="MissingTranslation">Context %1$s tokens</string>
+    <!-- Details when only the max output tokens are known. %1$s: max output tokens. -->
+    <string name="settings_model_output_only" tools:ignore="MissingTranslation">Max output %1$s tokens</string>
 
     <!-- ===== About and Licenses ===== -->
     <string name="settings_about_title">About</string>

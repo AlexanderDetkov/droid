@@ -12,11 +12,13 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.adetkov.droid"
-        minSdk = 30
+        // Our own package id (namespace stays com.adetkov.droid), so this fork installs beside upstream Droid.
+        applicationId = "com.deutche042.droid"
+        minSdk = 31  // Android 12+ only
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.11.2"
+        // CI may override these with -PdroidVersionCode=... / -PdroidVersionName=... (defaults here).
+        versionCode = (providers.gradleProperty("droidVersionCode").orNull?.toIntOrNull() ?: 8)
+        versionName = (providers.gradleProperty("droidVersionName").orNull ?: "0.12.0")
         externalNativeBuild { ndkBuild { abiFilters += listOf("arm64-v8a", "x86_64") } }  // the CPUs the APKs are split by
     }
 

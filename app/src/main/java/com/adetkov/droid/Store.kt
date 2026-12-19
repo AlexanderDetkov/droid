@@ -136,7 +136,7 @@ class Store(private val file: File, private val wait: Long = 1500) {
             if (c.pinned) put("pinned", true)
             if (c.named) put("named", true)
             c.app?.let { put("app", it) }
-            if (c.engine != Engine.CLAUDE) put("engine", c.engine.id)
+            put("engine", c.engine.id)
             put("messages", JSONArray().also { a ->
                 c.messages.forEach { m ->
                     val o = JSONObject().put("k", m.kind.name).put("t", m.text).put("ts", m.ts)
@@ -183,7 +183,9 @@ class Store(private val file: File, private val wait: Long = 1500) {
                 Msg(kind, m.getString("t"), m.getLong("ts"), files, if (m.isNull("d")) null else m.optString("d").ifEmpty { null })
             },
             createdAt = o.getLong("createdAt"), updatedAt = o.getLong("updatedAt"),
-            running = o.getBoolean("running"), pinned = o.optBoolean("pinned"), named = o.optBoolean("named"), app = o.optString("app").ifEmpty { null }, engine = Engine.of(o.optString("engine")),
+            running = o.getBoolean("running"), pinned = o.optBoolean("pinned"), named = o.optBoolean("named"), app = o.optString("app").ifEmpty { null },
+            // Chats saved before the engine was always written were Claude's (the default then).
+            engine = (o.opt("engine") as? String)?.takeIf { it.isNotBlank() }?.let { Engine.of(it) } ?: Engine.CLAUDE,
         )
     }
 }

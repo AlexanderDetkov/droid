@@ -46,6 +46,16 @@ class EngineTest {
         assertTrue(Engine.PI.custom)
     }
 
+    @Test fun piIsTheEngineForNoneOrAnUnknownOne() {
+        assertEquals(Engine.PI, Engine.of(null))
+        assertEquals(Engine.PI, Engine.of(""))
+        assertEquals(Engine.PI, Engine.of("unknown"))
+        assertEquals(Engine.PI, Engine.of("CLAUDE"))  // ids are exact; an unknown one falls back to Pi
+        assertEquals(Engine.CLAUDE, Engine.of("claude"))
+        assertEquals(Engine.CODEX, Engine.of("codex"))
+        assertEquals(Engine.OPENCODE, Engine.of("opencode"))
+    }
+
     @Test fun openCodesDefaultIsLeftToTheAdapter() {
         // droid-engine picks a free model that sees images from OpenCode's own list, each run (they come and go)
         assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine opencode", startCommand("/a", null, "", Engine.OPENCODE))
@@ -74,8 +84,14 @@ class EngineTest {
         assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine opencode", startCommand("/a", null, "", Engine.OPENCODE, reasoning = "high"))
         assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex", startCommand("/a", null, "", Engine.CODEX, reasoning = "extreme"))
         assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine codex", startCommand("/a", null, "", Engine.CODEX, reasoning = ""))
-        assertEquals("", reasoningFlag(Engine.CODEX, "minimal"))
-        assertEquals(" --reasoning high", reasoningFlag(Engine.CODEX, "high"))
+        // Codex takes minimal through xhigh (not off, max or anything else).
+        for (level in listOf("minimal", "low", "medium", "high", "xhigh")) {
+            assertEquals(" --reasoning $level", reasoningFlag(Engine.CODEX, level))
+        }
+        assertEquals(" --reasoning minimal", reasoningFlag(Engine.CODEX, "minimal"))
+        assertEquals(" --reasoning xhigh", reasoningFlag(Engine.CODEX, "xhigh"))
+        assertEquals("", reasoningFlag(Engine.CODEX, "off"))
+        assertEquals("", reasoningFlag(Engine.CODEX, "max"))
         // Pi takes its full range, from off to max.
         for (level in listOf("off", "minimal", "low", "medium", "high", "xhigh", "max")) {
             assertEquals(" --reasoning $level", reasoningFlag(Engine.PI, level))
@@ -85,9 +101,7 @@ class EngineTest {
         assertEquals("", reasoningFlag(Engine.PI, ""))
         assertEquals("", reasoningFlag(Engine.PI, "extreme"))
         assertEquals("DROID_APK='/a' ${RootHost.base}/enter.sh phone-agent --engine pi", startCommand("/a", null, "", Engine.PI, reasoning = "extreme"))
-        // Pi's extra levels are not Codex's (nor Claude's or OpenCode's).
-        assertEquals("", reasoningFlag(Engine.CODEX, "xhigh"))
-        assertEquals("", reasoningFlag(Engine.CODEX, "off"))
+        // Claude and OpenCode take none.
         assertEquals("", reasoningFlag(Engine.OPENCODE, "high"))
         assertEquals("", reasoningFlag(Engine.CLAUDE, "high"))
     }
