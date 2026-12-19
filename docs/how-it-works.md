@@ -32,8 +32,9 @@ The additions are kept as small layers on top of upstream:
   with either API type. The saved provider is edited in Setup → Other agents, and its model can be picked in Settings.
 - **Thinking levels.** Pi exposes its full range (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) in
   Settings → Account → "How hard it thinks", limited to the levels the picked provider model supports; Codex's
-  reasoning levels in the UI are Default, Minimal, Low, Medium, High and Extra high. Pi receives `xhigh`/`max` as they
-  are (the provider's model has to support them).
+  reasoning levels in the UI are Default, Minimal, Low, Medium, High and Extra high. Pi's `thinkingLevelMap` maps `off`
+  to `none` (OpenAI-compatible endpoints reject `off`) and passes `xhigh`/`max` as they are (the provider's model has to
+  support them).
 - **Wireless debugging discovery fixes.** `Discovery`, `AdbHelper` and `PairingService` handle mDNS local/remote/hostless
   services more reliably, try every advertised connect port when an old one lingers, and support a manual port entered
   from Wireless debugging's "IP address & port" that is tried before mDNS (and saved for later starts).

@@ -431,13 +431,15 @@ class Setup(private val app: DroidApp) {
     }
 
     /**
-     * Fetches the models a custom provider serves (OpenAI's GET /models) with its API key, if any. Blocking: call it
-     * off the main thread. Throws IOException with a message for the owner; the key is never logged.
+     * Fetches the models a custom provider serves (OpenAI's GET /models) with its API key, if any. When [key] is
+     * blank and [keepSavedKey] is set (editing a saved provider without retyping its key), the key saved in
+     * /root/.droid/provider.key is used. Blocking: call it off the main thread. Throws IOException with a message for
+     * the owner; the key is never logged.
      */
-    fun fetchProviderModels(baseUrl: String, key: String): List<FetchedModel> {
+    fun fetchProviderModels(baseUrl: String, key: String, keepSavedKey: Boolean = false): List<FetchedModel> {
         val url = baseUrl.trim()
         if (!providerUrlOk(url)) throw IOException(str(R.string.setup_err_provider_url))
-        return ProviderModels.fetch(url, key)
+        return ProviderModels.fetch(url, providerFetchKey(host, key, keepSavedKey))
     }
 
     /** Removes the custom provider saved for Codex and Pi (its files and the app's record of it), back to Codex's own sign-in. */
@@ -1076,6 +1078,28 @@ internal fun localHost(host: String): Boolean {
 
 /** A model a custom provider listed by its GET /models: its [id] and its limits, when the provider says. */
 data class FetchedModel(val id: String, val contextWindow: Int? = null, val maxTokens: Int? = null)
+
+/**
+ * The API key a provider model-list fetch uses: the typed [key] when non-blank, or, when it is blank and
+ * [keepSavedKey] is set (editing a saved provider with the key field left blank), the key saved in
+ * /root/.droid/provider.key, read through [host]. Empty when there is none or the read fails. The key stays out of the
+ * app's prefs and logs.
+ */
+internal fun providerFetchKey(host: Host, key: String, keepSavedKey: Boolean): String {
+    val typed = key.trim()
+    if (typed.isNotEmpty() || !keepSavedKey) return typed
+    return try {
+        val p = host.exec("${host.base}/enter.sh cat /root/.droid/provider.key")
+        try {
+            val text = p.inputStream.bufferedReader().use { it.readText() }
+            if (p.waitFor() == 0) text.trim() else ""
+        } finally {
+            p.destroy()
+        }
+    } catch (_: Exception) {
+        ""
+    }
+}
 
 /**
  * Fetches a custom provider's model list: GET baseUrl/models (or baseUrl/v1/models when baseUrl has no /v1 and the

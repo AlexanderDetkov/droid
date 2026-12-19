@@ -442,7 +442,8 @@ def new_session_id():
 
 def pi_model_entry(model_id, context_window=None, max_tokens=None, reasoning=True, thinking_levels=None):
     """One model entry for Pi's models.json: its limits (maxTokens capped to the context window) and the thinking levels
-    the owner picked. thinkingLevelMap maps each level to its effort string when selected and null (hidden) when not."""
+    the owner picked. thinkingLevelMap maps each level to the effort string Pi sends the provider when selected and
+    null (hidden) when not. Pi sends the mapped value as the provider's reasoning effort, which takes 'none' for off."""
     cw = context_window or DEFAULT_CONTEXT_WINDOW
     mt = min(max_tokens or DEFAULT_MAX_TOKENS, cw)
     levels = [l for l in (thinking_levels if thinking_levels is not None else THINKING_LEVELS) if l in THINKING_LEVELS]
@@ -455,7 +456,7 @@ def pi_model_entry(model_id, context_window=None, max_tokens=None, reasoning=Tru
         'contextWindow': cw,
         'maxTokens': mt,
         'input': ['text', 'image'],
-        'thinkingLevelMap': {lvl: (lvl if lvl in levels else None) for lvl in THINKING_LEVELS},
+        'thinkingLevelMap': {lvl: (('none' if lvl == 'off' else lvl) if lvl in levels else None) for lvl in THINKING_LEVELS},
     }
 
 

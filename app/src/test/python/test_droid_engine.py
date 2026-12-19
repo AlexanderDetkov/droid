@@ -503,7 +503,7 @@ class PiSettings(unittest.TestCase):
         self.assertEqual(p['models'], [{
             'id': 'llama-3', 'name': 'llama-3', 'reasoning': True, 'contextWindow': 128000, 'maxTokens': 16384,
             'input': ['text', 'image'],
-            'thinkingLevelMap': {'off': 'off', 'minimal': 'minimal', 'low': 'low', 'medium': 'medium',
+            'thinkingLevelMap': {'off': 'none', 'minimal': 'minimal', 'low': 'low', 'medium': 'medium',
                                  'high': 'high', 'xhigh': 'xhigh', 'max': 'max'}}])
         self.assertEqual(de.pi_models_config(self.provider(base_url='http://10.0.2.2:11434/v1'))['providers']['droid-custom']['apiKey'], 'droid')
         self.assertEqual(de.pi_models_config(self.provider(wire_api='responses'))['providers']['droid-custom']['api'], 'openai-responses')
@@ -522,7 +522,7 @@ class PiSettings(unittest.TestCase):
                                                    'high': 'high', 'xhigh': 'xhigh', 'max': None})
         self.assertEqual(plain['id'], 'plain')
         self.assertFalse(plain['reasoning'])
-        self.assertEqual(plain['thinkingLevelMap'], {'off': 'off', 'minimal': None, 'low': None, 'medium': None,
+        self.assertEqual(plain['thinkingLevelMap'], {'off': 'none', 'minimal': None, 'low': None, 'medium': None,
                                                      'high': None, 'xhigh': None, 'max': 'max'})
         # A selected model not in the list is added, with the provider-level limits or the defaults.
         extra = de.pi_models_config(conf, 'other')['providers']['droid-custom']['models']

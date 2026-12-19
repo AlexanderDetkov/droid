@@ -940,7 +940,7 @@ private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boo
                 state.fetchError = null
                 scope.launch {
                     try {
-                        val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key) }
+                        val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key, state.savedKey && !state.removeKey) }
                         state.fetched = list
                     } catch (e: Exception) {
                         // A failed fetch keeps the models already loaded (a saved provider's), so Save doesn't drop them.

@@ -54,8 +54,9 @@ jobs:
           upstream_sha=$(git rev-parse --short upstream/main)
           upstream_full=$(git rev-parse upstream/main)
           # A GITHUB_TOKEN push can't change .github/workflows/* (the workflows permission isn't grantable to it):
-          # such upstream changes are reported for manual resolution instead of auto-merged.
-          workflow_changes=$(git diff --name-only HEAD upstream/main -- .github/workflows)
+          # such upstream changes are reported for manual resolution instead of auto-merged. Diff only the commits
+          # upstream added since the merge base, so this fork's own workflow differences don't count.
+          workflow_changes=$(git diff --name-only HEAD...upstream/main -- .github/workflows)
           if [ -z "$workflow_changes" ]; then
             if git merge --no-edit upstream/main; then
               if ! git push origin HEAD:main; then

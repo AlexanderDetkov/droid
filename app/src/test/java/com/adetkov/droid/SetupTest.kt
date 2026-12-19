@@ -13,6 +13,8 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.nio.file.Files
 
@@ -249,6 +251,37 @@ class SetupTest {
         assertFalse(ProviderModels.sameOrigin("https://api.example.com/v1", "https://api.example.com:8443/v1"))
     }
 
+    @Test fun aModelFetchUsesTheSavedKeyWhenEditingWithABlankKeyField() {
+        val reads = mutableListOf<String>()
+        val host = object : Host {
+            override val base = "/base"
+            override fun exec(cmd: String, mergeStderr: Boolean): Process {
+                reads += cmd
+                return FakeProcess("secret-key\n", 0)
+            }
+        }
+        // Editing a saved provider with the key field blank reuses /root/.droid/provider.key.
+        assertEquals("secret-key", providerFetchKey(host, "", keepSavedKey = true))
+        assertEquals(listOf("/base/enter.sh cat /root/.droid/provider.key"), reads)
+        // A typed key wins and the saved key is not read.
+        assertEquals("typed", providerFetchKey(host, " typed ", keepSavedKey = true))
+        assertEquals(1, reads.size)
+        // A new provider (or Remove saved key) with a blank field sends no key and doesn't ask the Linux.
+        assertEquals("", providerFetchKey(host, "  ", keepSavedKey = false))
+        assertEquals(1, reads.size)
+        // A missing key file, or a host that can't run the command, sends no key.
+        val missing = object : Host {
+            override val base = "/base"
+            override fun exec(cmd: String, mergeStderr: Boolean): Process = FakeProcess("cat: No such file\n", 1)
+        }
+        assertEquals("", providerFetchKey(missing, "", keepSavedKey = true))
+        val unreachable = object : Host {
+            override val base = "/base"
+            override fun exec(cmd: String, mergeStderr: Boolean): Process = throw IOException("no su")
+        }
+        assertEquals("", providerFetchKey(unreachable, "", keepSavedKey = true))
+    }
+
     @Test fun providerModelsRoundTripThroughPrefsJson() {
         val models = listOf(
             ProviderModel("gpt-5", 400_000, 128_000, true, listOf("low", "high", "max")),
@@ -435,4 +468,13 @@ class SetupTest {
         assertNull(parsePort("[::::]:12345"))
         assertNull(parsePort("[fe80::1%wlan0]:12345"))
     }
+}
+
+private class FakeProcess(private val text: String, private val exit: Int) : Process() {
+    override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
+    override fun getInputStream(): InputStream = ByteArrayInputStream(text.toByteArray())
+    override fun getErrorStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+    override fun waitFor(): Int = exit
+    override fun exitValue(): Int = exit
+    override fun destroy() {}
 }

@@ -107,8 +107,8 @@ On Setup's first screen choose **Pi**, then fill in **Connect your model**:
   max tokens are capped to the context window).
 - **Thinking levels:** Settings → Account → "How hard it thinks" sets Pi's thinking level (Default, Off, Minimal, Low,
   Medium, High, Extra high, Max, passed to Pi as `--thinking` when the picked provider model supports it) or Codex's
-  reasoning level (Default, Minimal, Low, Medium, High, Extra high). Pi sends Extra high and Max as they are; whether a
-  custom endpoint accepts them depends on the model.
+  reasoning level (Default, Minimal, Low, Medium, High, Extra high). Pi sends Off as `none` (not `off`) and Extra high
+  and Max as they are; whether a custom endpoint accepts them depends on the model.
 - **API type:** the provider form's selector picks **Chat Completions** (`openai-completions`, the default) or the
   **Responses API** (`openai-responses`) for Pi; the same `wire_api` (`chat` or `responses`) is passed to Codex. Codex
   on new versions requires an endpoint that implements the Responses API; if your provider only supports Chat
