@@ -501,7 +501,9 @@ class PiEndToEnd(unittest.TestCase):
     @unittest.skipUnless(os.name == 'posix', 'needs a POSIX shell')
     def test_turn_over_rpc(self):
         with tempfile.TemporaryDirectory() as d:
-            fake = os.path.join(d, 'pi')
+            bindir = os.path.join(d, 'bin')
+            os.makedirs(bindir)
+            fake = os.path.join(bindir, 'pi')
             with open(fake, 'w') as f:
                 f.write(textwrap.dedent(self.FAKE_PI))
             os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
@@ -513,7 +515,7 @@ class PiEndToEnd(unittest.TestCase):
             with open(provider_key, 'w') as f:
                 f.write('secret\n')
             sent = []
-            env = {'PATH': d + os.pathsep + os.defpath, 'FAKE_PI_ARGS': paths['args'], 'FAKE_PI_ENV': paths['env'],
+            env = {'PATH': bindir + os.pathsep + os.defpath, 'FAKE_PI_ARGS': paths['args'], 'FAKE_PI_ENV': paths['env'],
                    'FAKE_PI_PROMPT': paths['prompt']}
             with mock.patch.object(de, 'PROVIDER_JSON', provider_json), mock.patch.object(de, 'PROVIDER_KEY', provider_key), \
                     mock.patch.object(de, 'PI_MODELS_JSON', models), mock.patch.object(de, 'PI_AGENT_DIR', agent_dir), \
