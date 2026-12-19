@@ -27,20 +27,30 @@ class DiagnosticsTest {
         assertEquals("installed", facts["Linux"])
         assertEquals("not installed", facts["Codex"])
         assertEquals("ready", facts["OpenCode"])
-        assertEquals("Claude Code", facts["New chats"])
+        assertEquals("not installed", facts["Pi"])
+        assertEquals("OpenCode (picked: Pi)", facts["New chats"])
         assertEquals("allowed", facts["Input"])
         assertNull(facts["Last error"])
 
         val stuck = setupFacts(SetupState(checked = true, access = Access.ADB, paired = true, helperError = "No Wi-Fi", error = "Install failed\nexit 1")).toMap()
         assertEquals("Wireless debugging, paired, helper not running (No Wi-Fi)", stuck["Access"])
-        assertEquals("no agent ready (picked: Claude Code)", stuck["New chats"])
+        assertEquals("no agent ready (picked: Pi)", stuck["New chats"])
         assertNull(stuck["Input"])  // never reached Android, so never tried
         assertEquals("Install failed\nexit 1", stuck["Last error"])
     }
 
     @Test fun anAgentOtherThanThePickedOneTakesNewChats() {
         val facts = setupFacts(signedIn.copy(signedIn = false)).toMap()
-        assertEquals("OpenCode (picked: Claude Code)", facts["New chats"])
+        assertEquals("OpenCode (picked: Pi)", facts["New chats"])
+    }
+
+    @Test fun piWithoutAProviderSaysSo() {
+        val facts = setupFacts(signedIn.copy(others = mapOf(
+            Engine.PI to EngineStatus(true, false, needsProvider = true)))).toMap()
+        assertEquals("installed, no provider", facts["Pi"])
+        val ready = setupFacts(signedIn.copy(others = mapOf(
+            Engine.PI to EngineStatus(true, true, provider = "llama-3")))).toMap()
+        assertEquals("ready", ready["Pi"])
     }
 
     @Test fun oneLinePerFact() {

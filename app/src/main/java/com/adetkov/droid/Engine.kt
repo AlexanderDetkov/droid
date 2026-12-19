@@ -14,7 +14,7 @@ class Model(val alias: String, @StringRes val labelRes: Int, @StringRes val deta
 
 /**
  * An agent engine Droid can run. Every engine runs inside phone-agent and speaks Claude Code's stream-json to the app
- * (Codex and OpenCode through the droid-engine adapter), so the rest of the app doesn't care which one it is.
+ * (Codex, OpenCode and Pi through the droid-engine adapter), so the rest of the app doesn't care which one it is.
  * [sessionId] is what the engine's session ids look like; [custom]: the model is free text (provider/model names change
  * too often to list), with [models] as shortcuts.
  */
@@ -29,7 +29,10 @@ enum class Engine(val id: String, val label: String, val models: List<Model>, va
     CODEX("codex", "Codex", listOf(Model("", R.string.setup_model_default, R.string.setup_model_codex_default)),
         Regex("[0-9a-fA-F-]{36}"), custom = true),
     OPENCODE("opencode", "OpenCode", listOf(Model("", R.string.setup_model_default, R.string.setup_model_opencode_default)),
-        Regex("ses_[A-Za-z0-9]{10,40}"), custom = true);  // its default is picked each run (droid-engine)
+        Regex("ses_[A-Za-z0-9]{10,40}"), custom = true),  // its default is picked each run (droid-engine)
+    PI("pi", "Pi", listOf(Model("", R.string.setup_model_default, R.string.setup_model_pi_default)),
+        // Pi's --session-id: 8..80 of letters, numbers, '.', '_' and '-', starting and ending with a letter or number
+        Regex("[A-Za-z0-9](?:[A-Za-z0-9._-]{6,78})[A-Za-z0-9]"), custom = true);
 
     /** The model entry for [alias]; an unlisted alias of a [custom] engine is shown as itself. */
     fun model(alias: String): Model = models.firstOrNull { it.alias == alias } ?: if (custom && alias.matches(MODEL_NAME)) Model(alias, 0, R.string.setup_model_custom) else models[0]
@@ -39,6 +42,7 @@ enum class Engine(val id: String, val label: String, val models: List<Model>, va
     companion object {
         /** Model ids as engines write them: `opus`, `gpt-5.1-codex`, `anthropic/claude-sonnet-4-5`, `ollama/qwen3:30b`. */
         val MODEL_NAME = Regex("[A-Za-z0-9._:/@+-]{1,80}")
-        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: CLAUDE
+        /** The engine for [id] (saved in the app's settings or a chat); Pi is the default for none or an unknown one. */
+        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: PI
     }
 }

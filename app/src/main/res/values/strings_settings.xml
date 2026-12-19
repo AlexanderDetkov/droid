@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings, Account, About, Licenses, Voice match, notes (What I know about you), notifications, voice errors.
      Names (Droid, Dash, Claude, ChatGPT, Codex, OpenCode) stay as they are. Droid and Dash speak as "I" to the owner as "you". -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Content description of the back arrow on every Droid screen -->
     <string name="settings_back">Back</string>
@@ -83,9 +83,25 @@
     <string name="settings_ai_not_set_up">Not set up yet</string>
     <string name="settings_ai_ready">Ready</string>
     <string name="settings_ai_chatgpt_not_set_up">Not set up yet: your ChatGPT account, free or paid</string>
+    <string name="settings_ai_pi_not_set_up" tools:ignore="MissingTranslation">Not set up yet: install Pi and add a custom provider in Setup</string>
+    <!-- Badge on the Pi card: the engine Droid uses by default. -->
+    <string name="settings_ai_default_badge" tools:ignore="MissingTranslation">Default</string>
     <string name="settings_ai_free_not_set_up">Not set up yet: no account, simple jobs only</string>
     <!-- Section label above the model choice (Smartest / Balanced / Fastest) -->
     <string name="settings_how_hard">How hard it thinks</string>
+    <!-- Codex's and Pi's reasoning/thinking level choices (Default / Off / Minimal / Low / Medium / High / Extra high / Max): keep each short. -->
+    <string name="settings_reasoning_default" tools:ignore="MissingTranslation">Default</string>
+    <string name="settings_reasoning_off" tools:ignore="MissingTranslation">Off</string>
+    <string name="settings_reasoning_minimal" tools:ignore="MissingTranslation">Minimal</string>
+    <string name="settings_reasoning_low" tools:ignore="MissingTranslation">Low</string>
+    <string name="settings_reasoning_medium" tools:ignore="MissingTranslation">Medium</string>
+    <string name="settings_reasoning_high" tools:ignore="MissingTranslation">High</string>
+    <string name="settings_reasoning_xhigh" tools:ignore="MissingTranslation">Extra high</string>
+    <string name="settings_reasoning_max" tools:ignore="MissingTranslation">Max</string>
+    <!-- Under Codex's reasoning level choice. -->
+    <string name="settings_reasoning_detail" tools:ignore="MissingTranslation">How hard Codex thinks. Every chat uses it from its next message.</string>
+    <!-- Under Pi's thinking level choice. -->
+    <string name="settings_reasoning_pi_detail" tools:ignore="MissingTranslation">How hard Pi thinks. Every chat uses it from its next message.</string>
     <!-- %1$s: the picked model's description, e.g. "Opus, for hard tasks" (no final full stop). Every chat, old or new, uses the picked model from its next message on. -->
     <string name="settings_model_next_message">%1$s. Every chat uses it from its next message.</string>
     <string name="settings_other_sign_in">Other ways to sign in</string>
@@ -102,6 +118,16 @@
     <!-- Hint under "Other…" for OpenCode; keep the example as is -->
     <string name="settings_model_other_opencode">provider/model, e.g. anthropic/claude-sonnet-4-5</string>
     <string name="settings_model_other_codex">A model name Codex accepts</string>
+    <!-- Hint under "Other…" for Pi -->
+    <string name="settings_model_other_pi" tools:ignore="MissingTranslation">A model your provider serves</string>
+    <!-- Line under a model picked from the custom provider, when the provider listed no limits. -->
+    <string name="settings_model_from_provider" tools:ignore="MissingTranslation">From your custom provider</string>
+    <!-- Details of the selected model's limits. %1$s: context window in tokens, e.g. 128,000. %2$s: max output tokens. -->
+    <string name="settings_model_limits" tools:ignore="MissingTranslation">Context %1$s tokens · Max output %2$s tokens</string>
+    <!-- Details when only the context window is known. %1$s: context window in tokens. -->
+    <string name="settings_model_context_only" tools:ignore="MissingTranslation">Context %1$s tokens</string>
+    <!-- Details when only the max output tokens are known. %1$s: max output tokens. -->
+    <string name="settings_model_output_only" tools:ignore="MissingTranslation">Max output %1$s tokens</string>
 
     <!-- ===== About and Licenses ===== -->
     <string name="settings_about_title">About</string>
@@ -249,5 +275,5 @@
     <string name="settings_new_chat_title">New chat</string>
     <string name="settings_share_title">Share Droid</string>
     <string name="settings_share_detail">Send a friend the link</string>
-    <string name="settings_share_text">Droid uses the apps on your Android phone for you. Free and open source: https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">Droid uses the apps on your Android phone for you. Free and open source: https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

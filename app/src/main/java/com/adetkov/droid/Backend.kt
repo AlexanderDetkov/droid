@@ -41,7 +41,7 @@ data class Doc(val path: String, val title: String? = null) {
     val label: String get() = title ?: str(R.string.settings_doc_the_instructions)
 
     companion object {
-        /** The owner's instructions: Claude Code's CLAUDE.md, which Codex and OpenCode get too (see phone-agent). */
+        /** The owner's instructions: Claude Code's CLAUDE.md, which Codex, OpenCode and Pi get too (see phone-agent). */
         val INSTRUCTIONS = Doc("root/.claude/CLAUDE.md")
     }
 }
@@ -134,7 +134,7 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         try {
             // The app's instructions for the agent, as they are for this phone, where phone-agent gives them to every
             // engine. Written at each start (one quick call), so a Linux reinstalled meanwhile has them too.
-            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current(app))))
+            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current())))
             put(h, "etc/resolv.conf", resolvConf(networkDns(app), asset("setup/resolv.conf")))  // this network's DNS first
             if (migrated != h.base) { migrate(h); migrated = h.base }
             // The scripts the agent's side of the app lives in, as this app has them (Setup's Update installs them
@@ -151,8 +151,10 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
                 scripts = h.base
             } }
         } catch (e: IOException) { Log.w("Droid", "system instructions: ${e.message}") }
-        val devWritable = h === RootHost && (app.applicationContext as? DroidApp)?.prefs?.protectDev?.value == false
-        return HostProc(h.exec(startCommand(apk, sessionId, model, engine, h.base, devWritable), mergeStderr = false), h)
+        val prefs = (app.applicationContext as? DroidApp)?.prefs
+        val devWritable = h === RootHost && prefs?.protectDev?.value == false
+        val reasoning = prefs?.reasoningFor(engine).orEmpty()
+        return HostProc(h.exec(startCommand(apk, sessionId, model, engine, h.base, devWritable, reasoning), mergeStderr = false), h)
     }
 
     /**
@@ -238,10 +240,17 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val p = h.exec("${h.base}/enter.sh /bin/sh -c ${shellQuote("cd /root && exec timeout $timeoutS sh -c \"\$1\"")} sh ${shellQuote(command)}")
         p.outputStream.close()
         val out = p.inputStream.use { inp ->
-            val head = inp.readNBytes(MAX_OUTPUT)
+            // (readNBytes is Android 13+; read up to MAX_OUTPUT by hand so Android 11/12 work too)
+            val head = ByteArray(MAX_OUTPUT)
+            var n = 0
+            while (n < MAX_OUTPUT) {
+                val r = inp.read(head, n, MAX_OUTPUT - n)
+                if (r < 0) break
+                n += r
+            }
             val rest = ByteArray(8192)
             while (inp.read(rest) >= 0) { /* drained, so the command can finish */ }
-            String(head, Charsets.UTF_8)
+            String(head, 0, n, Charsets.UTF_8)
         }
         return out to p.waitFor()
     }
@@ -304,19 +313,26 @@ internal fun isOldDefaultInstructions(text: String): Boolean =
 /**
  * The host command that starts a run. Claude gets no --engine, so an older phone-agent in the rootfs still works.
  * [devWritable]: the owner turned off "Protect Android's /dev", so with root the run may change it (see enter.sh).
+ * [reasoning]: the engine's reasoning level (Codex's "minimal".."xhigh"; Pi's "off".."max"); ignored for the other
+ * engines.
  */
 internal fun startCommand(apk: String, sessionId: String?, model: String, engine: Engine, base: String = RootHost.base,
-                          devWritable: Boolean = false): String {
+                          devWritable: Boolean = false, reasoning: String = ""): String {
     val e = if (engine == Engine.CLAUDE) "" else " --engine ${engine.id}"
     val resume = sessionId?.takeIf { engine.sessionId.matches(it) }?.let { " --resume $it" }.orEmpty()
     val m = model.takeIf { engine.validModel(it) && it.isNotEmpty() }?.let { " --model $it" }.orEmpty()
-    return "${if (devWritable) "DROID_DEV=rw " else ""}DROID_APK='$apk' $base/enter.sh phone-agent$e$resume$m"
+    return "${if (devWritable) "DROID_DEV=rw " else ""}DROID_APK='$apk' $base/enter.sh phone-agent$e$resume$m${reasoningFlag(engine, reasoning)}"
 }
+
+/** phone-agent's flag for [reasoning]: only a level the engine accepts ("" leaves the engine's default). */
+internal fun reasoningFlag(engine: Engine, reasoning: String): String =
+    if (reasoning.isNotEmpty() && reasoning in reasoningLevels(engine)) " --reasoning $reasoning" else ""
 
 /**
  * The host command that deletes a session where its engine keeps it, or null for an id that isn't one (ids go into a
  * shell command). Claude: a transcript under ~/.claude/projects. Codex: a rollout file under ~/.codex/sessions, named
- * with the id. OpenCode: a row in its database, deleted by its own CLI.
+ * with the id. OpenCode: a row in its database, deleted by its own CLI. Pi: its session files under its agent dir (or
+ * Pi's own default place), named with the id.
  */
 internal fun forgetCommand(sessionId: String, engine: Engine, base: String = RootHost.base): String? {
     if (!engine.sessionId.matches(sessionId)) return null
@@ -326,6 +342,7 @@ internal fun forgetCommand(sessionId: String, engine: Engine, base: String = Roo
         // Codex's own delete (it keeps threads in SQLite too), then any rollout file left, compressed or in segments
         Engine.CODEX -> "$base/enter.sh codex delete $sessionId >/dev/null 2>&1; find $base/rootfs/root/.codex/sessions -name '*$sessionId*.jsonl*' -delete"
         Engine.OPENCODE -> "$base/enter.sh opencode session delete $sessionId"
+        Engine.PI -> "find $base/rootfs/root/.droid/pi/sessions $base/rootfs/root/.pi/agent/sessions -type f -name '*$sessionId*.jsonl' -delete 2>/dev/null"
     }
 }
 

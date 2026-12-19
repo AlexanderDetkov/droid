@@ -19,6 +19,9 @@ import kotlin.concurrent.thread
  * backoff until it works.
  */
 class HelperJob : JobService() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as DroidApp
         thread {

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.core.net.toUri
@@ -21,6 +22,17 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+
+/**
+ * A notification action. [authRequired] (not usable from the lock screen) is applied on Android 12+, where the API
+ * exists; on Android 11 the action behaves as before.
+ */
+internal fun notificationAction(icon: Icon?, title: CharSequence, pi: PendingIntent, authRequired: Boolean, remoteInput: RemoteInput? = null): Notification.Action {
+    val b = Notification.Action.Builder(icon, title, pi)
+    if (remoteInput != null) b.addRemoteInput(remoteInput)
+    if (Build.VERSION.SDK_INT >= 31) b.setAuthenticationRequired(authRequired)
+    return b.build()
+}
 
 /**
  * Notifications the agent posts (`droid notify`, assets/setup/bin/droid): all Android lets a notification be, as the
@@ -107,11 +119,11 @@ object Notify {
     @Volatile private var channelsMade = false
 
     /** Its channels, made once a process (Android keeps them). */
-    private fun channels(ctx: Context, nm: NotificationManager) {
+    private fun channels(nm: NotificationManager) {
         if (channelsMade) return
-        nm.createNotificationChannel(NotificationChannel(CH, ctx.getString(R.string.settings_channel_from_droid), NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(CH_QUIET, ctx.getString(R.string.settings_channel_from_droid_quiet), NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_URGENT, ctx.getString(R.string.settings_channel_from_droid_urgent), NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH, str(R.string.settings_channel_from_droid), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_QUIET, str(R.string.settings_channel_from_droid_quiet), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_URGENT, str(R.string.settings_channel_from_droid_urgent), NotificationManager.IMPORTANCE_HIGH))
         nm.deleteNotificationChannel("pages")  // pages as notifications, before droid notify
         channelsMade = true
     }
@@ -122,7 +134,7 @@ object Notify {
         val c = app.store.get(conv) ?: return
         val id = o.optString("id")
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        channels(ctx, nm)
+        channels(nm)
         // Android won't show it: the agent hears so with the owner's next message, rather than count on it
         if (!nm.areNotificationsEnabled()) app.runner.tell(conv, "Your notification \u201c${o.optString("title").take(60)}\u201d wasn't shown: " +
             "Droid's notifications are off in Android's settings.")
@@ -172,13 +184,12 @@ object Notify {
             val bt = buttons!!.optJSONObject(i) ?: continue
             val label = bt.optString("label").ifEmpty { continue }
             val what = page(bt.optString("do").ifEmpty { label })
-            b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_send), label, pi(i, label, what))
-                .setAuthenticationRequired(what != "dismiss:").build())  // nothing acts from the lock screen
+            b.addAction(notificationAction(Icon.createWithResource(ctx, R.drawable.ic_send), label, pi(i, label, what), what != "dismiss:"))  // nothing acts from the lock screen
         }
         o.optString("reply").takeIf { o.has("reply") }?.let { hint ->
-            val input = RemoteInput.Builder(REPLY).setLabel(hint.ifEmpty { ctx.getString(R.string.settings_notify_reply) }).build()
-            b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_send), ctx.getString(R.string.settings_notify_reply), pi(9, "Reply", "", mutable = true))
-                .addRemoteInput(input).setAuthenticationRequired(true).build())
+            val reply = str(R.string.settings_notify_reply)
+            val input = RemoteInput.Builder(REPLY).setLabel(hint.ifEmpty { reply }).build()
+            b.addAction(notificationAction(Icon.createWithResource(ctx, R.drawable.ic_send), reply, pi(9, "Reply", "", mutable = true), true, input))
         }
         nm.notify(nid(conv, id), b.build())
     }

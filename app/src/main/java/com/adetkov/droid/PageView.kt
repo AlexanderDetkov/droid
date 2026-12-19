@@ -694,10 +694,17 @@ internal fun browsable(url: String): String? {
 }
 
 /** Whether [i] names Droid, or would open one of its screens. */
+@Suppress("DEPRECATION")  // PackageManager.resolveActivity(Intent, int) is the API 33+ call's fallback below
 private fun opensDroid(ctx: Context, i: Intent): Boolean {
     val own = ctx.packageName
+    // ResolveInfoFlags is Android 13+; before that the int flags overload.
+    val resolved = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        ctx.packageManager.resolveActivity(i, PackageManager.ResolveInfoFlags.of(0))
+    } else {
+        ctx.packageManager.resolveActivity(i, 0)
+    }
     return listOfNotNull(i, i.selector).any { it.component?.packageName == own || it.`package` == own } ||
-        ctx.packageManager.resolveActivity(i, PackageManager.ResolveInfoFlags.of(0))?.activityInfo?.packageName == own
+        resolved?.activityInfo?.packageName == own
 }
 
 private const val GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or

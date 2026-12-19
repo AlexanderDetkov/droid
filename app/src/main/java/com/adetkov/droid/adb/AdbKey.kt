@@ -44,7 +44,7 @@ class AdbKey private constructor(val privateKey: PrivateKey, val cert: X509Certi
         val r32 = BigInteger.ONE.shiftLeft(32)
         b.putInt((r32 - n.mod(r32).modInverse(r32)).toInt())  // n0inv = -1 / n[0] mod 2^32
         b.put(Spake2.toLe(n, MODULUS_BYTES))
-        b.put(Spake2.toLe(BigInteger.ONE.shiftLeft(MODULUS_BYTES * 8).modPow(BigInteger.TWO, n), MODULUS_BYTES))  // R^2 mod n
+        b.put(Spake2.toLe(BigInteger.ONE.shiftLeft(MODULUS_BYTES * 8).modPow(BigInteger.valueOf(2), n), MODULUS_BYTES))  // R^2 mod n
         b.putInt(publicKey.publicExponent.toInt())
         return Base64.getEncoder().encode(b.array()) + " $name\u0000".toByteArray()
     }

@@ -23,7 +23,7 @@ ap.add_argument("serial"); ap.add_argument("apk")
 ap.add_argument("--hide", action="store_true"); ap.add_argument("--on", action="store_true")
 ap.add_argument("--task", action="store_true"); ap.add_argument("--out", default="/tmp")
 ap.add_argument("--break-proof", action="store_true")
-ap.add_argument("--pkg", default="com.adetkov.droid")  # a test copy's (an applicationIdSuffix build), beside a Droid in use  # Droid's Android/data folder unusable, as one left from an earlier install
+ap.add_argument("--pkg", default="com.deutche042.droid")  # the applicationId (a test copy's applicationIdSuffix build can pass its own)
 a = ap.parse_args()
 PKG = a.pkg
 T0 = time.time()

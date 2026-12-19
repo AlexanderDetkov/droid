@@ -48,6 +48,8 @@ internal fun plainStatus(status: String, engine: Engine, zone: ZoneId = ZoneId.s
         said == "Interrupted" -> Plain(str(R.string.setup_err_interrupted))
         // the agent ended without a word (no error said)
         said == STATUS_FAILED || said.isBlank() -> Plain(str(R.string.setup_err_failed_silently))
+        // Pi (through droid-engine) with no custom provider configured: Setup is where it's set up
+        "Set up a custom provider in Setup" in said -> Plain(said, setup = true)
         "Free usage limit reached" in said -> Plain(str(R.string.setup_err_free_limit), setup = true)
         "Credit balance is too low" in said -> Plain(str(R.string.setup_err_no_credit), setup = true)
         engine == Engine.CLAUDE && SIGNED_OUT.containsMatchIn(said) -> Plain(str(R.string.setup_err_claude_signed_out), setup = true)

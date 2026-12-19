@@ -1,0 +1,4 @@
+{"type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+{"type":"message_start","message":{"role":"assistant","content":[]}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Trying."}],"stopReason":"error","errorMessage":"Provider returned 401: Invalid API key","sessionId":"pi-4f2c1a9b7d3e"}}
+{"type":"agent_settled"}

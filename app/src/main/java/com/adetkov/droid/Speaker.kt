@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -46,7 +47,7 @@ class Speaker(private val ctx: Context, private val speech: Speech) {
     }
 
     /** Whether Pocket TTS reads: it's set up, and Droid is in English. */
-    private fun pocket() = Language.english(ctx) && speech.speaks
+    private fun pocket() = Language.english() && speech.speaks
 
     /** The phone's own text-to-speech, started ahead by [prepare] or with the first [speak]; [ready] once it can talk. */
     private var phone: TextToSpeech? = null
@@ -75,7 +76,7 @@ class Speaker(private val ctx: Context, private val speech: Speech) {
         // a paragraph at a time (an utterance holds at most 4000 characters); the last one ends it
         val parts = text.split(Regex("\n+")).map { it.trim().take(TextToSpeech.getMaxSpeechInputLength()) }.filter { it.isNotEmpty() }
         val say = {
-            Language.current(ctx).let { if (it != spokenIn) { t.language = it; spokenIn = it } }
+            Language.current().let { if (it != spokenIn) { t.language = it; spokenIn = it } }
             audio.requestAudioFocus(focus)
             parts.forEachIndexed { i, p -> t.speak(p, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (i == parts.lastIndex) key else "$key#$i") }
         }
@@ -148,7 +149,8 @@ class Speaker(private val ctx: Context, private val speech: Speech) {
             .setBufferSizeInBytes(rate * 4 * 30)  // half a minute of audio, so synthesis runs ahead of playback
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-            .apply { startThresholdInFrames = rate / 5 }  // by default playback waits until that whole buffer is full
+            // by default playback waits until that whole buffer is full (the threshold is API 31+; on Android 11 it stays the default)
+            .apply { if (Build.VERSION.SDK_INT >= 31) startThresholdInFrames = rate / 5 }
     }
 }
 

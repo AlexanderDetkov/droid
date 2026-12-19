@@ -177,5 +177,5 @@
     <string name="settings_new_chat_title">Chat baru</string>
     <string name="settings_share_title">Bagikan Droid</string>
     <string name="settings_share_detail">Kirim tautannya ke teman</string>
-    <string name="settings_share_text">Droid memakai aplikasi di ponsel Android-mu untukmu. Gratis dan open source: https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">Droid memakai aplikasi di ponsel Android-mu untukmu. Gratis dan open source: https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

@@ -118,7 +118,7 @@ internal class Spake2(private val alice: Boolean, private val myName: ByteArray,
         /** The order of the prime-order subgroup. */
         val L: BigInteger = BigInteger.ONE.shiftLeft(252) + BigInteger("27742317777372353535851937790883648493")
         private val D: BigInteger = (BigInteger.valueOf(-121665) * inv(BigInteger.valueOf(121666))).mod(P)
-        private val SQRT_M1: BigInteger = BigInteger.TWO.modPow((P - BigInteger.ONE).shiftRight(2), P)
+        private val SQRT_M1: BigInteger = BigInteger.valueOf(2).modPow((P - BigInteger.ONE).shiftRight(2), P)
         val M: Point by lazy { Point.fromSeed("edwards25519 point generation seed (M)") }
         val N: Point by lazy { Point.fromSeed("edwards25519 point generation seed (N)") }
 

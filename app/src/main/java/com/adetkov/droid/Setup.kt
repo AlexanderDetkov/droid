@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FilterInputStream
@@ -42,17 +43,21 @@ private const val SCREEN_TEXT = "assist_structure_enabled"
 /** Remove's exit code when something is mounted under the Linux (rm and su exit with others). */
 private const val MOUNTED = 3
 /** The agents besides Claude Code, which Setup adds on request. */
-private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
+private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE, Engine.PI)
 
 /**
  * An engine besides Claude Code: installed in the chroot, usable (signed in, or needing no sign-in), and what its check
- * said: Codex's own [line] ("Logged in using ChatGPT"), or how many provider [keys] OpenCode has.
+ * said: Codex's own [line] ("Logged in using ChatGPT"), its custom [provider]'s model ("" if unnamed), or how many
+ * provider [keys] OpenCode has. [needsProvider]: Pi is installed but has no custom provider configured yet.
  */
-data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null) {
+data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null,
+                        val provider: String? = null, val needsProvider: Boolean = false) {
     /** What the UI says of it, in the owner's language. */
     val detail: String get() = when {
         !installed -> str(R.string.setup_engine_not_installed)
+        needsProvider -> str(R.string.setup_engine_needs_provider)
         !signedIn -> str(R.string.setup_engine_sign_in_needed)
+        provider != null -> if (provider.isBlank()) str(R.string.setup_engine_custom_provider_plain) else str(R.string.setup_engine_custom_provider, provider)
         line != null -> line
         keys == null -> str(R.string.setup_engine_signed_in)
         keys > 0 -> plural(R.plurals.setup_engine_provider_keys, keys, keys)
@@ -101,8 +106,10 @@ data class SetupState(
     val pairing: PairStatus? = null,
     /** Without root, while pairing: how far the owner got in Settings (see [PairingService.STEPS]). */
     val pairStep: Int = 0,
-    /** The Linux environment with Claude Code. */
+    /** The Linux environment (Alpine with phone-agent and its scripts; Claude Code too unless the light install without it). */
     val installed: Boolean = false,
+    /** Claude Code's symlink is in the Linux (false for a light install without it, see Setup.install). */
+    val claudeInstalled: Boolean = false,
     /** Some of the Linux environment is there, maybe half installed: something for Remove to delete. */
     val linux: Boolean = false,
     val signedIn: Boolean = false,
@@ -124,9 +131,11 @@ data class SetupState(
     /** The signed-in Claude account and its plan (e.g. "max"), when known. */
     val email: String? = null,
     val plan: String? = null,
-    /** The engine new chats use (from Settings), whose sign-in decides [ready]. */
-    val engine: Engine = Engine.CLAUDE,
-    /** Codex and OpenCode, once checked. */
+    /** The engine new chats use (from Settings; Pi until picked otherwise), whose sign-in decides [ready]. */
+    val engine: Engine = Engine.PI,
+    /** True when [engine] is only the default (none was saved): before a check, a known-usable engine may keep new chats. */
+    val engineDefaulted: Boolean = false,
+    /** Codex, OpenCode and Pi, once checked. */
     val others: Map<Engine, EngineStatus> = emptyMap(),
     /** A check in this process reached the Linux: [installed], [signedIn] and [others] are what it found there. */
     val linuxChecked: Boolean = false,
@@ -139,14 +148,24 @@ data class SetupState(
 ) {
     /** Whether agent [e] can take a chat: Claude signed in, or the other agent installed and signed in. */
     fun usable(e: Engine) = if (e == Engine.CLAUDE) signedIn else others[e]?.let { it.installed && it.signedIn } == true
-    /** The agent for new chats: the one picked in Settings, or else the first that can take one (say OpenCode's free
-     *  models, for someone without a Claude account). */
-    val readyEngine: Engine? get() = engine.takeIf(::usable) ?: Engine.entries.firstOrNull(::usable)
+    /** The agent for new chats: the one picked in Settings, or else the first that can take one (Pi, Codex, OpenCode,
+     *  then Claude). */
+    val readyEngine: Engine? get() = engine.takeIf(::usable) ?: PREFERRED.firstOrNull(::usable)
     /**
      * The agent for a new chat, [picked] being the one picked in Settings: that one, unless a check found that it can't
-     * take a chat and another can. Until a check has reached the Linux, what is known may be out of date: the pick stands.
+     * take a chat and another can (Pi first, then Codex, OpenCode, Claude). Until a check has reached the Linux, what is
+     * known may be out of date: the pick stands.
      */
-    fun engineFor(picked: Engine) = if (!linuxChecked || usable(picked)) picked else Engine.entries.firstOrNull(::usable) ?: picked
+    fun engineFor(picked: Engine) = when {
+        !linuxChecked -> {
+            // A Pi that was only defaulted gives way to an engine the last check found usable (an older Claude setup).
+            val fallback = if (picked == Engine.PI && engineDefaulted && !usable(picked))
+                PREFERRED.firstOrNull { it != Engine.PI && usable(it) } else null
+            fallback ?: picked
+        }
+        usable(picked) -> picked
+        else -> PREFERRED.firstOrNull(::usable) ?: picked
+    }
     /** Droid can run commands in Android: root, or its helper. */
     val connected get() = if (access == Access.ROOT) root else helper
     val ready get() = isEmulator || (connected && installed && readyEngine != null)
@@ -162,6 +181,8 @@ private const val FULL_CHECK_EVERY = 60 * 60_000L
 /** Setup's pref: [Setup.displayKey] when a hidden display last started. */
 private const val DISPLAY_WORKS = "displayWorks"
 private const val CHECK_MAC = "02:00:01:00:00:01"
+/** Order the fallback picks an engine that can take a chat in: Pi (the default), then Codex, OpenCode and Claude. */
+private val PREFERRED = listOf(Engine.PI, Engine.CODEX, Engine.OPENCODE, Engine.CLAUDE)
 
 class Setup(private val app: DroidApp) {
     private val prefs = app.getSharedPreferences("setup", 0)
@@ -169,11 +190,14 @@ class Setup(private val app: DroidApp) {
     private val savedAccess get() = prefs.getString("access", null)?.let { a -> Access.entries.firstOrNull { it.name == a } }
     /** Until a check reaches Android, what the last one that did found. */
     val state = MutableStateFlow(SetupState(
-        access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false), signedIn = prefs.getBoolean("signedIn", false),
-        email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
+        access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false),
+        claudeInstalled = prefs.getBoolean("claudeInstalled", false), signedIn = prefs.getBoolean("signedIn", false),
+        email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value,
+        engineDefaulted = !app.prefs.engineChosen, voice = app.speech.installed,
         others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
             EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
-                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 })
+                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 },
+                prefs.getString("${it.id}.provider", null), prefs.getBoolean("${it.id}.needsProvider", false))
         },
     ))
     private val host get() = app.host
@@ -189,7 +213,7 @@ class Setup(private val app: DroidApp) {
      * and a task that can't start says why.
      */
     /** New chats use [e] (Setup's Start, when the agent picked can't take a chat but [e] can). */
-    fun useEngine(e: Engine) { if (app.prefs.engine.value != e) { app.prefs.setEngine(e); state.update { it.copy(engine = e) } } }
+    fun useEngine(e: Engine) { app.prefs.setEngine(e); state.update { it.copy(engine = e, engineDefaulted = false) } }
 
     fun needed(s: SetupState = state.value) = !s.ready && (s.checked && s.connected || !prefs.getBoolean("ready", false))
 
@@ -218,7 +242,8 @@ class Setup(private val app: DroidApp) {
     /** Called by [PairingService] with what it's doing and how far the owner got, or null when it's over (then [error], if it failed). */
     fun pairingStatus(status: PairStatus?, step: Int? = null, error: String? = null) {
         state.update { it.copy(pairing = status, pairStep = step ?: it.pairStep, error = error ?: it.error) }
-        if (status == null) refresh()
+        // After a failure the error stands: a check now would try to start the helper again (another long wait), after all.
+        if (status == null && error == null) refresh()
     }
 
     /**
@@ -233,8 +258,38 @@ class Setup(private val app: DroidApp) {
     /** First run: the install starts by itself once Droid is connected, but not after Remove (the step before uninstalling). */
     val autoInstall get() = !prefs.getBoolean("removed", false)
 
-    /** Starts Droid's helper now (phones without root), e.g. after the phone restarted while away from Wi-Fi. */
-    fun startHelper() = step(R.string.setup_busy_helper) { check(ask = true) }
+    /**
+     * Starts Droid's helper now (phones without root), e.g. after the phone restarted while away from Wi-Fi. With
+     * [port] (the one Settings shows under Wireless debugging's IP address & Port), Droid tries it first, directly.
+     */
+    fun startHelper(port: Int? = null) = step(R.string.setup_busy_helper) {
+        if (port != null) app.adb.saveManualPort(port)
+        check(ask = true, manualPort = port)
+        // A port typed in by hand that didn't start the helper isn't kept for automatic retries to trip over.
+        if (port != null && !state.value.helper) app.adb.clearManualPort()
+    }
+
+    /**
+     * Starts the helper with the port the owner typed or pasted from Settings (Wireless debugging's "IP address &
+     * Port"): tried directly, before mDNS. A bad port or a failure goes to [SetupState.error].
+     */
+    fun connectWithPort(text: String) {
+        val port = parsePort(text)
+        if (port == null) {
+            state.update { it.copy(error = str(R.string.setup_port_invalid)) }
+            return
+        }
+        step(R.string.setup_busy_helper) {
+            try {
+                app.adb.connectManual(port.toString())
+            } catch (e: Exception) {
+                // A port typed in by hand that failed isn't kept for automatic retries to trip over.
+                app.adb.clearManualPort()
+                throw e
+            }
+            check(ask = true)
+        }
+    }
 
     /**
      * Switches between root and Wireless debugging (the shell user, proot). Each has its own Linux, sign-in and chat
@@ -248,16 +303,22 @@ class Setup(private val app: DroidApp) {
             // Nothing known yet about the other Linux.
             prefs.edit {
                 putString("access", a.name)
-                putBoolean("ready", false); putBoolean("installed", false); putBoolean("signedIn", false); remove("email"); remove("plan")
+                putBoolean("ready", false); putBoolean("installed", false); putBoolean("claudeInstalled", false); putBoolean("signedIn", false)
+                remove("email"); remove("plan")
                 putOthers(emptyMap())
             }
-            state.update { SetupState(access = a, busy = it.busy, engine = app.prefs.engine.value) }
+            state.update { SetupState(access = a, busy = it.busy, engine = app.prefs.engine.value, engineDefaulted = !app.prefs.engineChosen) }
         }
         check()
     }
 
-    /** Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB). */
-    fun install() = step(R.string.setup_busy_checking) {
+    /**
+     * Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and, unless skipped,
+     * Claude Code (~250 MB). With Pi picked for new chats, the first install skips Claude Code (DROID_SKIP_CLAUDE=1):
+     * a smaller, faster light install. Later updates only update Claude Code when it is already installed; installing
+     * it fresh is [installClaude] (the explicit Install action for Claude).
+     */
+    fun install(installClaude: Boolean = false) = step(R.string.setup_busy_checking) {
         val h = host
         var tarball: File? = null
         if (run("test -x ${h.rootfs}/bin/busybox").code != 0) {
@@ -266,8 +327,13 @@ class Setup(private val app: DroidApp) {
         }
         val src = unpackAssets()
         File(src, "resolv.conf").apply { writeText(resolvConf(networkDns(app), readText())) }
+        val s = state.value
+        // Step 2's Install/Update installs/updates the Linux and the engines already there; Claude Code is only
+        // downloaded when the owner asks for it (installClaude, e.g. Step 3 or first run with Claude picked) or when
+        // it is already installed (then it is updated like before). A light Pi install doesn't pull Claude in later.
+        val skipClaude = if (!installClaude && !s.claudeInstalled) "DROID_SKIP_CLAUDE=1 " else ""
         try {
-            val r = run("sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
+            val r = run("${skipClaude}sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
                 if (line.startsWith("step: ")) busy(installStep(line.removePrefix("step: ")))
             })
             if (r.code != 0) throw installFailed(str(R.string.setup_err_setup_failed, r.code), r.code, r.out)
@@ -346,6 +412,49 @@ class Setup(private val app: DroidApp) {
         check()
     }
 
+    /**
+     * Saves a custom OpenAI-compatible provider for Codex and Pi: its settings (base URL, default model, API type and
+     * every model's limits and thinking levels) in /root/.droid/provider.json and its key (if one is given) only in
+     * /root/.droid/provider.key, both mode 600 and written atomically, and the model new Codex and Pi chats start with.
+     * A blank key keeps any saved key when [ProviderConfig.keepKey] is true (editing without retyping it), and removes
+     * it otherwise (for a provider that needs none). The key is never written into provider.json.
+     */
+    fun customProvider(baseUrl: String, model: String, key: String) =
+        customProvider(ProviderConfig(baseUrl = baseUrl, model = model, key = key))
+
+    /** Saves [c] (validated and normalized by [providerSettings]); see the three-argument overload. */
+    fun customProvider(c: ProviderConfig) = step(R.string.setup_busy_saving_key) {
+        val conf = providerSettings(c)
+        val r = run("${host.base}/enter.sh python3 -I -c '$SAVE_PROVIDER'", stdin = providerPayload(conf))
+        if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
+        app.prefs.setModel(Engine.PI, conf.model)
+        app.prefs.setModel(Engine.CODEX, conf.model)
+        app.prefs.setProvider(conf.baseUrl, conf.model, conf.wireApi, conf.models)
+        app.runner.dropWarm()
+        check()
+    }
+
+    /**
+     * Fetches the models a custom provider serves (OpenAI's GET /models) with its API key, if any. When [key] is
+     * blank and [keepSavedKey] is set (editing a saved provider without retyping its key), the key saved in
+     * /root/.droid/provider.key is used. Blocking: call it off the main thread. Throws IOException with a message for
+     * the owner; the key is never logged.
+     */
+    fun fetchProviderModels(baseUrl: String, key: String, keepSavedKey: Boolean = false): List<FetchedModel> {
+        val url = baseUrl.trim()
+        if (!providerUrlOk(url)) throw IOException(str(R.string.setup_err_provider_url))
+        return ProviderModels.fetch(url, providerFetchKey(host, key, keepSavedKey))
+    }
+
+    /** Removes the custom provider saved for Codex and Pi (its snapshots, key and the app's record), back to Codex's own sign-in. */
+    fun clearCustomProvider() = step(R.string.setup_busy_saving_key) {
+        val r = run("${host.base}/enter.sh rm -rf /root/.droid/provider.current /root/.droid/providers /root/.droid/provider.json /root/.droid/provider.key")
+        if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
+        app.prefs.clearProvider()
+        app.runner.dropWarm()
+        check()
+    }
+
     /** Saves an API key for an OpenCode provider (e.g. "anthropic", "openai", "google", "openrouter") in its auth.json. */
     fun openCodeKey(provider: String, key: String) = step(R.string.setup_busy_saving_key) {
         val id = provider.trim().lowercase()
@@ -356,9 +465,10 @@ class Setup(private val app: DroidApp) {
     }
 
     /**
-     * Installs or updates one extra engine (downloads its musl build from GitHub, checked against GitHub's SHA-256).
-     * Only that, not a whole Update, whose package upgrades and Claude Code update have nothing to do with it. Its
-     * installer goes in first, as this app has it, by rename as install.sh puts it.
+     * Installs or updates one extra engine (Codex and OpenCode download their musl build from GitHub, checked against
+     * GitHub's SHA-256; Pi installs Node.js and npm with apk and then Pi with npm). Only that, not a whole Update, whose
+     * package upgrades and Claude Code update have nothing to do with it. Its installer goes in first, as this app has
+     * it, by rename as install.sh puts it.
      */
     fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) {
         putBin(unpackAssets(), "droid-install-engine")
@@ -625,27 +735,61 @@ class Setup(private val app: DroidApp) {
     /** This Droid on this Android: a hidden display that started once is checked again only when either changes. */
     private fun displayKey() = "${Updates.version(app)} ${Build.FINGERPRINT}"
 
-    private fun checkEngines(installed: Boolean): Map<Engine, EngineStatus> {
-        if (!installed) return emptyMap()
+    /** What a full check found of the engines besides Claude, and whether the custom provider file is surely gone. */
+    private class EngineCheck(val statuses: Map<Engine, EngineStatus>, val providerAbsent: Boolean = false)
+
+    /**
+     * The custom provider settings JSON as the Linux has it: the active versioned snapshot (`provider.current` names
+     * `providers/<generation>/provider.json`) or the legacy single `provider.json`; null when neither reads.
+     */
+    private fun readProviderJson(): String? {
+        val root = host.rootfs
+        val gen = probe("cat $root/root/.droid/provider.current 2>/dev/null").let { r ->
+            if (r.code == 0) r.out.trim().takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,80}")) } else null
+        }
+        if (gen != null) {
+            val snap = probe("cat $root/root/.droid/providers/$gen/provider.json 2>/dev/null")
+            if (snap.code == 0) return snap.out
+        }
+        val legacy = probe("cat $root/root/.droid/provider.json 2>/dev/null")
+        return if (legacy.code == 0) legacy.out else null
+    }
+
+    private fun checkEngines(installed: Boolean): EngineCheck {
+        if (!installed) return EngineCheck(emptyMap())
         val bin = "${host.rootfs}/root/.local/bin"
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
+        // A custom provider needs no sign-in: its settings are what Codex and Pi run with (see droid-engine).
+        val pj = readProviderJson()
+        val provider = pj?.let { p -> runCatching { JSONObject(p) }.getOrNull() }?.takeIf(::isCustomProvider)
+        // Only a file that is surely gone ends the app's record of a provider: a failed or malformed read keeps it.
+        val providerAbsent = provider == null &&
+            probe("test -e ${host.rootfs}/root/.droid/provider.current -o -e ${host.rootfs}/root/.droid/provider.json").code == 1
         for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
-            0 -> out[e] = if (e == Engine.CODEX) {
-                val r = probe("${host.base}/enter.sh codex login status")
-                val ok = r.code == 0
-                // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
-                last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
-                    ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
-            } else {
-                // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
-                val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                EngineStatus(true, true, keys = n)
+            0 -> out[e] = when (e) {
+                Engine.CODEX -> if (provider != null && providerWire(provider) == WIRE_RESPONSES) EngineStatus(true, true, provider = providerModel(provider))
+                else {
+                    // Current Codex CLIs take custom providers only through the Responses API; a Chat Completions
+                    // provider is Pi-only, so Codex keeps its native sign-in state and launch path.
+                    val r = probe("${host.base}/enter.sh codex login status")
+                    val ok = r.code == 0
+                    // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
+                    last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
+                        ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
+                }
+                Engine.PI -> if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
+                            else EngineStatus(true, false, needsProvider = true)
+                else -> {
+                    // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
+                    val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    EngineStatus(true, true, keys = n)
+                }
             }
             1 -> {}  // not installed
             else -> last[e]?.let { out[e] = it }  // no answer (the helper, say): what the last check found stands
         }
-        return out
+        return EngineCheck(out, providerAbsent)
     }
 
     /** One check at a time, so an older one never overwrites a newer answer. */
@@ -654,8 +798,10 @@ class Setup(private val app: DroidApp) {
     /**
      * Reads what is in place. [ask]: the owner tapped Start, so starting the helper may ask them (see [AdbHelper.ensure]).
      * [display]: start a hidden display to see that it works, which otherwise happens only once per Droid and Android.
+     * [manualPort]: a port the owner typed in (Setup's port field), tried directly before mDNS; automatic checks pass
+     * none, so a stale one isn't tried forever.
      */
-    private fun check(ask: Boolean = false, full: Boolean = true, display: Boolean = false): Unit = synchronized(checking) {
+    private fun check(ask: Boolean = false, full: Boolean = true, display: Boolean = false, manualPort: Int? = null): Unit = synchronized(checking) {
         // Longer than the others: the root manager may be asking the owner whether to allow Droid.
         val root = exec(RootHost, "id", timeoutS = 90).let { it.code == 0 && "uid=0" in it.out }
         // Root stays on offer wherever there is an su (see SetupScreen): Magisk's is there while it refuses Droid (its
@@ -666,7 +812,7 @@ class Setup(private val app: DroidApp) {
         state.update { it.copy(root = root, su = su, access = access, paired = app.adb.paired) }
         var helperError: String? = null
         val helper = access == Access.ADB && app.adb.paired && try {
-            app.adb.ensure(ask = ask); true
+            app.adb.ensure(ask = ask, manualPort = manualPort); true
         } catch (e: Exception) {  // a damaged key or a revoked permission too: the helper is what's missing
             helperError = e.message ?: e.toString()
             HelperJob.schedule(app)  // tries again once there is Wi-Fi
@@ -680,7 +826,7 @@ class Setup(private val app: DroidApp) {
         val reached = { s: SetupState ->
             s.copy(checked = true, root = root, su = su, access = access, paired = app.adb.paired, helper = helper, helperError = helperError,
                 secureSettings = secureSettings, voice = app.speech.installed, voiceMissing = if (app.speech.installed) app.speech.missingMb() else 0, voiceMatch = app.voiceMatch.installed, assistant = assistant,
-                engine = app.prefs.engine.value)
+                engine = app.prefs.engine.value, engineDefaulted = !app.prefs.engineChosen)
         }
         // Out of reach for now: what the last check found in the Linux stands (see [needed]).
         if (!connected) return state.update(reached)
@@ -689,18 +835,24 @@ class Setup(private val app: DroidApp) {
         // Some makers' phones (Xiaomi's, OPPO's) refuse input from adb until a switch in Developer options is on, which
         // would leave the agent able to see the hidden screen but not tap it. A key no app handles shows whether they do.
         val inputBlocked = inputRefused(probe("input keyevent 0").out)
-        val installed = claude.code == 0
+        // Up to date only when the app's scripts are in place: a light install without Claude has them too.
+        val claudeInstalled = claude.code == 0
+        val linuxReady = probe("test -x ${host.rootfs}/bin/busybox && test -x ${host.rootfs}/usr/local/bin/phone-agent").code == 0
+        val installed = claudeInstalled || linuxReady
         val linux = installed || probe("test -e ${host.rootfs} -o -e ${host.rootfs}.new").code == 0
-        val status = if (!installed || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
+        val status = if (!claudeInstalled || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
         // No answer at all (the command itself failed): what the last check found stands, as when Android is out of reach.
         val last = state.value
-        val kept = installed && status == null
+        val kept = claudeInstalled && status == null
         val signedIn = if (kept) last.signedIn else status?.optBoolean("loggedIn") == true
         // optString gives "null" for a JSON null, which `claude auth status` reports before it has the account's profile.
         fun field(name: String) = status?.takeIf { signedIn && !it.isNull(name) }?.optString(name)?.takeIf { it.isNotBlank() }
         val email = if (kept) last.email else field("email")
         val plan = if (kept) last.plan else field("subscriptionType")
-        val others = if (full) checkEngines(installed) else last.others
+        val engines = if (full) checkEngines(installed) else EngineCheck(last.others)
+        val others = engines.statuses
+        // A custom provider (Codex's, Pi's) the Linux no longer has (removed outside Setup, or a Linux reinstalled): forget its record.
+        if (engines.providerAbsent) app.prefs.clearProvider()
         val screenshots = assistant && probe("settings get secure $SCREENSHOTS; settings get secure $SCREEN_TEXT").out.lines()
             .filter { it.isNotBlank() }.all { it.trim() == "1" }
         // Every task needs its hidden display: a phone that won't start one says so here, with why, not in each task.
@@ -713,11 +865,12 @@ class Setup(private val app: DroidApp) {
             }
         }
         state.update {
-            reached(it).copy(installed = installed, linux = linux, signedIn = signedIn, screenshots = screenshots, email = email, plan = plan,
-                others = others, inputBlocked = inputBlocked, displayError = displayError, linuxChecked = true)
+            reached(it).copy(installed = installed, claudeInstalled = claudeInstalled, linux = linux, signedIn = signedIn, screenshots = screenshots,
+                email = email, plan = plan, others = others, inputBlocked = inputBlocked, displayError = displayError, linuxChecked = true)
         }
         prefs.edit {
-            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("signedIn", signedIn)
+            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("claudeInstalled", claudeInstalled)
+            putBoolean("signedIn", signedIn)
             putString("email", email); putString("plan", plan)
             putOthers(others)
             if (full) putLong("fullCheckAt", System.currentTimeMillis())
@@ -727,10 +880,11 @@ class Setup(private val app: DroidApp) {
     /** Keeps what a check found of the other agents for the next process, which needs it before its first check. */
     private fun SharedPreferences.Editor.putOthers(others: Map<Engine, EngineStatus>) = OTHERS.forEach { e ->
         val s = others[e]
-        listOf("installed", "signedIn", "line", "keys", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
+        listOf("installed", "signedIn", "line", "keys", "provider", "needsProvider", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
         if (s != null) {
-            putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn)
+            putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn); putBoolean("${e.id}.needsProvider", s.needsProvider)
             s.line?.let { putString("${e.id}.line", it) }; s.keys?.let { putInt("${e.id}.keys", it) }
+            s.provider?.let { putString("${e.id}.provider", it) }
         }
     }
 
@@ -915,6 +1069,469 @@ internal fun parseDeviceAuth(output: String): Pair<String?, String?> {
     return url to code
 }
 
+/**
+ * Whether [url] can be a custom provider's base URL: https for any host, or plain http only for localhost and private
+ * LAN addresses (this phone, an emulator's 10.0.2.2, a model server on the network), with a host and no spaces.
+ */
+internal fun providerUrlOk(url: String): Boolean {
+    if (!Regex("^https?://\\S+$").matches(url)) return false
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    if (uri.rawAuthority.isNullOrBlank()) return false
+    val host = uri.host ?: return false
+    return when (uri.scheme?.lowercase()) {
+        "https" -> host.isNotBlank()
+        "http" -> localHost(host)
+        else -> false
+    }
+}
+
+/**
+ * Whether [host] is this phone or its local network: localhost, the loopback addresses, or a private IPv4 address
+ * (10.0.0.0/8, 192.168.0.0/16, 172.16.0.0/12). Plain http is allowed only to these.
+ */
+internal fun localHost(host: String): Boolean {
+    val h = host.trim('[', ']').lowercase()
+    if (h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0:0:0:0:0:0:0:1") return true
+    val octets = h.split('.')
+    if (octets.size != 4 || octets.any { it.isEmpty() || it.length > 3 || it.any { c -> c !in '0'..'9' } }) return false
+    val o = octets.map { it.toInt() }
+    if (o.any { it !in 0..255 }) return false
+    return o[0] == 10 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && o[1] in 16..31)
+}
+
+/** A model a custom provider listed by its GET /models: its [id] and its limits, when the provider says. */
+data class FetchedModel(val id: String, val contextWindow: Int? = null, val maxTokens: Int? = null)
+
+/** Shell (in Droid's Linux) printing the active custom provider snapshot's saved API key, if there is one. */
+private const val PROVIDER_KEY_SH =
+    "d=/root/.droid; p=\$(cat \"\$d/provider.current\" 2>/dev/null); " +
+    "case \"\$p\" in *[!A-Za-z0-9._-]* ) p= ;; esac; " +
+    "if [ -n \"\$p\" ] && [ -f \"\$d/providers/\$p/provider.json\" ]; then " +
+    "[ -s \"\$d/providers/\$p/provider.key\" ] && cat \"\$d/providers/\$p/provider.key\"; " +
+    "elif [ -s \"\$d/provider.key\" ]; then cat \"\$d/provider.key\"; fi"
+
+/**
+ * The API key a provider model-list fetch uses: the typed [key] when non-blank, or, when it is blank and
+ * [keepSavedKey] is set (editing a saved provider at the same origin with the key field left blank), the key saved in
+ * the active provider snapshot's provider.key (or the legacy file), read through [host]. Empty when there is none or
+ * the read fails. The key stays out of the app's prefs and logs.
+ */
+internal fun providerFetchKey(host: Host, key: String, keepSavedKey: Boolean): String {
+    val typed = key.trim()
+    if (typed.isNotEmpty() || !keepSavedKey) return typed
+    return try {
+        val p = host.exec("${host.base}/enter.sh sh -c " + shellQuote(PROVIDER_KEY_SH))
+        try {
+            val text = p.inputStream.bufferedReader().use { it.readText() }
+            if (p.waitFor() == 0) text.trim() else ""
+        } finally {
+            p.destroy()
+        }
+    } catch (_: Exception) {
+        ""
+    }
+}
+
+/**
+ * Fetches a custom provider's model list: GET baseUrl/models (or baseUrl/v1/models when baseUrl has no /v1 and the
+ * first answers 404) with "Authorization: Bearer <key>" when a key is given. The key is never logged. Blocking.
+ */
+internal object ProviderModels {
+    const val TIMEOUT_MS = 15_000
+    const val MAX_REDIRECTS = 5
+    const val MAX_BODY_BYTES = 4 * 1024 * 1024
+
+    /** The URLs asked, in order. */
+    fun candidateUrls(baseUrl: String): List<String> {
+        val base = baseUrl.trim().trimEnd('/')
+        return buildList {
+            add("$base/models")
+            if (!base.endsWith("/v1")) add("$base/v1/models")
+        }
+    }
+
+    /** [current] resolved with a redirect's Location, or null when the target isn't allowed by [providerUrlOk]. */
+    internal fun redirectTarget(current: String, location: String): String? = try {
+        URI(current).resolve(location.trim()).toString().takeIf(::providerUrlOk)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Whether two URLs share scheme, host and port. */
+    internal fun sameOrigin(a: String, b: String): Boolean = try {
+        val x = URI(a)
+        val y = URI(b)
+        x.scheme.equals(y.scheme, ignoreCase = true) && x.host.equals(y.host, ignoreCase = true) && portOf(x) == portOf(y)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun portOf(u: URI): Int = u.port.takeIf { it >= 0 }
+        ?: when (u.scheme?.lowercase()) { "https" -> 443; "http" -> 80; else -> -1 }
+
+    fun fetch(baseUrl: String, apiKey: String): List<FetchedModel> {
+        val key = apiKey.trim()
+        val urls = candidateUrls(baseUrl)
+        var lastError: Exception? = null
+        for ((i, url) in urls.withIndex()) {
+            val (code, body) = try {
+                get(url, key)
+            } catch (e: Exception) {
+                throw IOException(safeMessage(e, key))
+            }
+            if (code in 200..299) {
+                val models = parseModelsResponse(body)
+                if (models.isEmpty()) throw IOException(str(R.string.setup_err_models_empty))
+                return models
+            }
+            if (code == 404 && i < urls.lastIndex) {
+                lastError = IOException(str(R.string.setup_err_models_http, code))
+            } else {
+                throw IOException(str(R.string.setup_err_models_http, code))
+            }
+        }
+        throw lastError ?: IOException(str(R.string.setup_err_models_failed, ""))
+    }
+
+    /**
+     * GETs [url]. Redirects are followed by hand (HttpURLConnection's automatic ones are off), each target checked
+     * with [providerUrlOk], with the API key dropped when the target isn't the same origin; the body is capped at
+     * [MAX_BODY_BYTES].
+     */
+    private fun get(url: String, key: String): Pair<Int, String> {
+        if (!providerUrlOk(url)) throw IOException(str(R.string.setup_err_provider_url))
+        var current = url
+        var auth = key.isNotEmpty()
+        var redirects = 0
+        while (true) {
+            val c = URI(current).toURL().openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = "GET"
+                c.instanceFollowRedirects = false
+                c.connectTimeout = TIMEOUT_MS
+                c.readTimeout = TIMEOUT_MS
+                c.useCaches = false
+                c.setRequestProperty("Accept", "application/json")
+                if (auth) c.setRequestProperty("Authorization", "Bearer $key")
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val next = c.getHeaderField("Location")?.let { redirectTarget(current, it) }
+                        ?: throw IOException(str(R.string.setup_err_models_http, code))
+                    if (++redirects > MAX_REDIRECTS) throw IOException(str(R.string.setup_err_models_http, code))
+                    if (!sameOrigin(current, next)) auth = false
+                    current = next
+                    continue
+                }
+                if (code in 200..299) return code to readCapped(c.inputStream)
+                return code to ""
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+
+    private fun readCapped(input: InputStream): String {
+        val out = java.io.ByteArrayOutputStream()
+        input.use { stream ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                if (out.size() + n > MAX_BODY_BYTES) throw IOException(str(R.string.setup_err_models_too_large))
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString("UTF-8")
+    }
+
+    private fun safeMessage(e: Exception, key: String): String {
+        val raw = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        return if (key.isNotEmpty()) raw.replace(key, "***") else raw
+    }
+}
+
+private fun positiveInt(v: Any?): Int? = when (v) {
+    is Int -> v.takeIf { it > 0 }
+    is Long -> v.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
+    is Double -> v.takeIf { it > 0 && it <= Int.MAX_VALUE.toDouble() && it == it.toLong().toDouble() }?.toInt()
+    is String -> v.trim().toIntOrNull()?.takeIf { it > 0 }
+    else -> null
+}
+
+private fun firstPositive(o: JSONObject, vararg keys: String): Int? {
+    for (k in keys) positiveInt(o.opt(k))?.let { return it }
+    return null
+}
+
+/**
+ * Parses an OpenAI-compatible model list: {"data":[{"id":..,"context_length"/"context_window"/"max_context_length"/
+ * "max_input_tokens":..,"max_output_tokens":..,"top_provider":{..}}]} (and the common aliases), or a plain array of
+ * models. Malformed JSON is no models. Pure: unit-tested.
+ */
+internal fun parseModelsResponse(json: String): List<FetchedModel> {
+    val text = json.trim()
+    if (text.isEmpty()) return emptyList()
+    val items: List<JSONObject> = runCatching {
+        val arr: JSONArray = if (text.startsWith("[")) JSONArray(text) else {
+            val o = JSONObject(text)
+            o.optJSONArray("data") ?: o.optJSONArray("models") ?: JSONArray()
+        }
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }.getOrDefault(emptyList<JSONObject>())
+    return items.mapNotNull { o ->
+        val id = (o.opt("id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (o.opt("name") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return@mapNotNull null
+        val top = o.optJSONObject("top_provider")
+        val ctx = firstPositive(o, "context_length", "context_window", "max_context_length", "max_input_tokens")
+            ?: top?.let { firstPositive(it, "context_length", "context_window", "max_context_length", "max_input_tokens") }
+        val out = firstPositive(o, "max_output_tokens", "max_tokens", "max_completion_tokens")
+            ?: top?.let { firstPositive(it, "max_completion_tokens", "max_tokens", "max_output_tokens") }
+        FetchedModel(id, ctx, out)
+    }.distinctBy { it.id }
+}
+
+/**
+ * The Wireless debugging port the owner typed or pasted: "12345" or an address with the port, "192.168.1.5:12345"
+ * (IPv6 in brackets, "[fe80::1]:12345"). Droid always connects to 127.0.0.1, so the address is only checked to be a
+ * well-formed IPv4 address (four 0..255 octets) or IPv6 literal, not used. Valid ports are 1..65535; anything else
+ * gives null.
+ */
+internal fun parsePort(input: String): Int? {
+    val s = input.trim()
+    if (s.isEmpty()) return null
+    val port: String
+    if (':' in s) {
+        val host: String
+        if (s.startsWith("[")) {
+            val end = s.indexOf(']')
+            if (end < 0 || end + 1 >= s.length || s[end + 1] != ':') return null
+            host = s.substring(1, end)
+            port = s.substring(end + 2)
+            if (host.isEmpty() || ':' !in host || !host.all { it.isHexDigit() || it == ':' || it == '.' }) return null
+            // (a colon-only string is parsed locally, no DNS lookup)
+            if (runCatching { InetAddress.getByName(host) }.getOrNull() !is java.net.Inet6Address) return null
+        } else {
+            val i = s.lastIndexOf(':')
+            host = s.substring(0, i)
+            port = s.substring(i + 1)
+            // a dotted-quad IPv4 address; "1:12345", "8080:9090", "abc:12345" and "http://..." are not one
+            val parts = host.split('.')
+            if (parts.size != 4 || parts.any { it.isEmpty() || it.length > 3 || it.any { c -> c !in '0'..'9' } || it.toInt() > 255 }) return null
+        }
+    } else {
+        port = s
+    }
+    if (port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return null
+    return port.toIntOrNull()?.takeIf { it in 1..65535 }
+}
+
+private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+/**
+ * Whether [o] is a custom provider droid-engine can use: by the same rules as its `read_provider()`, a JSON object
+ * whose `base_url` is https (or http to a local address), whose `wire_api` (when given) is chat or responses, whose
+ * `model` and `models` ids are valid model names, and which names a model (top-level `model` or a non-empty `models`).
+ */
+internal fun isCustomProvider(o: JSONObject?): Boolean {
+    if (o == null) return false
+    val url = (o.opt("base_url") as? String)?.trim().orEmpty()
+    if (!providerUrlOk(url)) return false
+    val wire = o.opt("wire_api")
+    if (wire != null && wire != JSONObject.NULL) {
+        if (wire !is String) return false
+        if (wire.trim().lowercase().let { it.isNotEmpty() && it !in WIRE_APIS }) return false
+    }
+    val model = o.opt("model")
+    if (model != null && model != JSONObject.NULL) {
+        if (model !is String) return false
+        if (model.trim().isNotEmpty() && !Engine.MODEL_NAME.matches(model.trim())) return false
+    }
+    val modelName = (model as? String)?.trim().orEmpty()
+    if (o.has("models") && !o.isNull("models") && o.optJSONArray("models") == null) return false
+    val models = o.optJSONArray("models")
+    if (models != null) for (i in 0 until models.length()) {
+        val entry = models.optJSONObject(i) ?: return false
+        val id = (entry.opt("id") as? String)?.trim().orEmpty()
+        if (id.isEmpty() || !Engine.MODEL_NAME.matches(id)) return false
+    }
+    // droid-engine must have a model to run (the top-level one, or the first in models): Setup shouldn't call it ready otherwise.
+    return modelName.isNotEmpty() || (models != null && models.length() > 0)
+}
+
+/** The custom provider's API type as droid-engine reads it: "chat" (default) or "responses". */
+internal fun providerWire(o: JSONObject): String =
+    ((o.opt("wire_api") as? String)?.trim()?.lowercase().orEmpty()).ifEmpty { WIRE_CHAT }
+
+/** The custom provider's default model name, as droid-engine reads it ("" if none; falls back to the models list). */
+internal fun providerModel(o: JSONObject): String {
+    val m = (o.opt("model") as? String)?.trim().orEmpty()
+    if (m.isNotEmpty()) return m
+    val models = o.optJSONArray("models") ?: return ""
+    for (i in 0 until models.length()) {
+        val id = (models.optJSONObject(i)?.opt("id") as? String)?.trim().orEmpty()
+        if (id.isNotEmpty()) return id
+    }
+    return ""
+}
+
+/**
+ * A custom OpenAI-compatible provider as the setup screen edits it. [models] are the fetched/configured models apart
+ * from the default one ([model]); [contextWindow] and [maxTokens] apply to [model], and [reasoning] and
+ * [thinkingLevels] to every model. [key] is only ever written to provider.key, never to provider.json.
+ */
+data class ProviderConfig(
+    val baseUrl: String,
+    val model: String,
+    val key: String = "",
+    val wireApi: String = WIRE_CHAT,
+    val models: List<ProviderModel> = emptyList(),
+    val contextWindow: Int = DEFAULT_CONTEXT_WINDOW,
+    val maxTokens: Int = DEFAULT_MAX_TOKENS,
+    val reasoning: Boolean = true,
+    val thinkingLevels: List<String> = THINKING_LEVELS,
+    /** When [key] is blank, leave a saved key as it is instead of removing it (editing a saved provider). */
+    val keepKey: Boolean = false,
+    /** The saved provider's base URL before this edit: a blank key is reused only while the origin stays the same. */
+    val savedUrl: String = "",
+)
+
+/**
+ * [c] checked and normalized for saving: a valid provider URL, API type and model name, positive limits (the defaults
+ * otherwise), thinking levels Pi knows, and the default model first in [ProviderConfig.models]. Throws IOException with
+ * a message for the owner when something isn't valid.
+ */
+internal fun providerSettings(c: ProviderConfig): ProviderConfig {
+    val url = c.baseUrl.trim()
+    val m = c.model.trim()
+    val wire = c.wireApi.trim().lowercase().ifEmpty { WIRE_CHAT }
+    if (!providerUrlOk(url)) throw IOException(str(R.string.setup_err_provider_url))
+    if (wire !in WIRE_APIS) throw IOException(str(R.string.setup_err_provider_wire))
+    if (!Engine.MODEL_NAME.matches(m)) throw IOException(str(R.string.setup_err_provider_model))
+    val cw = c.contextWindow.takeIf { it in 1..MAX_CONTEXT_WINDOW } ?: DEFAULT_CONTEXT_WINDOW
+    val mt = c.maxTokens.takeIf { it in 1..MAX_MAX_TOKENS } ?: DEFAULT_MAX_TOKENS
+    val levels = c.thinkingLevels.map { it.trim() }.filter { it in THINKING_LEVELS }.distinct().ifEmpty { THINKING_LEVELS }
+    val selected = ProviderModel(m, cw, mt, c.reasoning, levels)
+    val others = c.models.mapNotNull { raw ->
+        val id = raw.id.trim()
+        if (id.isEmpty() || id == m || !Engine.MODEL_NAME.matches(id)) return@mapNotNull null
+        ProviderModel(
+            id,
+            raw.contextWindow.takeIf { it in 1..MAX_CONTEXT_WINDOW } ?: cw,
+            raw.maxTokens.takeIf { it in 1..MAX_MAX_TOKENS } ?: mt,
+            c.reasoning, levels,
+        )
+    }.distinctBy { it.id }
+    // A saved key belongs to the saved provider's origin: keep it on same-origin edits only, never for a new address.
+    val sameOrigin = c.savedUrl.isNotBlank() && ProviderModels.sameOrigin(c.savedUrl, url)
+    return ProviderConfig(url, m, c.key.trim(), wire, listOf(selected) + others, cw, mt, c.reasoning, levels,
+        keepKey = c.keepKey && c.key.isBlank() && sameOrigin, savedUrl = c.savedUrl)
+}
+
+/** The JSON the SAVE_PROVIDER helper reads on stdin; the key travels here separately and is never put into provider.json. */
+internal fun providerPayload(conf: ProviderConfig): String = JSONObject()
+    .put("base_url", conf.baseUrl)
+    .put("model", conf.model)
+    .put("wire_api", conf.wireApi)
+    .put("key", conf.key)
+    .put("keep_key", conf.keepKey)
+    .put("models", JSONArray().apply {
+        conf.models.forEach { m ->
+            put(JSONObject()
+                .put("id", m.id)
+                .put("context_window", m.contextWindow)
+                .put("max_tokens", m.maxTokens)
+                .put("reasoning", m.reasoning)
+                .put("thinking_levels", JSONArray().apply { m.thinkingLevels.forEach { put(it) } }))
+        }
+    })
+    .toString()
+
+/**
+ * Saves the custom provider: JSON on stdin ({base_url, model, wire_api, key, keep_key, models}). One immutable
+ * snapshot under `/root/.droid/providers/<id>/` gets provider.json (base_url, model, wire_api, models; never the key)
+ * and, when there is a key, provider.key (both mode 600), then `/root/.droid/provider.current` is replaced atomically to
+ * point at it; readers resolve the pointer and both files of one snapshot are consistent. A blank key keeps the saved
+ * key when keep_key is true (same-origin edit) and removes it otherwise. Legacy files are migrated and removed on save.
+ */
+private val SAVE_PROVIDER = """
+import json, os, shutil, sys, uuid
+d = json.load(sys.stdin)
+base = '/root/.droid'
+os.makedirs(base, mode=0o700, exist_ok=True)
+pointer = os.path.join(base, 'provider.current')
+legacy_json = os.path.join(base, 'provider.json')
+legacy_key = os.path.join(base, 'provider.key')
+providers = os.path.join(base, 'providers')
+def current_paths():
+    try:
+        with open(pointer) as f:
+            gen = f.read().strip()
+    except OSError:
+        gen = ''
+    if gen and all(c.isalnum() or c in '._-' for c in gen):
+        j = os.path.join(providers, gen, 'provider.json')
+        if os.path.isfile(j):
+            return j, os.path.join(providers, gen, 'provider.key')
+    return legacy_json, legacy_key
+def read_json(path):
+    try:
+        with open(path) as f:
+            o = json.load(f)
+        return o if isinstance(o, dict) else {}
+    except Exception:
+        return {}
+def read_key(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+def write_file(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(text)
+cur_json, cur_key = current_paths()
+old_gen = os.path.basename(os.path.dirname(cur_json)) if cur_json.startswith(providers + os.sep) else ''
+old = read_json(cur_json)
+old_key = read_key(cur_key)
+conf = {k: v for k, v in old.items() if k not in ('key', 'models')}
+models = d.get('models')
+if isinstance(models, list) and models:
+    for k in ('context_window', 'contextWindow', 'max_tokens', 'maxTokens'):
+        conf.pop(k, None)
+    conf['models'] = models
+conf['base_url'] = d['base_url']
+conf['model'] = d['model']
+conf['wire_api'] = d.get('wire_api') or 'chat'
+conf.pop('key', None)
+os.makedirs(providers, mode=0o700, exist_ok=True)
+gen = uuid.uuid4().hex
+gen_dir = os.path.join(providers, gen)
+os.makedirs(gen_dir, mode=0o700)
+write_file(os.path.join(gen_dir, 'provider.json'), json.dumps(conf))
+key = (d.get('key') or '').strip()
+if not key and d.get('keep_key'):
+    key = old_key
+if key:
+    write_file(os.path.join(gen_dir, 'provider.key'), key + '\n')
+tmp_pointer = pointer + '.new'
+write_file(tmp_pointer, gen + '\n')
+os.replace(tmp_pointer, pointer)
+for p in (legacy_json, legacy_key):
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+for name in os.listdir(providers):
+    if name != gen and name != old_gen:
+        try:
+            shutil.rmtree(os.path.join(providers, name))
+        except OSError:
+            pass
+""".trimIndent().replace("'", "\"")
+
 /** Saves one API key into OpenCode's auth.json (mode 600): argv[1] is the provider, the key comes on stdin. */
 private val SAVE_KEY = """
 import json, os, sys
@@ -929,6 +1546,7 @@ if not key:
     sys.exit('Empty key')
 d[sys.argv[1]] = {'type': 'api', 'key': key}
 fd = os.open(p + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.fchmod(fd, 0o600)
 with os.fdopen(fd, 'w') as f:
     json.dump(d, f)
 os.replace(p + '.new', p)

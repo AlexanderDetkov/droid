@@ -1,0 +1,15 @@
+{"type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+{"type":"message_start","message":{"role":"assistant","content":[]}}
+{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Let me look at the files."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"I'll run ls."}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Let me look at the files."},{"type":"text","text":"I'll run `ls` and look at the screen."}],"stopReason":"toolUse","sessionId":"pi-4f2c1a9b7d3e"}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"call_1","name":"bash","arguments":{"command":"ls"}}],"stopReason":"toolUse"}}
+{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":{"command":"ls"}}
+{"type":"tool_execution_end","toolCallId":"call_1","toolName":"bash","isError":false}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_1","toolName":"bash","content":[{"type":"text","text":"shot.png"}],"isError":false}}
+{"type":"tool_execution_start","toolCallId":"call_2","toolName":"read","args":{"path":"/tmp/shot.png"}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"call_2","name":"read","arguments":{"path":"/tmp/shot.png"}}],"stopReason":"toolUse"}}
+{"type":"tool_execution_end","toolCallId":"call_2","toolName":"read","isError":false}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_2","toolName":"read","content":[{"type":"image","data":"iVBORw0KGgo=","mimeType":"image/png"}],"isError":false}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"The code text is `CODE: PINEAPPLE-7319`. The rectangle is red."}],"stopReason":"stop","sessionId":"pi-4f2c1a9b7d3e"}}
+{"type":"agent_settled"}

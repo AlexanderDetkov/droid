@@ -107,6 +107,9 @@ import kotlin.concurrent.thread
  * (the Camera chip): it goes instead.
  */
 class AssistActivity : ComponentActivity() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(Language.wrap(newBase))
+
     /** Bumped by each long-press, so the panel listens again. */
     private var invocation by mutableIntStateOf(0)
     private var testWav: String? = null

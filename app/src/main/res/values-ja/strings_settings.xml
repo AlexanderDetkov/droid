@@ -177,5 +177,5 @@
     <string name="settings_new_chat_title">新しいチャット</string>
     <string name="settings_share_title">Droidをシェア</string>
     <string name="settings_share_detail">友だちにリンクを送る</string>
-    <string name="settings_share_text">DroidはAndroidスマホのアプリをあなたの代わりに使います。無料でオープンソース： https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">DroidはAndroidスマホのアプリをあなたの代わりに使います。無料でオープンソース： https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

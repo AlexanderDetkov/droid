@@ -27,14 +27,22 @@ import kotlin.concurrent.thread
  * keeps listening while Settings is in front.
  */
 class PairingService : Service() {
+    // Android 11 and 12 apply Droid's saved language here (see Language.wrap).
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
+
     private val app get() = application as DroidApp
     private val nm by lazy { getSystemService(NotificationManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
+    /** Guards [discovery] and [wireless]: stopped from the pairing worker thread too ([stopDiscoveries]). */
+    private val discoveries = Any()
     private var discovery: Discovery? = null
     /** Wireless debugging's own announcement, which says it's on where Android won't ([DevSettings]). */
     private var wireless: Discovery? = null
     @Volatile private var port = 0
     @Volatile private var working = false
+    /** A pairing service resolved without a host (older Android): offered after [FALLBACK_GRACE_MS] if no local one comes. */
+    @Volatile private var unknownPort = 0
+    private val unknownFallback = Runnable { if (port == 0 && !working) offer(unknownPort) }
     private val giveUp = Runnable { finish(false, str(R.string.setup_pair_err_timeout)) }
     /** The step in Settings last shown, until the dialog is found. */
     private var shown = -1
@@ -57,28 +65,82 @@ class PairingService : Service() {
     }
 
     private fun begin() {
+        if (working) return  // (a duplicate START while the helper is starting must not reset the listeners)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.setup_pair_channel_name), NotificationManager.IMPORTANCE_HIGH))
+        val already = synchronized(discoveries) { discovery != null || wireless != null }
         // (what an earlier look saw of Wireless debugging may be over: this one's says within a second or two)
-        if (discovery == null) DevSettings.wirelessSeen = null
+        if (!already) DevSettings.wirelessSeen = null
         shown = step()
         val step = STEPS[shown]
-        startForeground(ID, note(getString(step.title), getString(step.how), ask = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val n = note(getString(step.title), getString(step.how), ask = false)
+        // The specialUse type is Android 14+; before that the service is simply a foreground service of no type.
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)
         app.setup.pairingStatus(PairStatus.STEP, shown)  // the setup screen too: [guide] only says a step when it changes
-        if (discovery != null) return
+        if (already) return
         if (!app.adb.canDiscover) return finish(false, str(R.string.setup_problem_no_local_network))
         if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
             return finish(false, str(R.string.setup_pair_err_notifications))
-        wireless = Discovery(this, Discovery.CONNECT, onLost = { DevSettings.wirelessSeen = false }) { DevSettings.wirelessSeen = true }
-            .also { it.start() }
-        // A failed attempt closes the dialog; opening it again gives a new port (and code), found here as well.
-        discovery = Discovery(this, Discovery.PAIRING) { p ->
-            if (p == port || working) return@Discovery
-            port = p
-            nm.notify(ID, note(getString(R.string.setup_pair_code_title), getString(R.string.setup_pair_code_text), ask = true))
-            app.setup.pairingStatus(PairStatus.CODE, CODE_STEP)
-        }.also { it.start() }
+        try {
+            // Only an announcement at this phone's own address says Wireless debugging is on (another device's doesn't).
+            val w = Discovery(this, Discovery.CONNECT, onLost = { DevSettings.wirelessSeen = false }) { _, local -> if (local == true) DevSettings.wirelessSeen = true }
+            synchronized(discoveries) { wireless = w }
+            w.start()
+            // A failed attempt closes the dialog; opening it again gives a new port (and code), found here as well.
+            // (the callback comes on NsdManager's thread: the notification and setup state are updated on main)
+            val d = Discovery(this, Discovery.PAIRING) { p, local ->
+                main.post {
+                    if (p == port || working) return@post
+                    when (local) {
+                        // This phone's own pairing service: offer the code right away.
+                        true -> { main.removeCallbacks(unknownFallback); unknownPort = 0; offer(p) }
+                        // Another device's pairing service on this Wi-Fi is not this phone's (pairing dials 127.0.0.1).
+                        false -> {}
+                        // Older Android may resolve without a host: a deferred fallback, so a local one still wins first.
+                        null -> if (port == 0 && unknownPort == 0) {
+                            unknownPort = p
+                            main.postDelayed(unknownFallback, FALLBACK_GRACE_MS)
+                        }
+                    }
+                }
+            }
+            synchronized(discoveries) { discovery = d }
+            d.start()
+        } catch (e: Exception) {
+            Log.w(TAG, "pairing discovery failed to start", e)
+            stopDiscoveries()
+            return finish(false, str(R.string.setup_pair_err_discovery))
+        }
         main.postDelayed(giveUp, 10 * 60_000L)
         main.post(watch)
+    }
+
+    /** Offers the pairing code for [p] (on main), unless a port is known or pairing is under way. */
+    private fun offer(p: Int) {
+        if (p == 0 || p == port || working) return
+        port = p
+        unknownPort = 0
+        nm.notify(ID, note(getString(R.string.setup_pair_code_title), getString(R.string.setup_pair_code_text), ask = true))
+        app.setup.pairingStatus(PairStatus.CODE, CODE_STEP)
+    }
+
+    /**
+     * Stops both mDNS listeners; safe from any thread and when already stopped. Stopped before the helper is started:
+     * on Android 11-13 NsdManager resolves one service at a time for the whole app, and the CONNECT type must not be
+     * listened to twice at once (see [Discovery] and [AdbHelper]).
+     */
+    private fun stopDiscoveries() {
+        main.removeCallbacks(unknownFallback)
+        unknownPort = 0
+        var d: Discovery? = null
+        var w: Discovery? = null
+        synchronized(discoveries) {
+            d = discovery
+            w = wireless
+            discovery = null
+            wireless = null
+        }
+        try { d?.stop() } catch (e: Exception) { Log.w(TAG, "stopping pairing discovery: $e") }
+        try { w?.stop() } catch (e: Exception) { Log.w(TAG, "stopping wireless discovery: $e") }
     }
 
     private fun step(): Int = step(this)
@@ -109,12 +171,17 @@ class PairingService : Service() {
                 working = false
                 port = 0  // Settings closes the dialog after a failed try; wait for the next one
                 shown = 2
-                nm.notify(ID, note(getString(R.string.setup_pair_failed_title), getString(R.string.setup_pair_failed_text), ask = false))
-                app.setup.pairingStatus(PairStatus.FAILED, 2)
+                val why = e.message
+                nm.notify(ID, note(getString(R.string.setup_pair_failed_title), why ?: getString(R.string.setup_pair_failed_text), ask = false))
+                app.setup.pairingStatus(PairStatus.FAILED, 2, error = why)
                 return@thread
             }
             nm.notify(ID, note(getString(R.string.setup_pair_note_starting), null, ask = false))
             app.setup.pairingStatus(PairStatus.STARTING_HELPER, CODE_STEP + 1)
+            // Stop listening first: the helper's own discovery needs NsdManager to itself, and a duplicate CONNECT
+            // listener is refused as already active. (NsdManager stops a discovery asynchronously: give it a moment.)
+            stopDiscoveries()
+            try { Thread.sleep(250) } catch (_: InterruptedException) {}
             val error = try { app.adb.ensure(); null } catch (e: Exception) { e.message ?: e.toString() }
             finish(error == null, error)
             if (error == null) app.setup.comeBack()  // out of Settings: the install starts on the setup screen
@@ -125,10 +192,7 @@ class PairingService : Service() {
     private fun finish(done: Boolean, error: String?) {
         main.removeCallbacks(giveUp)
         main.removeCallbacks(watch)
-        discovery?.stop()
-        discovery = null
-        wireless?.stop()
-        wireless = null
+        stopDiscoveries()
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (done) {
             // Droid has turned USB debugging on: adbd runs while it's on, and the helper ends when adbd does.
@@ -161,7 +225,11 @@ class PairingService : Service() {
 
     private fun service(action: String, mutable: Boolean) = PendingIntent.getService(this, action.hashCode(),
         Intent(this, PairingService::class.java).setAction(action),
-        PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.FLAG_UPDATE_CURRENT or when {
+            !mutable -> PendingIntent.FLAG_IMMUTABLE
+            Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+            else -> 0  // before Android 12 pending intents are mutable by default
+        })
 
     private fun openApp() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
@@ -169,8 +237,7 @@ class PairingService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(giveUp)
         main.removeCallbacks(watch)
-        discovery?.stop()
-        wireless?.stop()
+        stopDiscoveries()
         super.onDestroy()
     }
 
@@ -182,6 +249,8 @@ class PairingService : Service() {
         private const val START = "start"
         private const val CODE = "code"
         private const val CANCEL = "cancel"
+        /** How long a hostless pairing service waits for a local one before it is offered (older Android). */
+        private const val FALLBACK_GRACE_MS = 1_500L
         /** Wireless debugging's place in Developer options. */
         const val WIRELESS_KEY = "toggle_adb_wireless"
 

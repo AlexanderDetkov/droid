@@ -1,0 +1,10 @@
+<resources>
+    <!-- Android 12+: the same Droid theme, with the splash screen on the app's own background (Dash greets you). -->
+    <style name="Droid" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowSplashScreenBackground">@color/bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+</resources>

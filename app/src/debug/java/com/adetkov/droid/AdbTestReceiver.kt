@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
 
 /**
  * Debug builds: drive the Wireless-debugging code from adb, results in logcat (tag DroidAdbTest):
- *   am broadcast -n com.adetkov.droid/.AdbTestReceiver -a pair --es code C [--ei port P]   (port found by mDNS if absent)
+ *   am broadcast -n com.deutche042.droid/com.adetkov.droid.AdbTestReceiver -a pair --es code C [--ei port P]   (port found by mDNS if absent)
  *   ... -a shell --ei port P --es cmd '...' [--es fp F]       ... -a ensure [--es cmd 'id']
  *   ... -a send --es text '...' [--es conv ID]    a request, as if typed in that chat (a new chat without one)
  *   ... -a page --es conv ID --es page PAGE --es text '...' [--es data JSON]   a page's droid.send, as if tapped
