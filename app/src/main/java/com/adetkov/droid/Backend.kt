@@ -240,10 +240,17 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val p = h.exec("${h.base}/enter.sh /bin/sh -c ${shellQuote("cd /root && exec timeout $timeoutS sh -c \"\$1\"")} sh ${shellQuote(command)}")
         p.outputStream.close()
         val out = p.inputStream.use { inp ->
-            val head = inp.readNBytes(MAX_OUTPUT)
+            // (readNBytes is Android 13+; read up to MAX_OUTPUT by hand so Android 11/12 work too)
+            val head = ByteArray(MAX_OUTPUT)
+            var n = 0
+            while (n < MAX_OUTPUT) {
+                val r = inp.read(head, n, MAX_OUTPUT - n)
+                if (r < 0) break
+                n += r
+            }
             val rest = ByteArray(8192)
             while (inp.read(rest) >= 0) { /* drained, so the command can finish */ }
-            String(head, Charsets.UTF_8)
+            String(head, 0, n, Charsets.UTF_8)
         }
         return out to p.waitFor()
     }
