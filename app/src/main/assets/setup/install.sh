@@ -5,7 +5,9 @@
 #   APK:            the app's APK, which carries proot for phones without root
 #   ROOTFS_TARBALL: an Alpine minirootfs (checked by the app), needed only for the first install
 # Installs or updates Claude Code, and updates the other engines already installed (the app adds those with
-# droid-install-engine).
+# droid-install-engine). With DROID_SKIP_CLAUDE=1 (the app's initial light install for Pi) Claude Code is skipped
+# entirely. A failed Claude Code install fails the install (so the app reports it); a failed update of an installed one
+# is reported and does not fail the install.
 # As root it sets up a chroot in /data/local/droid; as the shell user (phones without root, through Droid's helper)
 # a proot in /data/local/tmp/droid, where the shell user may run programs.
 # Safe to re-run: keeps the rootfs, the sign-in, chats and the agent's instructions; refreshes the scripts,
@@ -87,17 +89,25 @@ done
 echo "step: packages"
 $BASE/enter.sh sh -c 'apk update -q && apk upgrade -q && apk add -q bash ca-certificates curl git jq libgcc libstdc++ python3 ripgrep sqlite'
 
-if [ -L $R/root/.local/bin/claude ]; then  # a link into the rootfs's own /root, so test the link
-  echo "step: update-claude"
-  $BASE/enter.sh claude update
-else
-  echo "step: install-claude"
-  # Downloaded whole before it runs: piped into bash, a failed download would run as an empty script that succeeds.
-  $BASE/enter.sh sh -c 'curl -fsSL -o /tmp/claude-install.sh https://claude.ai/install.sh && bash /tmp/claude-install.sh; s=$?; rm -f /tmp/claude-install.sh; exit $s'
+claude_failed=0
+if [ "${DROID_SKIP_CLAUDE:-}" != 1 ]; then
+  if [ -L $R/root/.local/bin/claude ]; then  # a link into the rootfs's own /root, so test the link
+    echo "step: update-claude"
+    if ! $BASE/enter.sh claude update; then echo "step: update-failed claude" >&2; fi
+  else
+    echo "step: install-claude"
+    # Downloaded whole before it runs: piped into bash, a failed download would run as an empty script that succeeds.
+    if ! $BASE/enter.sh sh -c 'curl -fsSL -o /tmp/claude-install.sh https://claude.ai/install.sh && bash /tmp/claude-install.sh; s=$?; rm -f /tmp/claude-install.sh; exit $s'; then
+      echo "step: update-failed claude" >&2
+    fi
+  fi
+  if [ ! -L $R/root/.local/bin/claude ]; then
+    echo "Claude Code didn't install: its installer left no ~/.local/bin/claude" >&2
+    claude_failed=1
+  fi
 fi
-[ -L $R/root/.local/bin/claude ] || { echo "Claude Code didn't install: its installer left no ~/.local/bin/claude" >&2; exit 1; }
 
-for e in codex opencode; do
+for e in codex opencode pi; do
   if [ -x $R/root/.local/bin/$e ]; then
     echo "step: update $e"
     $BASE/enter.sh droid-install-engine $e || echo "step: update-failed $e"
@@ -108,3 +118,5 @@ echo "step: background"
 cmd deviceidle whitelist "+$PKG" >/dev/null
 appops set "$PKG" SYSTEM_EXEMPT_FROM_DISMISSIBLE_NOTIFICATIONS allow 2>/dev/null || true  # Android 14+: running tasks' notifications stay put
 echo "step: done"
+# Reported after the rest of the install ran, so Pi and the engines are still updated; the app shows the error.
+[ "$claude_failed" = 0 ] || exit 1

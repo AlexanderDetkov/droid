@@ -42,18 +42,19 @@ private const val SCREEN_TEXT = "assist_structure_enabled"
 /** Remove's exit code when something is mounted under the Linux (rm and su exit with others). */
 private const val MOUNTED = 3
 /** The agents besides Claude Code, which Setup adds on request. */
-private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
+private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE, Engine.PI)
 
 /**
  * An engine besides Claude Code: installed in the chroot, usable (signed in, or needing no sign-in), and what its check
  * said: Codex's own [line] ("Logged in using ChatGPT"), its custom [provider]'s model ("" if unnamed), or how many
- * provider [keys] OpenCode has.
+ * provider [keys] OpenCode has. [needsProvider]: Pi is installed but has no custom provider configured yet.
  */
 data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null,
-                        val provider: String? = null) {
+                        val provider: String? = null, val needsProvider: Boolean = false) {
     /** What the UI says of it, in the owner's language. */
     val detail: String get() = when {
         !installed -> str(R.string.setup_engine_not_installed)
+        needsProvider -> str(R.string.setup_engine_needs_provider)
         !signedIn -> str(R.string.setup_engine_sign_in_needed)
         provider != null -> if (provider.isBlank()) str(R.string.setup_engine_custom_provider_plain) else str(R.string.setup_engine_custom_provider, provider)
         line != null -> line
@@ -104,8 +105,10 @@ data class SetupState(
     val pairing: PairStatus? = null,
     /** Without root, while pairing: how far the owner got in Settings (see [PairingService.STEPS]). */
     val pairStep: Int = 0,
-    /** The Linux environment with Claude Code. */
+    /** The Linux environment (Alpine with phone-agent and its scripts; Claude Code too unless the light install without it). */
     val installed: Boolean = false,
+    /** Claude Code's symlink is in the Linux (false for a light install without it, see Setup.install). */
+    val claudeInstalled: Boolean = false,
     /** Some of the Linux environment is there, maybe half installed: something for Remove to delete. */
     val linux: Boolean = false,
     val signedIn: Boolean = false,
@@ -129,7 +132,7 @@ data class SetupState(
     val plan: String? = null,
     /** The engine new chats use (from Settings), whose sign-in decides [ready]. */
     val engine: Engine = Engine.CLAUDE,
-    /** Codex and OpenCode, once checked. */
+    /** Codex, OpenCode and Pi, once checked. */
     val others: Map<Engine, EngineStatus> = emptyMap(),
     /** A check in this process reached the Linux: [installed], [signedIn] and [others] are what it found there. */
     val linuxChecked: Boolean = false,
@@ -172,12 +175,13 @@ class Setup(private val app: DroidApp) {
     private val savedAccess get() = prefs.getString("access", null)?.let { a -> Access.entries.firstOrNull { it.name == a } }
     /** Until a check reaches Android, what the last one that did found. */
     val state = MutableStateFlow(SetupState(
-        access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false), signedIn = prefs.getBoolean("signedIn", false),
+        access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false),
+        claudeInstalled = prefs.getBoolean("claudeInstalled", false), signedIn = prefs.getBoolean("signedIn", false),
         email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
         others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
             EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
                 prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 },
-                prefs.getString("${it.id}.provider", null))
+                prefs.getString("${it.id}.provider", null), prefs.getBoolean("${it.id}.needsProvider", false))
         },
     ))
     private val host get() = app.host
@@ -226,7 +230,8 @@ class Setup(private val app: DroidApp) {
     /** Called by [PairingService] with what it's doing and how far the owner got, or null when it's over (then [error], if it failed). */
     fun pairingStatus(status: PairStatus?, step: Int? = null, error: String? = null) {
         state.update { it.copy(pairing = status, pairStep = step ?: it.pairStep, error = error ?: it.error) }
-        if (status == null) refresh()
+        // After a failure the error stands: a check now would try to start the helper again (another long wait), after all.
+        if (status == null && error == null) refresh()
     }
 
     /**
@@ -241,8 +246,38 @@ class Setup(private val app: DroidApp) {
     /** First run: the install starts by itself once Droid is connected, but not after Remove (the step before uninstalling). */
     val autoInstall get() = !prefs.getBoolean("removed", false)
 
-    /** Starts Droid's helper now (phones without root), e.g. after the phone restarted while away from Wi-Fi. */
-    fun startHelper() = step(R.string.setup_busy_helper) { check(ask = true) }
+    /**
+     * Starts Droid's helper now (phones without root), e.g. after the phone restarted while away from Wi-Fi. With
+     * [port] (the one Settings shows under Wireless debugging's IP address & Port), Droid tries it first, directly.
+     */
+    fun startHelper(port: Int? = null) = step(R.string.setup_busy_helper) {
+        if (port != null) app.adb.saveManualPort(port)
+        check(ask = true, manualPort = port)
+        // A port typed in by hand that didn't start the helper isn't kept for automatic retries to trip over.
+        if (port != null && !state.value.helper) app.adb.clearManualPort()
+    }
+
+    /**
+     * Starts the helper with the port the owner typed or pasted from Settings (Wireless debugging's "IP address &
+     * Port"): tried directly, before mDNS. A bad port or a failure goes to [SetupState.error].
+     */
+    fun connectWithPort(text: String) {
+        val port = parsePort(text)
+        if (port == null) {
+            state.update { it.copy(error = str(R.string.setup_port_invalid)) }
+            return
+        }
+        step(R.string.setup_busy_helper) {
+            try {
+                app.adb.connectManual(port.toString())
+            } catch (e: Exception) {
+                // A port typed in by hand that failed isn't kept for automatic retries to trip over.
+                app.adb.clearManualPort()
+                throw e
+            }
+            check(ask = true)
+        }
+    }
 
     /**
      * Switches between root and Wireless debugging (the shell user, proot). Each has its own Linux, sign-in and chat
@@ -256,7 +291,8 @@ class Setup(private val app: DroidApp) {
             // Nothing known yet about the other Linux.
             prefs.edit {
                 putString("access", a.name)
-                putBoolean("ready", false); putBoolean("installed", false); putBoolean("signedIn", false); remove("email"); remove("plan")
+                putBoolean("ready", false); putBoolean("installed", false); putBoolean("claudeInstalled", false); putBoolean("signedIn", false)
+                remove("email"); remove("plan")
                 putOthers(emptyMap())
             }
             state.update { SetupState(access = a, busy = it.busy, engine = app.prefs.engine.value) }
@@ -264,8 +300,12 @@ class Setup(private val app: DroidApp) {
         check()
     }
 
-    /** Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB). */
-    fun install() = step(R.string.setup_busy_checking) {
+    /**
+     * Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB).
+     * With Pi picked for new chats, the first install skips Claude Code (DROID_SKIP_CLAUDE=1): a smaller, faster light
+     * install. Later updates, and [installClaude] (Setup's explicit Install for Claude), install and update it too.
+     */
+    fun install(installClaude: Boolean = false) = step(R.string.setup_busy_checking) {
         val h = host
         var tarball: File? = null
         if (run("test -x ${h.rootfs}/bin/busybox").code != 0) {
@@ -274,8 +314,10 @@ class Setup(private val app: DroidApp) {
         }
         val src = unpackAssets()
         File(src, "resolv.conf").apply { writeText(resolvConf(networkDns(app), readText())) }
+        val s = state.value
+        val skipClaude = if (!installClaude && app.prefs.engine.value == Engine.PI && !s.installed && !s.claudeInstalled) "DROID_SKIP_CLAUDE=1 " else ""
         try {
-            val r = run("sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
+            val r = run("${skipClaude}sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
                 if (line.startsWith("step: ")) busy(installStep(line.removePrefix("step: ")))
             })
             if (r.code != 0) throw installFailed(str(R.string.setup_err_setup_failed, r.code), r.code, r.out)
@@ -355,9 +397,10 @@ class Setup(private val app: DroidApp) {
     }
 
     /**
-     * Saves a custom OpenAI-compatible provider for Codex: its settings in /root/.droid/provider.json and its key (if
-     * one is given) in /root/.droid/provider.key, both mode 600 and written atomically, and the model new Codex chats
-     * start with. A blank key removes any saved key, for a provider that needs none.
+     * Saves a custom OpenAI-compatible provider for Codex and Pi: its settings in /root/.droid/provider.json and its
+     * key (if one is given) in /root/.droid/provider.key, both mode 600 and written atomically, and the model new Codex
+     * and Pi chats start with. A blank key removes any saved key, for a provider that needs none. Optional tuning
+     * fields already in provider.json (context_window, max_tokens for Pi) are kept.
      */
     fun customProvider(baseUrl: String, model: String, key: String) = step(R.string.setup_busy_saving_key) {
         val url = baseUrl.trim()
@@ -368,12 +411,13 @@ class Setup(private val app: DroidApp) {
         val r = run("${host.base}/enter.sh python3 -I -c '$SAVE_PROVIDER'", stdin = payload)
         if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
         app.prefs.setModel(Engine.CODEX, m)
+        app.prefs.setModel(Engine.PI, m)
         app.prefs.setProvider(url, m)
         app.runner.dropWarm()
         check()
     }
 
-    /** Removes the custom provider saved for Codex (its files and the app's record of it), back to Codex's own sign-in. */
+    /** Removes the custom provider saved for Codex and Pi (its files and the app's record of it), back to Codex's own sign-in. */
     fun clearCustomProvider() = step(R.string.setup_busy_saving_key) {
         val r = run("${host.base}/enter.sh rm -f /root/.droid/provider.json /root/.droid/provider.key")
         if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
@@ -392,9 +436,10 @@ class Setup(private val app: DroidApp) {
     }
 
     /**
-     * Installs or updates one extra engine (downloads its musl build from GitHub, checked against GitHub's SHA-256).
-     * Only that, not a whole Update, whose package upgrades and Claude Code update have nothing to do with it. Its
-     * installer goes in first, as this app has it, by rename as install.sh puts it.
+     * Installs or updates one extra engine (Codex and OpenCode download their musl build from GitHub, checked against
+     * GitHub's SHA-256; Pi installs Node.js and npm with apk and then Pi with npm). Only that, not a whole Update, whose
+     * package upgrades and Claude Code update have nothing to do with it. Its installer goes in first, as this app has
+     * it, by rename as install.sh puts it.
      */
     fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) {
         putBin(unpackAssets(), "droid-install-engine")
@@ -661,7 +706,7 @@ class Setup(private val app: DroidApp) {
     /** This Droid on this Android: a hidden display that started once is checked again only when either changes. */
     private fun displayKey() = "${Updates.version(app)} ${Build.FINGERPRINT}"
 
-    /** What a full check found of the engines besides Claude, and whether Codex's custom provider file is surely gone. */
+    /** What a full check found of the engines besides Claude, and whether the custom provider file is surely gone. */
     private class EngineCheck(val statuses: Map<Engine, EngineStatus>, val providerAbsent: Boolean = false)
 
     private fun checkEngines(installed: Boolean): EngineCheck {
@@ -669,27 +714,29 @@ class Setup(private val app: DroidApp) {
         val bin = "${host.rootfs}/root/.local/bin"
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
-        var providerAbsent = false
+        // A custom provider needs no sign-in: its settings are what Codex and Pi run with (see droid-engine).
+        val pj = probe("cat ${host.rootfs}/root/.droid/provider.json 2>/dev/null")
+        val provider = pj.takeIf { it.code == 0 }?.let { p -> runCatching { JSONObject(p.out) }.getOrNull() }
+            ?.takeIf(::isCustomProvider)
+        // Only a file that is surely gone ends the app's record of a provider: a failed or malformed read keeps it.
+        val providerAbsent = provider == null && probe("test -e ${host.rootfs}/root/.droid/provider.json").code == 1
         for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
-            0 -> out[e] = if (e == Engine.CODEX) {
-                // A custom provider needs no sign-in: its settings are what Codex runs with (see droid-engine).
-                val pj = probe("cat ${host.rootfs}/root/.droid/provider.json 2>/dev/null")
-                val provider = pj.takeIf { it.code == 0 }?.let { p -> runCatching { JSONObject(p.out) }.getOrNull() }
-                    ?.takeIf(::isCustomProvider)
-                if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
+            0 -> out[e] = when (e) {
+                Engine.CODEX -> if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
                 else {
-                    // Only a file that is surely gone ends the app's record of a provider: a failed or malformed read keeps it.
-                    if (probe("test -e ${host.rootfs}/root/.droid/provider.json").code == 1) providerAbsent = true
                     val r = probe("${host.base}/enter.sh codex login status")
                     val ok = r.code == 0
                     // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
                     last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
                         ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
                 }
-            } else {
-                // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
-                val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                EngineStatus(true, true, keys = n)
+                Engine.PI -> if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
+                            else EngineStatus(true, false, needsProvider = true)
+                else -> {
+                    // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
+                    val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    EngineStatus(true, true, keys = n)
+                }
             }
             1 -> {}  // not installed
             else -> last[e]?.let { out[e] = it }  // no answer (the helper, say): what the last check found stands
@@ -703,8 +750,10 @@ class Setup(private val app: DroidApp) {
     /**
      * Reads what is in place. [ask]: the owner tapped Start, so starting the helper may ask them (see [AdbHelper.ensure]).
      * [display]: start a hidden display to see that it works, which otherwise happens only once per Droid and Android.
+     * [manualPort]: a port the owner typed in (Setup's port field), tried directly before mDNS; automatic checks pass
+     * none, so a stale one isn't tried forever.
      */
-    private fun check(ask: Boolean = false, full: Boolean = true, display: Boolean = false): Unit = synchronized(checking) {
+    private fun check(ask: Boolean = false, full: Boolean = true, display: Boolean = false, manualPort: Int? = null): Unit = synchronized(checking) {
         // Longer than the others: the root manager may be asking the owner whether to allow Droid.
         val root = exec(RootHost, "id", timeoutS = 90).let { it.code == 0 && "uid=0" in it.out }
         // Root stays on offer wherever there is an su (see SetupScreen): Magisk's is there while it refuses Droid (its
@@ -715,7 +764,7 @@ class Setup(private val app: DroidApp) {
         state.update { it.copy(root = root, su = su, access = access, paired = app.adb.paired) }
         var helperError: String? = null
         val helper = access == Access.ADB && app.adb.paired && try {
-            app.adb.ensure(ask = ask); true
+            app.adb.ensure(ask = ask, manualPort = manualPort); true
         } catch (e: Exception) {  // a damaged key or a revoked permission too: the helper is what's missing
             helperError = e.message ?: e.toString()
             HelperJob.schedule(app)  // tries again once there is Wi-Fi
@@ -738,12 +787,15 @@ class Setup(private val app: DroidApp) {
         // Some makers' phones (Xiaomi's, OPPO's) refuse input from adb until a switch in Developer options is on, which
         // would leave the agent able to see the hidden screen but not tap it. A key no app handles shows whether they do.
         val inputBlocked = inputRefused(probe("input keyevent 0").out)
-        val installed = claude.code == 0
+        // Up to date only when the app's scripts are in place: a light install without Claude has them too.
+        val claudeInstalled = claude.code == 0
+        val linuxReady = probe("test -x ${host.rootfs}/bin/busybox && test -x ${host.rootfs}/usr/local/bin/phone-agent").code == 0
+        val installed = claudeInstalled || linuxReady
         val linux = installed || probe("test -e ${host.rootfs} -o -e ${host.rootfs}.new").code == 0
-        val status = if (!installed || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
+        val status = if (!claudeInstalled || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
         // No answer at all (the command itself failed): what the last check found stands, as when Android is out of reach.
         val last = state.value
-        val kept = installed && status == null
+        val kept = claudeInstalled && status == null
         val signedIn = if (kept) last.signedIn else status?.optBoolean("loggedIn") == true
         // optString gives "null" for a JSON null, which `claude auth status` reports before it has the account's profile.
         fun field(name: String) = status?.takeIf { signedIn && !it.isNull(name) }?.optString(name)?.takeIf { it.isNotBlank() }
@@ -751,7 +803,7 @@ class Setup(private val app: DroidApp) {
         val plan = if (kept) last.plan else field("subscriptionType")
         val engines = if (full) checkEngines(installed) else EngineCheck(last.others)
         val others = engines.statuses
-        // A custom Codex provider the Linux no longer has (removed outside Setup, or a Linux reinstalled): forget its record.
+        // A custom provider (Codex's, Pi's) the Linux no longer has (removed outside Setup, or a Linux reinstalled): forget its record.
         if (engines.providerAbsent) app.prefs.clearProvider()
         val screenshots = assistant && probe("settings get secure $SCREENSHOTS; settings get secure $SCREEN_TEXT").out.lines()
             .filter { it.isNotBlank() }.all { it.trim() == "1" }
@@ -765,11 +817,12 @@ class Setup(private val app: DroidApp) {
             }
         }
         state.update {
-            reached(it).copy(installed = installed, linux = linux, signedIn = signedIn, screenshots = screenshots, email = email, plan = plan,
-                others = others, inputBlocked = inputBlocked, displayError = displayError, linuxChecked = true)
+            reached(it).copy(installed = installed, claudeInstalled = claudeInstalled, linux = linux, signedIn = signedIn, screenshots = screenshots,
+                email = email, plan = plan, others = others, inputBlocked = inputBlocked, displayError = displayError, linuxChecked = true)
         }
         prefs.edit {
-            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("signedIn", signedIn)
+            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("claudeInstalled", claudeInstalled)
+            putBoolean("signedIn", signedIn)
             putString("email", email); putString("plan", plan)
             putOthers(others)
             if (full) putLong("fullCheckAt", System.currentTimeMillis())
@@ -779,9 +832,9 @@ class Setup(private val app: DroidApp) {
     /** Keeps what a check found of the other agents for the next process, which needs it before its first check. */
     private fun SharedPreferences.Editor.putOthers(others: Map<Engine, EngineStatus>) = OTHERS.forEach { e ->
         val s = others[e]
-        listOf("installed", "signedIn", "line", "keys", "provider", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
+        listOf("installed", "signedIn", "line", "keys", "provider", "needsProvider", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
         if (s != null) {
-            putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn)
+            putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn); putBoolean("${e.id}.needsProvider", s.needsProvider)
             s.line?.let { putString("${e.id}.line", it) }; s.keys?.let { putInt("${e.id}.keys", it) }
             s.provider?.let { putString("${e.id}.provider", it) }
         }
@@ -973,6 +1026,43 @@ internal fun providerUrlOk(url: String): Boolean =
     Regex("^https?://\\S+$").matches(url) && runCatching { URI(url).rawAuthority?.isNotBlank() == true }.getOrDefault(false)
 
 /**
+ * The Wireless debugging port the owner typed or pasted: "12345" or an address with the port, "192.168.1.5:12345"
+ * (IPv6 in brackets, "[fe80::1]:12345"). Droid always connects to 127.0.0.1, so the address is only checked to be a
+ * well-formed IPv4 address (four 0..255 octets) or IPv6 literal, not used. Valid ports are 1..65535; anything else
+ * gives null.
+ */
+internal fun parsePort(input: String): Int? {
+    val s = input.trim()
+    if (s.isEmpty()) return null
+    val port: String
+    if (':' in s) {
+        val host: String
+        if (s.startsWith("[")) {
+            val end = s.indexOf(']')
+            if (end < 0 || end + 1 >= s.length || s[end + 1] != ':') return null
+            host = s.substring(1, end)
+            port = s.substring(end + 2)
+            if (host.isEmpty() || ':' !in host || !host.all { it.isHexDigit() || it == ':' || it == '.' }) return null
+            // (a colon-only string is parsed locally, no DNS lookup)
+            if (runCatching { InetAddress.getByName(host) }.getOrNull() !is java.net.Inet6Address) return null
+        } else {
+            val i = s.lastIndexOf(':')
+            host = s.substring(0, i)
+            port = s.substring(i + 1)
+            // a dotted-quad IPv4 address; "1:12345", "8080:9090", "abc:12345" and "http://..." are not one
+            val parts = host.split('.')
+            if (parts.size != 4 || parts.any { it.isEmpty() || it.length > 3 || it.any { c -> c !in '0'..'9' } || it.toInt() > 255 }) return null
+        }
+    } else {
+        port = s
+    }
+    if (port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return null
+    return port.toIntOrNull()?.takeIf { it in 1..65535 }
+}
+
+private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+/**
  * Whether [o] is a custom provider droid-engine can use: by the same rules as its `codex_provider()`, a JSON object
  * whose `base_url` is a non-blank string.
  */
@@ -998,7 +1088,18 @@ def write(name, text):
     with os.fdopen(fd, "w") as f:
         f.write(text)
     os.replace(p + ".new", p)
-write("provider.json", json.dumps({"base_url": d["base_url"], "model": d["model"], "wire_api": d["wire_api"]}))
+p = os.path.join(base, "provider.json")
+old = {}
+if os.path.exists(p):
+    try:
+        with open(p) as f:
+            old = json.load(f)
+    except Exception:
+        old = {}
+if not isinstance(old, dict):
+    old = {}
+old.update({"base_url": d["base_url"], "model": d["model"], "wire_api": d["wire_api"]})
+write("provider.json", json.dumps(old))
 key = (d.get("key") or "").strip()
 if key:
     write("provider.key", key + "\n")

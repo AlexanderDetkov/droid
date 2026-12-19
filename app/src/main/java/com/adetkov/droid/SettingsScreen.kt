@@ -109,13 +109,13 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
             }
             // who you are, and the AI new chats use, in a line: "Claude Max · Smartest", or what's left to set up
             val usable = if (engine == Engine.CLAUDE) setup.signedIn else setup.others[engine]?.signedIn == true
-            val codexProvider = if (engine == Engine.CODEX) setup.others[engine]?.provider else null
+            val provider = if (engine == Engine.CODEX || engine == Engine.PI) setup.others[engine]?.provider else null
             KitRow(stringResource(R.string.settings_account), Modifier.testTag("settings_account"),
                 sub = if (!usable) stringResource(R.string.settings_account_not_set_up, aiName(engine)) else listOfNotNull(
                     if (engine == Engine.CLAUDE) planLabel(setup.plan) ?: "Claude"
-                    else if (codexProvider != null) {
-                        if (codexProvider.isBlank()) stringResource(R.string.setup_engine_custom_provider_plain)
-                        else stringResource(R.string.setup_engine_custom_provider, codexProvider)
+                    else if (provider != null) {
+                        if (provider.isBlank()) stringResource(R.string.setup_engine_custom_provider_plain)
+                        else stringResource(R.string.setup_engine_custom_provider, provider)
                     } else aiName(engine),
                     engine.model(prefs.model(engine)).takeIf { engine.models.size > 1 && it.alias.isNotEmpty() }?.label,
                 ).joinToString(" · "),
@@ -157,7 +157,9 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
 
 /** What each agent is called in Droid: the AI behind it, not the tool. */
 @Composable
-fun aiName(e: Engine) = when (e) { Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.OPENCODE -> stringResource(R.string.settings_ai_free) }
+fun aiName(e: Engine) = when (e) {
+    Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.OPENCODE -> stringResource(R.string.settings_ai_free); Engine.PI -> "Pi"
+}
 
 /**
  * Your account: who's signed in, the AI for new chats (one that isn't set up yet goes to Setup), and how hard it
@@ -180,6 +182,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 setup.signedIn -> stringResource(R.string.settings_account_signed_in_claude) to planLabel(setup.plan)
                 engine == Engine.OPENCODE -> stringResource(R.string.settings_account_free_ai) to stringResource(R.string.settings_account_no_account_needed)
                 engine == Engine.CODEX && setup.others[engine]?.signedIn == true -> "ChatGPT" to setup.others[engine]?.detail
+                engine == Engine.PI && setup.others[engine]?.signedIn == true -> "Pi" to setup.others[engine]?.detail
                 else -> stringResource(R.string.settings_account_not_signed_in) to null
             }
             KitRow(who, sub = whoSub, lead = { Avatar(setup.email, 42.dp) })
@@ -193,6 +196,7 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                         e == Engine.CLAUDE -> stringResource(R.string.settings_ai_not_set_up)
                         usable -> setup.others[e]?.detail ?: stringResource(R.string.settings_ai_ready)
                         e == Engine.CODEX -> stringResource(R.string.settings_ai_chatgpt_not_set_up)
+                        e == Engine.PI -> (setup.others[e]?.takeIf { it.needsProvider }?.detail ?: stringResource(R.string.settings_ai_pi_not_set_up))
                         else -> stringResource(R.string.settings_ai_free_not_set_up)
                     }
                     AiOption(aiName(e), sub, picked = e == engine, usable = usable, tag = "engine_" + e.id) {
@@ -218,11 +222,24 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                     Segmented(
                         listOf(stringResource(R.string.settings_reasoning_default), stringResource(R.string.settings_reasoning_low),
                             stringResource(R.string.settings_reasoning_medium), stringResource(R.string.settings_reasoning_high)),
-                        REASONING_LEVELS.indexOf(reasoning).coerceAtLeast(0),
+                        REASONING_LEVELS.indexOf(reasoning[Engine.CODEX].orEmpty()).coerceAtLeast(0),
                         tags = listOf("default", "low", "medium", "high"),
-                    ) { i -> prefs.setReasoning(REASONING_LEVELS[i]); app.runner.dropWarm() }
+                    ) { i -> prefs.setReasoning(Engine.CODEX, REASONING_LEVELS[i]); app.runner.dropWarm() }
                 }
                 Text(stringResource(R.string.settings_reasoning_detail), Modifier.padding(start = 4.dp, top = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
+            } else if (engine == Engine.PI) {
+                KitLabel(stringResource(R.string.settings_how_hard))
+                val labels = listOf(
+                    stringResource(R.string.settings_reasoning_default), stringResource(R.string.settings_reasoning_off),
+                    stringResource(R.string.settings_reasoning_minimal), stringResource(R.string.settings_reasoning_low),
+                    stringResource(R.string.settings_reasoning_medium), stringResource(R.string.settings_reasoning_high),
+                    stringResource(R.string.settings_reasoning_xhigh), stringResource(R.string.settings_reasoning_max),
+                )
+                val tags = listOf("default", "off", "minimal", "low", "medium", "high", "xhigh", "max")
+                val current = PI_REASONING_LEVELS.indexOf(reasoning[Engine.PI].orEmpty()).coerceAtLeast(0)
+                ThinkingChoices(labels, tags, current) { i -> prefs.setReasoning(Engine.PI, PI_REASONING_LEVELS[i]); app.runner.dropWarm() }
+                Text(stringResource(R.string.settings_reasoning_pi_detail), Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             }
             Spacer(Modifier.height(18.dp))
@@ -357,8 +374,32 @@ private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
                 .testTag("model_custom"), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.padding(end = 12.dp)) {
                     Text(stringResource(R.string.settings_model_other), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(if (engine == Engine.OPENCODE) R.string.settings_model_other_opencode else R.string.settings_model_other_codex),
-                        style = MaterialTheme.typography.bodySmall, color = P.muted)
+                    Text(stringResource(when (engine) {
+                        Engine.OPENCODE -> R.string.settings_model_other_opencode
+                        Engine.PI -> R.string.settings_model_other_pi
+                        else -> R.string.settings_model_other_codex
+                    }), style = MaterialTheme.typography.bodySmall, color = P.muted)
+                }
+            }
+        }
+    }
+}
+
+/** Pills for a longer list of options (Pi's eight thinking levels), wrapped in rows of four so they fit the screen. */
+@Composable
+private fun ThinkingChoices(labels: List<String>, tags: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.chunked(4).forEachIndexed { row, chunk ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chunk.forEachIndexed { col, label ->
+                    val i = row * 4 + col
+                    val on = i == selected  // picked: lavender, like every pick
+                    Text(
+                        label, Modifier.clip(RoundedCornerShape(50)).background(if (on) Lavender else P.raised).clickable { onSelect(i) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp).testTag("seg_" + tags[i]),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                        color = if (on) CallText else P.text,
+                    )
                 }
             }
         }

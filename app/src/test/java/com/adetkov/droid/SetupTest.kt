@@ -119,6 +119,23 @@ class SetupTest {
         assertEquals("Logged in using ChatGPT", EngineStatus(true, true, line = "Logged in using ChatGPT").detail)
         assertEquals("Installed, 1 provider key", EngineStatus(true, true, keys = 1).detail)
         assertEquals("Installed, free models only until you add a key", EngineStatus(true, true, keys = 0).detail)
+        // Pi installed without its custom provider.
+        assertEquals("Installed, set up a custom provider in Setup", EngineStatus(true, false, needsProvider = true).detail)
+        // (a provider is checked before the sign-in branch)
+        assertEquals("Installed, set up a custom provider in Setup", EngineStatus(true, true, needsProvider = true).detail)
+    }
+
+    @Test fun piIsUsableWithItsCustomProvider() {
+        val ready = mapOf(Engine.PI to EngineStatus(true, true, provider = "llama-3"))
+        assertTrue(SetupState(others = ready, linuxChecked = true).usable(Engine.PI))
+        assertEquals(Engine.PI, SetupState(others = ready, linuxChecked = true).engineFor(Engine.PI))
+        assertEquals(Engine.PI, SetupState(others = ready).readyEngine)
+        val noProvider = mapOf(Engine.PI to EngineStatus(true, false, needsProvider = true))
+        assertFalse(SetupState(others = noProvider, linuxChecked = true).usable(Engine.PI))
+        // A check that found Pi unusable sends new chats to Claude when it can take them.
+        assertEquals(Engine.CLAUDE, SetupState(signedIn = true, others = noProvider, linuxChecked = true).engineFor(Engine.PI))
+        // Before a check reaches the Linux, the pick stands.
+        assertEquals(Engine.PI, SetupState(signedIn = true, others = noProvider).engineFor(Engine.PI))
     }
 
     @Test fun aCustomProviderIsDescribedByItsModel() {
@@ -136,5 +153,36 @@ class SetupTest {
         assertFalse(providerUrlOk("https://"))
         assertFalse(providerUrlOk("https://example.com/v1 with space"))
         assertFalse(providerUrlOk("not a url"))
+    }
+
+    @Test fun readsThePortTheOwnerTypesOrPastes() {
+        assertEquals(12345, parsePort("12345"))
+        assertEquals(12345, parsePort(" 12345 "))
+        assertEquals(41234, parsePort("192.168.1.5:41234"))
+        assertEquals(41234, parsePort("[fe80::1]:41234"))
+        assertEquals(12345, parsePort("[::1]:12345"))
+        assertEquals(12345, parsePort("10.0.0.1:12345"))
+        assertEquals(1, parsePort("1"))
+        assertEquals(65535, parsePort("65535"))
+        assertNull(parsePort(""))
+        assertNull(parsePort("   "))
+        assertNull(parsePort("0"))
+        assertNull(parsePort("65536"))
+        assertNull(parsePort("abc"))
+        assertNull(parsePort("1.2.3.4:"))
+        assertNull(parsePort("12345:abc"))
+        assertNull(parsePort("abc:12345"))
+        assertNull(parsePort("192.168.1.5:0"))
+        assertNull(parsePort("192.168.1.5:65536"))
+        assertNull(parsePort("-1"))
+        assertNull(parsePort("http://192.168.1.5:12345"))
+        // Malformed hosts are rejected, not just non-address characters.
+        assertNull(parsePort("1:12345"))
+        assertNull(parsePort("8080:9090"))
+        assertNull(parsePort("1.2.3:12345"))
+        assertNull(parsePort("1.2.3.256:12345"))
+        assertNull(parsePort("1..2.3:12345"))
+        assertNull(parsePort("[::::]:12345"))
+        assertNull(parsePort("[fe80::1%wlan0]:12345"))
     }
 }

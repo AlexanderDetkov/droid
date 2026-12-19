@@ -19,8 +19,10 @@
   <a href="docs/how-it-works.md">How it works</a>
 </p>
 
-> **This fork** supports Android 11+ (API 30) and adds a custom OpenAI-compatible provider for the Codex engine
-> (Setup → Other agents), with selectable reasoning levels (Settings → Account).
+> **This fork** supports Android 11+ (API 30), adds the lightweight Pi engine (earendil-works/pi-coding-agent) and a
+> custom OpenAI-compatible provider shared by Pi and Codex (Setup → Other agents), full thinking levels for Pi (Off
+> through Max) and reasoning levels for Codex (Settings → Account), and a light Linux install without Claude Code when
+> Pi is picked.
 
 <br>
 
@@ -40,7 +42,8 @@
 - **Answers you can use.** Not a wall of text, but a small app made for the task, with the next step a tap away.
 - **Several tasks at once,** while you keep using your phone or put it away.
 - **Ask in a second.** Hold the power button and talk.
-- **Your choice of AI.** Free models with no account, your ChatGPT account, or a Claude plan.
+- **Your choice of AI.** Free models with no account, your ChatGPT account, a Claude plan, or Pi with your own
+  OpenAI-compatible provider. Full thinking levels for Pi, reasoning levels for Codex.
 - **Speaks your language.** English, Spanish, French, German, Portuguese, Italian, Russian, Ukrainian, Polish, Dutch,
   Chinese, Japanese, Korean, Hindi and Indonesian: the screens, Dash and voice input.
 - **No Droid servers.** Your logins stay on your phone, and the code is open.
@@ -111,6 +114,7 @@ Found a problem? [Open an issue](https://github.com/AlexanderDetkov/droid/issues
 ## License
 
 Droid is free software under the [GNU GPL 3.0](LICENSE): you can use, change and share it, and if you share a changed
-version, you share its source under the same license. It's an independent project, not affiliated with Anthropic or
-OpenAI. It installs Claude Code, Codex or OpenCode from their makers, and you sign in with your own account. Everything
-else it uses, and their licenses, is listed in the app under Settings → About.
+version, you share its source under the same license. It's an independent project, not affiliated with Anthropic,
+OpenAI or earendil-works. It installs Claude Code, Codex, OpenCode or Pi from their makers, and you sign in (or connect
+your own OpenAI-compatible provider) with your own account. Everything else it uses, and their licenses, is listed in
+the app under Settings → About.

@@ -27,6 +27,7 @@ class DiagnosticsTest {
         assertEquals("installed", facts["Linux"])
         assertEquals("not installed", facts["Codex"])
         assertEquals("ready", facts["OpenCode"])
+        assertEquals("not installed", facts["Pi"])
         assertEquals("Claude Code", facts["New chats"])
         assertEquals("allowed", facts["Input"])
         assertNull(facts["Last error"])
@@ -41,6 +42,15 @@ class DiagnosticsTest {
     @Test fun anAgentOtherThanThePickedOneTakesNewChats() {
         val facts = setupFacts(signedIn.copy(signedIn = false)).toMap()
         assertEquals("OpenCode (picked: Claude Code)", facts["New chats"])
+    }
+
+    @Test fun piWithoutAProviderSaysSo() {
+        val facts = setupFacts(signedIn.copy(others = mapOf(
+            Engine.PI to EngineStatus(true, false, needsProvider = true)))).toMap()
+        assertEquals("installed, no provider", facts["Pi"])
+        val ready = setupFacts(signedIn.copy(others = mapOf(
+            Engine.PI to EngineStatus(true, true, provider = "llama-3")))).toMap()
+        assertEquals("ready", ready["Pi"])
     }
 
     @Test fun oneLinePerFact() {

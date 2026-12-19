@@ -41,7 +41,7 @@ data class Doc(val path: String, val title: String? = null) {
     val label: String get() = title ?: str(R.string.settings_doc_the_instructions)
 
     companion object {
-        /** The owner's instructions: Claude Code's CLAUDE.md, which Codex and OpenCode get too (see phone-agent). */
+        /** The owner's instructions: Claude Code's CLAUDE.md, which Codex, OpenCode and Pi get too (see phone-agent). */
         val INSTRUCTIONS = Doc("root/.claude/CLAUDE.md")
     }
 }
@@ -313,7 +313,8 @@ internal fun isOldDefaultInstructions(text: String): Boolean =
 /**
  * The host command that starts a run. Claude gets no --engine, so an older phone-agent in the rootfs still works.
  * [devWritable]: the owner turned off "Protect Android's /dev", so with root the run may change it (see enter.sh).
- * [reasoning]: Codex's reasoning level ("low", "medium" or "high"); ignored for the other engines.
+ * [reasoning]: the engine's reasoning level (Codex's "low", "medium" or "high"; Pi's "off".."max"); ignored for the
+ * other engines.
  */
 internal fun startCommand(apk: String, sessionId: String?, model: String, engine: Engine, base: String = RootHost.base,
                           devWritable: Boolean = false, reasoning: String = ""): String {
@@ -323,14 +324,15 @@ internal fun startCommand(apk: String, sessionId: String?, model: String, engine
     return "${if (devWritable) "DROID_DEV=rw " else ""}DROID_APK='$apk' $base/enter.sh phone-agent$e$resume$m${reasoningFlag(engine, reasoning)}"
 }
 
-/** phone-agent's flag for [reasoning]: only Codex, and only a level Droid offers ("" leaves the engine's default). */
+/** phone-agent's flag for [reasoning]: only a level the engine accepts ("" leaves the engine's default). */
 internal fun reasoningFlag(engine: Engine, reasoning: String): String =
-    if (engine == Engine.CODEX && reasoning.isNotEmpty() && reasoning in REASONING_LEVELS) " --reasoning $reasoning" else ""
+    if (reasoning.isNotEmpty() && reasoning in reasoningLevels(engine)) " --reasoning $reasoning" else ""
 
 /**
  * The host command that deletes a session where its engine keeps it, or null for an id that isn't one (ids go into a
  * shell command). Claude: a transcript under ~/.claude/projects. Codex: a rollout file under ~/.codex/sessions, named
- * with the id. OpenCode: a row in its database, deleted by its own CLI.
+ * with the id. OpenCode: a row in its database, deleted by its own CLI. Pi: its session files under its agent dir (or
+ * Pi's own default place), named with the id.
  */
 internal fun forgetCommand(sessionId: String, engine: Engine, base: String = RootHost.base): String? {
     if (!engine.sessionId.matches(sessionId)) return null
@@ -340,6 +342,7 @@ internal fun forgetCommand(sessionId: String, engine: Engine, base: String = Roo
         // Codex's own delete (it keeps threads in SQLite too), then any rollout file left, compressed or in segments
         Engine.CODEX -> "$base/enter.sh codex delete $sessionId >/dev/null 2>&1; find $base/rootfs/root/.codex/sessions -name '*$sessionId*.jsonl*' -delete"
         Engine.OPENCODE -> "$base/enter.sh opencode session delete $sessionId"
+        Engine.PI -> "find $base/rootfs/root/.droid/pi/sessions $base/rootfs/root/.pi/agent/sessions -type f -name '*$sessionId*.jsonl' -delete 2>/dev/null"
     }
 }
 

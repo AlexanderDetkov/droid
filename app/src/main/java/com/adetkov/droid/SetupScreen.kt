@@ -76,6 +76,8 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
     if (firstRun) return FirstRun(setup, onClose)
     val s by setup.state.collectAsState()
     val ctx = LocalContext.current
+    val prefs = (ctx.applicationContext as DroidApp).prefs
+    val engine by prefs.engine.collectAsState()
     val idle = s.busy == null && s.signInUrl == null && s.pairing == null
     var confirmRemove by remember { mutableStateOf(false) }
     // Also on coming back: from the root manager, say, where Droid was just allowed root.
@@ -107,32 +109,43 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                     }
                     Step(1, stringResource(R.string.setup_wireless_title), detail, s.helper) {
                         if (!s.paired && s.pairing == null) Action(stringResource(R.string.setup_action_pair), "setup_pair", idle, primary = true) { withPermissions { pair(setup, ctx) } }
-                        else if (s.paired && !s.helper) Action(stringResource(R.string.setup_action_start), "setup_start", idle, primary = true) { withPermissions(setup::startHelper) }
+                        else if (s.paired && !s.helper) Action(stringResource(R.string.setup_action_start), "setup_start", idle, primary = true) { withPermissions { setup.startHelper() } }
                     }
                     SecureSettings(s)
                     AnimatedVisibility(s.pairing != null) { Pairing(s, setup) }
                     if (s.paired && s.pairing == null && !s.helper) TextButton({ withPermissions { pair(setup, ctx) } }, Modifier.padding(start = 54.dp), enabled = idle) {
                         Text(stringResource(R.string.setup_action_pair_again), color = P.muted, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (s.paired && s.pairing == null && !s.helper) ManualPort(setup, idle)
                 }
                 AccessSwitch(setup, s, idle)
                 Line()
-                Step(2, stringResource(R.string.setup_linux_title), stringResource(if (s.installed) R.string.setup_installed else R.string.setup_linux_detail), s.installed) {
+                val light = engine == Engine.PI && !s.claudeInstalled
+                Step(2, stringResource(if (light) R.string.setup_linux_title_pi else R.string.setup_linux_title),
+                    stringResource(when { s.installed -> R.string.setup_installed; light -> R.string.setup_linux_detail_pi; else -> R.string.setup_linux_detail }), s.installed) {
                     if (s.connected) Action(stringResource(if (s.installed) R.string.setup_action_update else R.string.setup_action_install),
-                        if (s.installed) "setup_update" else "setup_install", idle, primary = !s.installed) { setup.install() }
+                        if (s.installed) "setup_update_linux" else "setup_install_linux", idle, primary = !s.installed) { setup.install() }
                 }
                 Line()
-                // with another AI set up for new chats (Free, ChatGPT), a Claude account is one more choice, not a step left
-                val engine by (ctx.applicationContext as DroidApp).prefs.engine.collectAsState()
+                // with another AI set up for new chats (Free, ChatGPT, Pi), a Claude account is one more choice, not a step left
                 val otherAi = engine != Engine.CLAUDE && s.others[engine]?.signedIn == true
-                Step(3, stringResource(R.string.setup_claude_title), s.email ?: stringResource(if (s.signedIn) R.string.setup_signed_in else R.string.setup_claude_detail),
-                    s.signedIn, optional = otherAi) {
-                    if (s.installed && s.signInUrl == null) {
-                        Action(stringResource(if (s.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in), if (s.signedIn) "setup_switch" else "setup_sign_in",
+                val claudeDetail = s.email ?: when {
+                    s.signedIn -> stringResource(R.string.setup_signed_in)
+                    !s.claudeInstalled && s.installed -> stringResource(R.string.setup_claude_not_installed)
+                    else -> stringResource(R.string.setup_claude_detail)
+                }
+                Step(3, stringResource(R.string.setup_claude_title), claudeDetail, s.signedIn, optional = otherAi || (s.installed && !s.claudeInstalled)) {
+                    if (s.claudeInstalled && s.installed && s.signInUrl == null) {
+                        Action(stringResource(if (s.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in),
+                            if (s.signedIn) "setup_switch_claude" else "setup_sign_in_claude",
                             idle, primary = !s.signedIn && !otherAi) { setup.signIn(console = false) }
+                    } else if (s.installed && s.connected && s.signInUrl == null) {
+                        Action(stringResource(R.string.setup_action_install), "setup_install_claude", idle, primary = !otherAi) {
+                            setup.install(installClaude = true)
+                        }
                     }
                 }
-                if (s.installed && !s.signedIn && s.signInUrl == null) TextButton({ setup.signIn(console = true) },
+                if (s.claudeInstalled && s.installed && !s.signedIn && s.signInUrl == null) TextButton({ setup.signIn(console = true) },
                     Modifier.padding(start = 54.dp).testTag("setup_console"), enabled = idle) {
                     Text(stringResource(R.string.setup_use_console), color = P.muted, style = MaterialTheme.typography.bodySmall)
                 }
@@ -143,7 +156,7 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                     s.voiceMissing > 0 -> stringResource(R.string.setup_voice_update_stt, s.voiceMissing)
                     else -> stringResource(R.string.setup_installed)
                 }, s.voice, optional = true) {
-                    if (s.voiceMissing > 0) Action(stringResource(R.string.setup_action_update), "setup_update", idle) { setup.updateSpeechToText() }
+                    if (s.voiceMissing > 0) Action(stringResource(R.string.setup_action_update), "setup_update_voice", idle) { setup.updateSpeechToText() }
                     else Action(stringResource(if (s.voice) R.string.setup_action_redownload else R.string.setup_action_download),
                         if (s.voice) "setup_redownload" else "setup_download", idle, primary = false) { setup.downloadVoice() }
                 }
@@ -183,7 +196,6 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                     )
                     // With root, whether the agent may change Android's /dev too (enter.sh), from its next task
                     if (s.access == Access.ROOT) {
-                        val prefs = (ctx.applicationContext as DroidApp).prefs
                         val protect by prefs.protectDev.collectAsState()
                         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = P.hairline)
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { prefs.setProtectDev(!protect) }.testTag("setup_protect_dev"),
@@ -238,10 +250,10 @@ private fun rememberWithPermissions(): (() -> Unit) -> Unit {
     }
 }
 
-/** What a first run offers to think with: free models (OpenCode, no account), ChatGPT (Codex) or Claude (Claude Code). */
-private enum class Brain(val engine: Engine) { FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), CLAUDE(Engine.CLAUDE) }
+/** What a first run offers to think with: free models (OpenCode, no account), ChatGPT (Codex), Claude (Claude Code) or Pi (your own provider). */
+private enum class Brain(val engine: Engine) { FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), CLAUDE(Engine.CLAUDE), PI(Engine.PI) }
 
-private enum class Page { HELLO, CONNECT, PICK, WAIT, CHATGPT, CLAUDE, FIX, SCREEN, TROUBLE, READY }
+private enum class Page { HELLO, CONNECT, PICK, WAIT, CHATGPT, CLAUDE, PI_PROVIDER, FIX, SCREEN, TROUBLE, READY }
 
 /** What a first-run page says: a few words, maybe one more line, a code to type, and whether something is under way. */
 private data class Words(val headline: String, val line: String? = null, val code: String? = null, val progress: Boolean = false)
@@ -267,15 +279,24 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     var skipFix by rememberSaveable { mutableStateOf(false) }
     var skipScreen by rememberSaveable { mutableStateOf(false) }
     var autoInstalled by rememberSaveable { mutableStateOf(false) }
+    // The custom provider Pi needs, as typed here (the key stays out of saved state)
+    var piUrl by rememberSaveable { mutableStateOf("") }
+    var piModel by rememberSaveable { mutableStateOf("") }
+    var piKey by remember { mutableStateOf("") }
     val brain = Brain.entries.firstOrNull { it.name == picked }
     val idle = s.busy == null && s.signInUrl == null && s.pairing == null
-    // The install starts by itself once Droid is connected, once per visit (Try again allows another).
-    LaunchedEffect(s.connected, s.installed, idle, s.error, started) {
+    // The install starts by itself once Droid is connected and an AI is picked (so a Pi pick's light install skips Claude),
+    // once per visit (Try again allows another). Picking Claude after a light install installs Claude too.
+    LaunchedEffect(s.connected, s.installed, s.claudeInstalled, idle, s.error, started, brain) {
+        val needsClaude = brain == Brain.CLAUDE && s.installed && !s.claudeInstalled
         // (after Remove too, once the owner has tapped Start: that's them asking to set it up again)
-        if (!autoInstalled && s.connected && !s.installed && idle && s.error == null && (setup.autoInstall || started)) { autoInstalled = true; setup.install() }
+        if (!autoInstalled && brain != null && s.connected && (!s.installed || needsClaude) && idle && s.error == null && (setup.autoInstall || started)) {
+            autoInstalled = true
+            setup.install(installClaude = brain == Brain.CLAUDE)
+        }
     }
-    // Then the brain picked gets what it needs: OpenCode or Codex installed, and Codex's sign-in, whose code shows here.
-    // Claude's sign-in opens the browser, so it waits for its button.
+    // Then the brain picked gets what it needs: OpenCode, Codex or Pi installed, and Codex's sign-in, whose code shows
+    // here. Claude's sign-in opens the browser, so it waits for its button.
     LaunchedEffect(brain, s.installed, idle, s.error, s.others) {
         val e = brain?.engine ?: return@LaunchedEffect
         if (!s.installed || !idle || s.error != null || s.usable(e)) return@LaunchedEffect
@@ -284,7 +305,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     }
     LaunchedEffect(s.deviceCode) { s.deviceCode?.let(copy) }
 
-    fun pick(b: Brain) { picked = b.name; setup.useEngine(b.engine) }
+    // A new pick gets its own install attempt (e.g. Claude after a light install without it).
+    fun pick(b: Brain) { picked = b.name; autoInstalled = false; setup.useEngine(b.engine) }
     // the first run's last step: the AI picked, long-press power for Droid, and voice when it's a free download (Wi-Fi)
     fun letsGo() {
         (brain?.engine ?: s.readyEngine)?.let(setup::useEngine)
@@ -292,7 +314,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         setup.finish(assistant = !s.assistant, voice = !s.voice && unmetered)
         onClose()
     }
-    fun another() { if (s.signInUrl != null) setup.cancelSignIn(); picked = null; paste = false; code = "" }
+    fun another() { if (s.signInUrl != null) setup.cancelSignIn(); picked = null; paste = false; code = ""; piUrl = ""; piModel = ""; piKey = "" }
     fun open(url: String?) { try { url?.let(uri::openUri) } catch (_: Exception) {} }  // no app handles web links
 
     val done = s.connected && s.installed && if (brain != null) s.usable(brain.engine) else s.ready
@@ -304,7 +326,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         done -> when { s.displayError != null && !skipScreen -> Page.SCREEN; fix -> Page.FIX; else -> Page.READY }
         brain == null -> Page.PICK
         brain == Brain.CHATGPT && s.deviceCode != null -> Page.CHATGPT
-        brain == Brain.CLAUDE -> if (s.installed) Page.CLAUDE else Page.WAIT
+        brain == Brain.CLAUDE -> if (s.installed && s.claudeInstalled) Page.CLAUDE else Page.WAIT
+        brain == Brain.PI && s.others[Engine.PI]?.installed == true && !s.usable(Engine.PI) -> Page.PI_PROVIDER
         else -> Page.WAIT
     }
     val pairing = s.access == Access.ADB && s.pairing != null
@@ -325,6 +348,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         Page.WAIT -> Words(stringResource(R.string.setup_getting_ready), progress = true)
         Page.CHATGPT -> Words(stringResource(R.string.setup_enter_code_headline), stringResource(R.string.setup_enter_code_line), code = s.deviceCode)
         Page.CLAUDE -> if (paste) Words(stringResource(R.string.setup_paste_code_headline), progress = s.busy != null) else Words(stringResource(R.string.setup_sign_in_claude_headline), progress = s.busy != null)
+        Page.PI_PROVIDER -> Words(stringResource(R.string.setup_pi_provider_headline), stringResource(R.string.setup_pi_provider_line), progress = s.busy != null)
         Page.FIX -> Words(stringResource(R.string.setup_fix_headline), makerFix())
         Page.SCREEN -> Words(stringResource(R.string.setup_screen_headline), stringResource(R.string.setup_screen_failed))
         Page.TROUBLE -> Words(stringResource(R.string.setup_error_title), s.error?.trim()?.lineSequence()?.firstOrNull())
@@ -338,7 +362,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         Page.READY -> Feel.CELEBRATE
         else -> if (words.progress) Feel.WORKING else Feel.NEEDS_YOU
     }
-    val dot = when (page) { Page.CONNECT -> 0; Page.PICK, Page.WAIT -> 1; Page.CHATGPT, Page.CLAUDE -> 2; else -> -1 }
+    val dot = when (page) { Page.CONNECT -> 0; Page.PICK, Page.WAIT, Page.PI_PROVIDER -> 1; Page.CHATGPT, Page.CLAUDE -> 2; else -> -1 }
 
     // Droid's four rows, as everywhere: Dash's words are the headline, a line or a code under them, and the next step
     // at the bottom, always in the same place (there's no talking to him yet, so it sits where the bar will be).
@@ -349,7 +373,10 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
             DashLine(words.headline, size = DashSize.BIG, rig = rig, modifier = Modifier.testTag("setup_headline"))
             AnimatedContent(words, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() },
                 contentAlignment = Alignment.TopStart, label = "words") { w ->
-                Column(Modifier.fillMaxWidth().padding(start = 102.dp, end = 24.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val providerScroll = rememberScrollState()
+                val scroll = if (page == Page.PI_PROVIDER) Modifier.verticalScroll(providerScroll) else Modifier
+                Column(Modifier.fillMaxWidth().padding(start = if (page == Page.PI_PROVIDER) 24.dp else 102.dp, end = 24.dp, top = 14.dp).then(scroll),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     w.code?.let {
                         // (in Droid's own type, not monospace, whose O and 0 look alike: codes have both)
                         Text(it, Modifier.testTag("setup_device_code"), style = MaterialTheme.typography.headlineMedium.copy(
@@ -360,6 +387,12 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                             maxLines = 5, overflow = TextOverflow.Ellipsis)
                     }
                     if (w.progress) LinearProgressIndicator(Modifier.padding(top = 4.dp).width(160.dp).clip(RoundedCornerShape(2.dp)), color = P.call, trackColor = P.raised)
+                    // Pi needs its custom OpenAI-compatible provider before it can answer: the same fields as Setup's
+                    if (page == Page.PI_PROVIDER) {
+                        ProviderField(piUrl, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { piUrl = it }
+                        ProviderField(piModel, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { piModel = it }
+                        ProviderField(piKey, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { piKey = it }
+                    }
                 }
             }
             // The buttons, at the bottom of a space of one size, so Dash and the main button stay put from page to page
@@ -379,15 +412,19 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                 !s.checked || pairing && s.pairStep >= PairingService.CODE_STEP -> Big("", "setup_wait", enabled = false, hidden = true) {}
                                 s.access == Access.ROOT -> Big(stringResource(R.string.setup_try_again), "setup_retry", enabled = idle) { setup.refresh() }
                                 pairing -> Big(stringResource(R.string.setup_first_open_settings), "setup_open_settings") { openDeveloperOptions(ctx, PairingService.WIRELESS_KEY) }
-                                s.paired -> Big(stringResource(R.string.setup_try_again), "setup_retry", enabled = idle) { withPermissions(setup::startHelper) }
+                                s.paired -> Big(stringResource(R.string.setup_try_again), "setup_retry", enabled = idle) { withPermissions { setup.startHelper() } }
                                 else -> Big(stringResource(R.string.setup_first_open_settings), "setup_open_settings", enabled = idle) { withPermissions { pair(setup, ctx) } }
                             }
                             Page.PICK -> {
                                 Choice(stringResource(R.string.setup_choice_free), stringResource(R.string.setup_choice_free_detail), "setup_free", primary = true) { pick(Brain.FREE) }
                                 Choice("ChatGPT", stringResource(R.string.setup_choice_chatgpt_detail), "setup_chatgpt") { pick(Brain.CHATGPT) }
                                 Choice("Claude", stringResource(R.string.setup_choice_claude_detail), "setup_claude") { pick(Brain.CLAUDE) }
+                                Choice("Pi", stringResource(R.string.setup_choice_pi_detail), "setup_pi") { pick(Brain.PI) }
                             }
                             Page.WAIT -> Big("", "setup_wait", enabled = false, hidden = true) {}
+                            Page.PI_PROVIDER -> Big(stringResource(R.string.setup_action_save), "setup_provider_save", enabled = idle && piUrl.isNotBlank() && piModel.isNotBlank()) {
+                                setup.customProvider(piUrl, piModel, piKey)
+                            }
                             Page.CHATGPT -> Big(stringResource(R.string.setup_action_open_chatgpt), "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
                             Page.CLAUDE -> if (paste && s.signInUrl != null) {
                                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).border(1.5.dp, P.hairline, RoundedCornerShape(28.dp))
@@ -415,7 +452,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                     s.paired -> Small(stringResource(R.string.setup_action_pair_again), "setup_pair_again", enabled = idle) { withPermissions { pair(setup, ctx) } }
                                     s.su -> Small(stringResource(R.string.setup_use_root_instead), "setup_access", enabled = idle) { setup.setAccess(Access.ROOT) }
                                 }
-                                Page.CHATGPT -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                Page.CHATGPT, Page.PI_PROVIDER -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
                                 Page.CLAUDE -> when {
                                     paste && s.signInUrl != null -> Small(stringResource(R.string.setup_back), "setup_back") { paste = false }
                                     s.signInUrl != null -> {
@@ -439,8 +476,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     }
 }
 
-/** The first run's button space: room for the three AIs to pick from and a quiet link under them. */
-private val BUTTONS = (64 * 3 + 10 * 3 + 44).dp
+/** The first run's button space: room for the four AIs to pick from and a quiet link under them. */
+private val BUTTONS = (64 * 4 + 10 * 4 + 44).dp
 
 /** Where the first run is: Connect, Pick, Sign in ([at], or none). */
 @Composable
@@ -500,6 +537,37 @@ private fun pair(setup: Setup, ctx: android.content.Context) {
     if (ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) openDeveloperOptions(ctx, PairingService.WIRELESS_KEY)
 }
 
+/**
+ * A quiet link under Step 1 (paired, helper not running): opens a field for the port Android shows under Developer
+ * options > Wireless debugging > IP address & Port, so Droid can reach adbd directly when mDNS doesn't find it.
+ */
+@Composable
+private fun ManualPort(setup: Setup, idle: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable(open) { mutableStateOf("") }
+    val port = parsePort(text)
+    if (!open) {
+        TextButton({ open = true }, Modifier.padding(start = 54.dp).testTag("setup_manual_port"), enabled = idle) {
+            Text(stringResource(R.string.setup_port_link), color = P.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.setup_port_detail), style = MaterialTheme.typography.bodySmall, color = P.muted)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
+            if (text.isEmpty()) Text(stringResource(R.string.setup_port_hint), style = MaterialTheme.typography.bodyLarge, color = P.muted)
+            BasicTextField(text, { text = it }, Modifier.fillMaxWidth().testTag("setup_port_input"), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text))
+        }
+        if (text.isNotBlank() && port == null) Text(stringResource(R.string.setup_port_invalid), Modifier.testTag("setup_port_invalid"),
+            style = MaterialTheme.typography.bodySmall, color = P.danger)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ open = false; text = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
+            Action(stringResource(R.string.setup_port_action), "setup_port_try", idle && port != null, primary = true) { setup.connectWithPort(text) }
+        }
+    }
+}
+
 /** Root or not, Wireless debugging works too (the agent then has the shell user's rights, not root's). Root is offered wherever there is an su, even one that refuses Droid for now. */
 @Composable
 private fun AccessSwitch(setup: Setup, s: SetupState, idle: Boolean) {
@@ -510,22 +578,23 @@ private fun AccessSwitch(setup: Setup, s: SetupState, idle: Boolean) {
     }
 }
 
-/** Codex and OpenCode in Settings → Setup (a first run offers them as brains to pick). */
+/** Codex, OpenCode and Pi in Settings → Setup (a first run offers them as brains to pick). */
 @Composable
 private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
     Text(stringResource(R.string.setup_other_agents), Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.labelLarge, color = P.muted)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.surface)) {
         val codex = s.others[Engine.CODEX]
+        val pi = s.others[Engine.PI]
         Step(1, Engine.CODEX.label, codex?.detail ?: stringResource(R.string.setup_codex_detail), codex?.signedIn == true, optional = true) {
-            if (codex == null) Action(stringResource(R.string.setup_action_install), "setup_install", idle) { setup.installEngine(Engine.CODEX) }
+            if (codex == null) Action(stringResource(R.string.setup_action_install), "setup_install_codex", idle) { setup.installEngine(Engine.CODEX) }
             else if (s.signInUrl == null) {
-                Action(stringResource(if (codex.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in), if (codex.signedIn) "setup_switch" else "setup_sign_in",
+                Action(stringResource(if (codex.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in),
+                    if (codex.signedIn) "setup_switch_codex" else "setup_sign_in_codex",
                     idle, primary = !codex.signedIn) { setup.signInCodex() }
             }
         }
         if (codex != null && s.signInUrl == null) {
             KeyEntry(stringResource(R.string.setup_use_openai_key), "setup_codex_key", idle, null) { _, key -> setup.codexApiKey(key) }
-            CustomProviderEntry(setup, s, idle)
         }
         AnimatedVisibility(s.signInUrl != null && s.deviceCode != null) {
             DeviceSignIn(s.signInUrl.orEmpty(), s.deviceCode.orEmpty(), setup)
@@ -533,11 +602,17 @@ private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
         Line()
         val oc = s.others[Engine.OPENCODE]
         Step(2, Engine.OPENCODE.label, oc?.detail ?: stringResource(R.string.setup_opencode_detail), oc != null, optional = true) {
-            if (oc == null) Action(stringResource(R.string.setup_action_install), "setup_install", idle) { setup.installEngine(Engine.OPENCODE) }
+            if (oc == null) Action(stringResource(R.string.setup_action_install), "setup_install_opencode", idle) { setup.installEngine(Engine.OPENCODE) }
         }
         if (oc != null) KeyEntry(stringResource(R.string.setup_add_provider_key), "setup_opencode_key", idle, stringResource(R.string.setup_provider_hint)) { provider, key ->
             setup.openCodeKey(provider.orEmpty(), key)
         }
+        Line()
+        Step(3, Engine.PI.label, pi?.detail ?: stringResource(R.string.setup_pi_detail), pi?.signedIn == true, optional = true) {
+            if (pi == null) Action(stringResource(R.string.setup_action_install), "setup_install_pi", idle) { setup.installEngine(Engine.PI) }
+        }
+        // The custom provider is shared by Codex and Pi: shown once either of them is installed.
+        if ((codex != null || pi != null) && s.signInUrl == null) CustomProviderEntry(setup, s, idle)
     }
     Text(stringResource(R.string.setup_pick_agent_note), Modifier.padding(start = 4.dp, top = 8.dp),
         style = MaterialTheme.typography.bodySmall, color = P.muted)
@@ -629,13 +704,13 @@ private fun DisplayFailed(why: String, setup: Setup) {
             Text(stringResource(R.string.setup_display_failed_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
         }
         Text(stringResource(R.string.setup_screen_failed) + "\n\n" + if (why == NO_REASON) stringResource(R.string.setup_display_no_reason) else why, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = P.muted)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) { CopyDiagnostics(setup, Modifier) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) { CopyDiagnostics(setup, Modifier, "setup_diagnostics_failed") }
     }
 }
 
 /** Copies [Setup.diagnostics] for a bug report: the phone, Droid and its setup, nothing private. */
 @Composable
-private fun CopyDiagnostics(setup: Setup, modifier: Modifier) {
+private fun CopyDiagnostics(setup: Setup, modifier: Modifier, tag: String = "setup_diagnostics") {
     val copy = rememberCopy()
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(0) }  // 0: idle, 1: collecting, 2: copied
@@ -643,7 +718,7 @@ private fun CopyDiagnostics(setup: Setup, modifier: Modifier) {
     TextButton({
         state = 1
         scope.launch { copy(withContext(Dispatchers.IO) { setup.diagnostics() }); state = 2 }
-    }, modifier.testTag("setup_diagnostics"), enabled = state == 0) {
+    }, modifier.testTag(tag), enabled = state == 0) {
         Text(stringResource(when (state) { 1 -> R.string.setup_diagnostics_collecting; 2 -> R.string.setup_diagnostics_copied; else -> R.string.setup_diagnostics_copy }),
             color = P.muted, style = MaterialTheme.typography.bodySmall)
     }
@@ -742,16 +817,28 @@ private fun DeviceSignIn(url: String, code: String, setup: Setup) {
     }
 }
 
+/** A form field in a rounded box (the custom provider's base URL, model and API key, or an API key): [hint] shows while it's empty. */
+@Composable
+private fun ProviderField(value: String, hint: String, tag: String, secret: Boolean = false, set: (String) -> Unit) =
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
+        BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
+            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = if (secret) androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default)
+    }
+
 /**
- * Codex's custom OpenAI-compatible provider: a link that opens Base URL, model and optional API key fields, or, once
- * saved, its address and model with a Clear button (see [Setup.customProvider] and [Setup.clearCustomProvider]).
+ * Codex's and Pi's custom OpenAI-compatible provider: a link that opens Base URL, model and optional API key fields, or,
+ * once saved, its address and model with a Clear button (see [Setup.customProvider] and [Setup.clearCustomProvider]).
  */
 @Composable
 private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
     val prefs = (LocalContext.current.applicationContext as DroidApp).prefs
     val provider by prefs.provider.collectAsState()
-    val model = provider.model.ifEmpty { s.others[Engine.CODEX]?.provider.orEmpty() }
-    val configured = provider.set || s.others[Engine.CODEX]?.provider != null
+    val model = provider.model.ifEmpty { s.others[Engine.CODEX]?.provider.orEmpty().ifEmpty { s.others[Engine.PI]?.provider.orEmpty() } }
+    val configured = provider.set || s.others[Engine.CODEX]?.provider != null || s.others[Engine.PI]?.provider != null
     var open by rememberSaveable { mutableStateOf(false) }
     var url by rememberSaveable(open) { mutableStateOf(provider.url) }
     var modelName by rememberSaveable(open) { mutableStateOf(provider.model) }
@@ -778,19 +865,10 @@ private fun CustomProviderEntry(setup: Setup, s: SetupState, idle: Boolean) {
         }
         return
     }
-    @Composable fun field(value: String, hint: String, tag: String, secret: Boolean = false, set: (String) -> Unit) =
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
-            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
-            BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
-                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                keyboardOptions = if (secret) androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default)
-        }
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        field(url, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { url = it }
-        field(modelName, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { modelName = it }
-        field(key, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { key = it }
+        ProviderField(url, stringResource(R.string.setup_custom_provider_url_hint), "setup_provider_url") { url = it }
+        ProviderField(modelName, stringResource(R.string.setup_custom_provider_model_hint), "setup_provider_model") { modelName = it }
+        ProviderField(key, stringResource(R.string.setup_custom_provider_key_hint), "setup_provider_key", secret = true) { key = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton({ open = false; key = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
             Action(stringResource(R.string.setup_action_save), "setup_provider_save", idle && url.isNotBlank() && modelName.isNotBlank(), primary = true) {
@@ -812,18 +890,9 @@ private fun KeyEntry(label: String, tag: String, enabled: Boolean, providerHint:
         }
         return
     }
-    @Composable fun field(value: String, hint: String, tag: String, secret: Boolean = false, set: (String) -> Unit) =
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).border(1.dp, P.hairline, RoundedCornerShape(12.dp)).padding(14.dp)) {
-            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = P.muted)
-            BasicTextField(value, set, Modifier.fillMaxWidth().testTag(tag), singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text),
-                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                keyboardOptions = if (secret) androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false,
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default)
-        }
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (providerHint != null) field(provider, providerHint, "setup_provider") { provider = it }
-        field(key, stringResource(R.string.setup_api_key_hint), "setup_apikey", secret = true) { key = it }
+        if (providerHint != null) ProviderField(provider, providerHint, "setup_provider") { provider = it }
+        ProviderField(key, stringResource(R.string.setup_api_key_hint), "setup_apikey", secret = true) { key = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton({ open = false; key = "" }) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
             Action(stringResource(R.string.setup_action_save), "setup_save", enabled && key.isNotBlank() && (providerHint == null || provider.isNotBlank()), primary = true) {

@@ -151,6 +151,7 @@
     <!-- ===== What a check found of Codex and OpenCode (a line under their names in Setup and Settings) ===== -->
     <string name="setup_engine_not_installed">Not installed</string>
     <string name="setup_engine_sign_in_needed">Installed, sign-in needed</string>
+    <string name="setup_engine_needs_provider" tools:ignore="MissingTranslation">Installed, set up a custom provider in Setup</string>
     <string name="setup_engine_signed_in">Signed in</string>
     <!-- OpenCode. The key is an API key for a provider. -->
     <string name="setup_engine_free_only">Installed, free models only until you add a key</string>
@@ -180,6 +181,8 @@
     <string name="setup_model_codex_default">The model Codex picks for your account</string>
     <!-- Other… is a button in Settings that lets the owner type a model name. -->
     <string name="setup_model_opencode_default">A free model that sees images, or with a key OpenCode\'s choice; pick your own with Other…</string>
+    <!-- Under the Default model choice for Pi: the model comes from the owner's custom provider. -->
+    <string name="setup_model_pi_default" tools:ignore="MissingTranslation">The model your provider serves</string>
     <!-- A model name the owner typed in. -->
     <string name="setup_model_custom">Custom model</string>
 
@@ -189,6 +192,8 @@
     <!-- Start is Droid's own button in Setup. -->
     <string name="setup_pair_err_timeout">No pairing code came within 10 minutes; tap Start to try again.</string>
     <string name="setup_pair_err_notifications">Allow Droid\'s notifications: the pairing code goes into one.</string>
+    <!-- Shown when Droid could not listen for Wireless debugging's services on this phone's Wi-Fi. Quotes Android's labels: Wireless debugging. -->
+    <string name="setup_pair_err_discovery" tools:ignore="MissingTranslation">Couldn\'t listen for Wireless debugging on this Wi-Fi. Check that Wi-Fi is on, then try again.</string>
     <!-- Shown without root on Android 11, where pairing with the six-digit code isn't possible; root still works. -->
     <string name="setup_err_pair_needs_android12" tools:ignore="MissingTranslation">Wireless debugging pairing needs Android 12 or newer. On Android 11, use root instead.</string>
     <!-- Notification title, with a reply box for the code. -->
@@ -272,11 +277,27 @@
     <string name="setup_action_start">Start</string>
     <!-- Small text button. -->
     <string name="setup_action_pair_again">Pair again</string>
+    <!-- Small text button under Step 1, for the port Android shows in Settings. Quotes Android's labels: Wireless debugging, IP address & Port. -->
+    <string name="setup_port_link" tools:ignore="MissingTranslation">Use the port from Settings</string>
+    <!-- Shown above the port field. Quotes Android's labels: Developer options, Wireless debugging, IP address & Port. -->
+    <string name="setup_port_detail" tools:ignore="MissingTranslation">In Developer options &gt; Wireless debugging, find IP address &amp; Port and type the port here (e.g. 12345 or 192.168.1.5:12345).</string>
+    <!-- Hint in an empty text field. -->
+    <string name="setup_port_hint" tools:ignore="MissingTranslation">Port, e.g. 12345</string>
+    <!-- Button next to the port field (about 10 characters at most). -->
+    <string name="setup_port_action" tools:ignore="MissingTranslation">Connect</string>
+    <!-- Shown under the port field when what was typed is not a port. -->
+    <string name="setup_port_invalid" tools:ignore="MissingTranslation">That doesn\'t look like a port (1-65535)</string>
     <!-- Title of step 2. -->
     <string name="setup_linux_title">Linux and Claude Code</string>
+    <!-- Title of step 2 when Pi is picked: a light install without Claude Code. -->
+    <string name="setup_linux_title_pi" tools:ignore="MissingTranslation">Linux for Pi</string>
     <string name="setup_installed">Installed</string>
     <!-- Under step 2. -->
     <string name="setup_linux_detail">Alpine Linux with Claude Code, about 350 MB</string>
+    <!-- Under step 2 when Pi is picked (a light install without Claude Code). -->
+    <string name="setup_linux_detail_pi" tools:ignore="MissingTranslation">Alpine Linux for Pi without Claude Code: faster and smaller to install.</string>
+    <!-- Under step 3 when Claude Code isn't in a light install. -->
+    <string name="setup_claude_not_installed" tools:ignore="MissingTranslation">Not installed. Update the Linux, or use Pi without Claude Code.</string>
     <!-- Button (about 10 characters at most). -->
     <string name="setup_action_update">Update</string>
     <!-- Button (about 10 characters at most). -->
@@ -338,6 +359,8 @@
     <string name="setup_use_openai_key">Use an OpenAI API key instead</string>
     <!-- Under OpenCode. Keep "MB". -->
     <string name="setup_opencode_detail">Open-source agent, about 80 MB. Free models with no account, or a key for Anthropic, OpenAI, Google, OpenRouter or a local model.</string>
+    <!-- Under Pi. Keep "MB". -->
+    <string name="setup_pi_detail" tools:ignore="MissingTranslation">Lightweight open-source coding agent, about 25 MB. Works with your custom OpenAI-compatible provider.</string>
     <!-- Small text button. -->
     <string name="setup_add_provider_key">Add a provider API key</string>
     <!-- Hint in an empty text field. Keep the four provider ids. -->
@@ -361,7 +384,7 @@
     <!-- Setup error: a custom provider's base URL isn't valid. -->
     <string name="setup_err_provider_url" tools:ignore="MissingTranslation">Enter a base URL like https://api.example.com/v1</string>
     <!-- Setup error: a custom provider's model name isn't valid. -->
-    <string name="setup_err_provider_model" tools:ignore="MissingTranslation">Enter a model name Codex accepts</string>
+    <string name="setup_err_provider_model" tools:ignore="MissingTranslation">Enter a model name your provider serves</string>
     <string name="setup_pick_agent_note">Pick the agent for new chats in Settings. A chat keeps the agent it started with.</string>
     <!-- Content description of a tick mark. -->
     <string name="setup_done">Done</string>
@@ -444,6 +467,12 @@
     <string name="setup_choice_chatgpt_detail">Smarter. A free account works.</string>
     <!-- Under the Claude button. Dash speaks. -->
     <string name="setup_choice_claude_detail">Works best with me. Paid plan.</string>
+    <!-- Under the Pi button. -->
+    <string name="setup_choice_pi_detail" tools:ignore="MissingTranslation">Lightweight. Your own provider.</string>
+    <!-- Headline on the first-run Pi provider page. -->
+    <string name="setup_pi_provider_headline" tools:ignore="MissingTranslation">Connect your model</string>
+    <!-- Under the headline on the first-run Pi provider page. -->
+    <string name="setup_pi_provider_line" tools:ignore="MissingTranslation">Enter your OpenAI-compatible provider\'s base URL, model and API key. It stays on your phone.</string>
     <!-- Big button. -->
     <string name="setup_action_open_chatgpt">Open ChatGPT</string>
     <!-- Hint in an empty text field. -->

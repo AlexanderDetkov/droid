@@ -1,9 +1,10 @@
 #!/bin/sh
 # Run one agent session on the phone, on its own hidden display; several can run at once.
-# Usage: phone-agent [--engine claude|codex|opencode] [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]
-#   --engine picks the agent (default claude). Codex and OpenCode run through droid-engine, which speaks the same
+# Usage: phone-agent [--engine claude|codex|opencode|pi] [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]
+#   --engine picks the agent (default claude). Codex, OpenCode and Pi run through droid-engine, which speaks the same
 #   stream-json as Claude Code, so everything below holds for every engine.
-#   --reasoning LEVEL (Codex only: minimal, low, medium, high or xhigh) is how hard it thinks; other engines ignore it.
+#   --reasoning LEVEL (Codex: minimal, low, medium, high or xhigh; Pi: off, minimal, low, medium, high, xhigh or max)
+#   is how hard it thinks; other engines ignore it.
 #   stdin:  Claude Code stream-json user messages; write more at any time to talk to it mid-task,
 #           close it to let the session finish. No first message within FIRST_WAIT (3 min) ends the run, and so does
 #           its lease running out: {"type":"lease","until":EPOCH_SECONDS} lines (not passed on) keep it up until then.
@@ -31,9 +32,9 @@ while [ "$ARGS" -gt 0 ]; do
     *) set -- "$@" "$1"; shift; ARGS=$((ARGS - 1)) ;;
   esac
 done
-case "$ENGINE" in claude|codex|opencode) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
+case "$ENGINE" in claude|codex|opencode|pi) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
 # (droid-engine takes these; anything else is dropped, as if it wasn't given)
-case "$REASONING" in minimal|low|medium|high|xhigh) ;; *) REASONING= ;; esac
+case "$REASONING" in off|minimal|low|medium|high|xhigh|max) ;; *) REASONING= ;; esac
 
 # A chat's session exists only in the Linux it ran in: after switching between root and Wireless debugging, or
 # reinstalling Droid's Linux, it's gone, and resuming it would fail every time. Such a chat goes on in a new session.
@@ -46,6 +47,9 @@ has_session() {
     # (no database yet, as in a Linux where OpenCode hasn't run: no session either)
     opencode) [ -f /root/.local/share/opencode/opencode.db ] &&
       [ "$(sqlite3 /root/.local/share/opencode/opencode.db "SELECT count(*) FROM session WHERE id = '$1'" 2>/dev/null)" != 0 ] ;;
+    # Pi keeps sessions under its agent dir (/root/.droid/pi/sessions) or its own default (/root/.pi/agent/sessions),
+    # a file named with the session id; no such file (or no sessions dir yet) means the session is gone.
+    pi) [ -n "$(find /root/.droid/pi/sessions /root/.pi/agent/sessions -type f -name "*$1*.jsonl" 2>/dev/null | head -n 1)" ] ;;
   esac
 }
 NEW_SESSION=false
@@ -148,7 +152,8 @@ feed() {
 cd /root
 # Besides the chat, every engine gets the app's instructions for this phone (system.md, which the app writes: it knows
 # how Droid runs here) and the owner's instructions (CLAUDE.md). Claude reads CLAUDE.md by itself, and keeps its own
-# memory; Codex and OpenCode read their AGENTS.md, which install.sh links to CLAUDE.md, so that link becomes both.
+# memory; Codex and OpenCode read their AGENTS.md, which install.sh links to CLAUDE.md, so that link becomes both, and
+# Pi reads AGENTS.md from its agent dir (/root/.droid/pi), written below on each run.
 SYSTEM=/root/.droid/system.md
 # Reading /tmp/screen.png shows the hidden display as it is now, in one step: a hook takes the shot just before Claude
 # reads it (see shot). The other engines have no such hook: their brief leaves that line out.
@@ -159,7 +164,7 @@ if [ "$ENGINE" = claude ]; then
     --strict-mcp-config \
     --input-format stream-json --output-format stream-json --verbose &
 else
-  case "$ENGINE" in codex) AG=/root/.codex/AGENTS.md ;; *) AG=/root/.config/opencode/AGENTS.md ;; esac
+  case "$ENGINE" in codex) AG=/root/.codex/AGENTS.md ;; pi) AG=/root/.droid/pi/AGENTS.md ;; *) AG=/root/.config/opencode/AGENTS.md ;; esac
   mkdir -p "${AG%/*}"
   { grep -v /tmp/screen.png $SYSTEM 2>/dev/null; printf "\n\n# The owner's instructions\n\n"; cat /root/.claude/CLAUDE.md 2>/dev/null; } > "$AG.$$"
   mv -f "$AG.$$" "$AG"

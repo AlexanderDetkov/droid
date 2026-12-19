@@ -34,6 +34,13 @@ class ErrorsTest {
         assertTrue(plainStatus("Error: Credit balance is too low", Engine.CLAUDE)!!.setup)
     }
 
+    @Test fun aMissingCustomProviderPointsToSetup() {
+        val p = plainStatus("Error: Set up a custom provider in Setup", Engine.PI)!!
+        assertEquals("Set up a custom provider in Setup", p.text)
+        assertTrue(p.setup)
+        assertFalse(p.helper)
+    }
+
     @Test fun usageLimitSaysWhenItResets() {
         // A fixed now (it once ran a minute before midnight in LA, and "a minute from now" was tomorrow), and one just
         // before midnight: a reset after it is another day's.

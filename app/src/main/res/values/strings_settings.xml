@@ -83,16 +83,23 @@
     <string name="settings_ai_not_set_up">Not set up yet</string>
     <string name="settings_ai_ready">Ready</string>
     <string name="settings_ai_chatgpt_not_set_up">Not set up yet: your ChatGPT account, free or paid</string>
+    <string name="settings_ai_pi_not_set_up" tools:ignore="MissingTranslation">Not set up yet: install Pi and add a custom provider in Setup</string>
     <string name="settings_ai_free_not_set_up">Not set up yet: no account, simple jobs only</string>
     <!-- Section label above the model choice (Smartest / Balanced / Fastest) -->
     <string name="settings_how_hard">How hard it thinks</string>
     <!-- Codex's reasoning level choices (Default / Low / Medium / High): keep each short. -->
     <string name="settings_reasoning_default" tools:ignore="MissingTranslation">Default</string>
+    <string name="settings_reasoning_off" tools:ignore="MissingTranslation">Off</string>
+    <string name="settings_reasoning_minimal" tools:ignore="MissingTranslation">Minimal</string>
     <string name="settings_reasoning_low" tools:ignore="MissingTranslation">Low</string>
     <string name="settings_reasoning_medium" tools:ignore="MissingTranslation">Medium</string>
     <string name="settings_reasoning_high" tools:ignore="MissingTranslation">High</string>
+    <string name="settings_reasoning_xhigh" tools:ignore="MissingTranslation">Extra high</string>
+    <string name="settings_reasoning_max" tools:ignore="MissingTranslation">Max</string>
     <!-- Under Codex's reasoning level choice. -->
     <string name="settings_reasoning_detail" tools:ignore="MissingTranslation">How hard Codex thinks. Every chat uses it from its next message.</string>
+    <!-- Under Pi's thinking level choice. -->
+    <string name="settings_reasoning_pi_detail" tools:ignore="MissingTranslation">How hard Pi thinks. Every chat uses it from its next message.</string>
     <!-- %1$s: the picked model's description, e.g. "Opus, for hard tasks" (no final full stop). Every chat, old or new, uses the picked model from its next message on. -->
     <string name="settings_model_next_message">%1$s. Every chat uses it from its next message.</string>
     <string name="settings_other_sign_in">Other ways to sign in</string>
@@ -109,6 +116,8 @@
     <!-- Hint under "Other…" for OpenCode; keep the example as is -->
     <string name="settings_model_other_opencode">provider/model, e.g. anthropic/claude-sonnet-4-5</string>
     <string name="settings_model_other_codex">A model name Codex accepts</string>
+    <!-- Hint under "Other…" for Pi -->
+    <string name="settings_model_other_pi" tools:ignore="MissingTranslation">A model your provider serves</string>
 
     <!-- ===== About and Licenses ===== -->
     <string name="settings_about_title">About</string>

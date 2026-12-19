@@ -11,7 +11,17 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
 /** Codex's reasoning levels Droid offers ("" leaves the choice to the engine). */
 internal val REASONING_LEVELS = listOf("", "low", "medium", "high")
 
-/** A custom OpenAI-compatible provider saved for the Codex engine, as the UI shows it (the files are in Droid's Linux). */
+/** Pi's thinking levels Droid offers ("" leaves the choice to Pi). */
+internal val PI_REASONING_LEVELS = listOf("", "off", "minimal", "low", "medium", "high", "xhigh", "max")
+
+/** The reasoning levels [e] accepts: Codex's list, Pi's full range, or only "" (the default) for the others. */
+internal fun reasoningLevels(e: Engine): List<String> = when (e) {
+    Engine.CODEX -> REASONING_LEVELS
+    Engine.PI -> PI_REASONING_LEVELS
+    else -> listOf("")
+}
+
+/** A custom OpenAI-compatible provider saved for Codex and Pi, as the UI shows it (the files are in Droid's Linux). */
 data class ProviderPrefs(val set: Boolean = false, val url: String = "", val model: String = "")
 
 /** The user's settings. Each one is a flow the UI watches; setters persist at once. */
@@ -25,11 +35,12 @@ class Prefs(private val ctx: Context) {
     val models = MutableStateFlow(Engine.entries.associateWith { e ->
         sp.getString(modelKey(e), "").orEmpty().takeIf(e::validModel).orEmpty()
     })
-    /** How hard Codex thinks ("" = its default); only the Codex engine uses it. */
-    val reasoning = MutableStateFlow(
-        sp.getString("reasoning_codex", "").orEmpty().takeIf { it in REASONING_LEVELS }.orEmpty(),
-    )
-    /** The custom OpenAI-compatible provider saved for Codex, as the UI knows it (Setup writes the files in the Linux). */
+    /** How hard each engine thinks ("" = its default): Codex's levels, or Pi's full range (stored as reasoning_<id>). */
+    val reasoning = MutableStateFlow(Engine.entries.associateWith { e ->
+        val levels = reasoningLevels(e)
+        if (levels.size > 1) sp.getString("reasoning_${e.id}", "").orEmpty().takeIf { it in levels }.orEmpty() else ""
+    })
+    /** The custom OpenAI-compatible provider saved for Codex and Pi, as the UI knows it (Setup writes the files in the Linux). */
     val provider = MutableStateFlow(ProviderPrefs(
         sp.getBoolean("provider_set", false),
         sp.getString("provider_url", "").orEmpty(),
@@ -82,13 +93,15 @@ class Prefs(private val ctx: Context) {
         models.value = models.value + (e to v); sp.edit { putString(modelKey(e), v) }
     }
     fun model(e: Engine) = models.value[e].orEmpty()
-    fun setReasoning(v: String) {
-        if (v !in REASONING_LEVELS) return
-        reasoning.value = v
-        sp.edit { putString("reasoning_codex", v) }
+    fun setReasoning(e: Engine, v: String) {
+        if (v !in reasoningLevels(e)) return
+        reasoning.value = reasoning.value + (e to v)
+        sp.edit { putString("reasoning_${e.id}", v) }
     }
-    /** The reasoning level for [e]: Codex's, or "" for any other engine. */
-    fun reasoningFor(e: Engine) = if (e == Engine.CODEX) reasoning.value else ""
+    /** Codex's reasoning level (the original single-engine setter). */
+    fun setReasoning(v: String) = setReasoning(Engine.CODEX, v)
+    /** The reasoning level for [e]: Codex's, Pi's, or "" for any other engine. */
+    fun reasoningFor(e: Engine) = reasoning.value[e].orEmpty()
     fun setProvider(url: String, model: String) {
         provider.value = ProviderPrefs(true, url, model)
         sp.edit { putBoolean("provider_set", true); putString("provider_url", url); putString("provider_model", model) }
@@ -97,8 +110,8 @@ class Prefs(private val ctx: Context) {
         val cleared = provider.value.model
         provider.value = ProviderPrefs()
         sp.edit { remove("provider_set"); remove("provider_url"); remove("provider_model") }
-        // The model custom provider set as Codex's is no model for Codex's own sign-in.
-        if (cleared.isNotEmpty() && model(Engine.CODEX) == cleared) setModel(Engine.CODEX, "")
+        // The model the custom provider set is no model for Codex's or Pi's own sign-in.
+        if (cleared.isNotEmpty()) for (e in listOf(Engine.CODEX, Engine.PI)) if (model(e) == cleared) setModel(e, "")
     }
     /** Each engine's own commands, as its runs last listed them ("compact", "context"…): what typing "/" offers. */
     val commands = MutableStateFlow(Engine.entries.associateWith { e ->

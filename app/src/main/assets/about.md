@@ -1,4 +1,4 @@
-Droid runs an AI agent on your phone: Claude Code, Codex or OpenCode. It's free and open source, under the GNU General Public License 3.0. It's an independent project, not affiliated with or endorsed by Anthropic or OpenAI.
+Droid runs an AI agent on your phone: Claude Code, Codex, OpenCode or Pi. It's free and open source, under the GNU General Public License 3.0. It's an independent project, not affiliated with or endorsed by Anthropic, OpenAI or earendil-works.
 
 Source, releases and issues: https://github.com/AlexanderDetkov/droid
 
@@ -15,6 +15,7 @@ Source, releases and issues: https://github.com/AlexanderDetkov/droid
 - **Claude Code** by Anthropic, under Anthropic's terms, from claude.ai. https://claude.com/claude-code
 - **Alpine Linux** and its packages, each under its own license. https://alpinelinux.org
 - **Codex** (Apache-2.0) and **OpenCode** (MIT), if you set them up.
+- **Pi** by earendil-works (MIT), if you set it up, with **Node.js** (MIT) and **npm** (Artistic-2.0), which Pi runs on. https://github.com/earendil-works/pi https://nodejs.org https://github.com/npm/cli
 
 ## Voice models, downloaded if you set up voice
 

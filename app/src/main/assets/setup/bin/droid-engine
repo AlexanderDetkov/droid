@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run a non-Claude agent engine (Codex, OpenCode) and speak Claude Code's stream-json, which is all Droid parses.
+"""Run a non-Claude agent engine (Codex, OpenCode, Pi) and speak Claude Code's stream-json, which is all Droid parses.
 
-Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]      (ENGINE: codex | opencode)
+Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL] [--reasoning LEVEL]      (ENGINE: codex | opencode | pi)
        droid-engine --replay ENGINE FILE       (tests: convert a recorded event stream)
   stdin:  Claude stream-json user messages, one per line: {"type":"user","message":{"role":"user","content":"..."}}.
           Neither engine takes a message mid-turn, so a message that arrives while a turn runs is queued and sent as
@@ -12,8 +12,8 @@ Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL] [--reasoning LE
           (Claude takes a mid-task message into the turn it's in; these engines can't), and Droid shows each.
   SIGTERM stops the engine's process group and exits.
 
-The engines' own JSON event streams are converted by the Codex and OpenCode classes below; they are pure (an event in,
-output events out) so tests can replay recorded streams (see app/src/test/resources/engines).
+The engines' own JSON event streams are converted by the Codex, OpenCode and Pi classes below; they are pure (an event
+in, output events out) so tests can replay recorded streams (see app/src/test/resources/engines).
 """
 import collections
 import glob
@@ -25,25 +25,45 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from datetime import datetime
 
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
 
-# Setup's custom OpenAI-compatible provider for Codex: its settings and optional key, and the provider id Codex gets.
+# Setup's custom OpenAI-compatible provider for Codex and Pi: its settings and optional key, and the provider ids.
 CODEX_PROVIDER_ID = 'droid_custom'
 PROVIDER_JSON = '/root/.droid/provider.json'
 PROVIDER_KEY = '/root/.droid/provider.key'
 CODEX_REASONING = ('minimal', 'low', 'medium', 'high', 'xhigh')
 
+# Pi (earendil-works/pi-coding-agent): its agent dir as Droid gives it (models.json, AGENTS.md, sessions/), and the
+# custom provider entry written to models.json from /root/.droid/provider.json on each turn.
+PI_AGENT_DIR = '/root/.droid/pi'
+PI_MODELS_JSON = '/root/.droid/pi/models.json'
+PI_PROVIDER_ID = 'droid-custom'
+PI_THINKING = ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+PI_STALL_SECONDS = 300   # no stdout line from Pi for this long: the turn is stuck, so kill it and report an error
+PI_EXIT_SECONDS = 5      # after agent_settled and closing stdin, how long Pi has to exit in order
+PI_KILL_SECONDS = 2      # after SIGTERM, how long before SIGKILL
+PI_DUMMY_KEY = 'droid'   # a keyless endpoint gets this literal key (models.json wants one)
+# Conservative limits for custom OpenAI-compatible endpoints (provider.json can override them with context_window and
+# max_tokens): 32k context and 4k output are accepted where 128k/16k may be refused or never compacted before 128k.
+PI_CONTEXT_WINDOW = 32768
+PI_MAX_TOKENS = 4096
+# Pi sends each map value to the provider as its effort string. OpenAI-compatible endpoints generally know up to
+# 'high' and reject unknown values (e.g. 'xhigh'/'max'), so the two extra levels Pi exposes are sent as 'high'.
+PI_THINKING_MAP = {'xhigh': 'high', 'max': 'high'}
 
-def codex_provider():
-    """Setup's custom OpenAI-compatible provider for Codex, as Codex's -c arguments and env: (model, args, env).
-    (None, [], {}) when none is set. A malformed settings file raises ValueError."""
+
+def read_provider():
+    """Setup's custom OpenAI-compatible provider: (base_url, model, wire_api, key), or None when none is set. The model
+    is None when unnamed, key '' when there is none, wire_api 'responses' when unnamed. A malformed settings file
+    raises ValueError."""
     try:
         with open(PROVIDER_JSON, encoding='utf-8') as f:
             conf = json.load(f)
     except OSError:
-        return None, [], {}
+        return None
     except ValueError as e:
         raise ValueError(f'Custom provider settings are not valid JSON: {e}')
     if not isinstance(conf, dict):
@@ -61,6 +81,38 @@ def codex_provider():
             key = f.read().strip()
     except OSError:
         key = ''
+    return base_url, model, wire_api, key
+
+
+def provider_limits():
+    """Optional Pi limits from provider.json, for pi_models_config: (context_window, max_tokens), each a positive int
+    or None. The keys may be context_window/max_tokens or the camelCase contextWindow/maxTokens. Missing,
+    non-integer or unrealistically large values are ignored (the constants are used)."""
+    try:
+        with open(PROVIDER_JSON, encoding='utf-8') as f:
+            conf = json.load(f)
+    except (OSError, ValueError):
+        return None, None
+    if not isinstance(conf, dict):
+        return None, None
+
+    def positive(keys, maximum):
+        for key in keys:
+            v = conf.get(key)
+            if isinstance(v, int) and not isinstance(v, bool) and 0 < v <= maximum:
+                return v
+        return None
+
+    return positive(('context_window', 'contextWindow'), 10_000_000), positive(('max_tokens', 'maxTokens'), 1_000_000)
+
+
+def codex_provider():
+    """Setup's custom OpenAI-compatible provider for Codex, as Codex's -c arguments and env: (model, args, env).
+    (None, [], {}) when none is set. A malformed settings file raises ValueError."""
+    provider = read_provider()
+    if provider is None:
+        return None, [], {}
+    base_url, model, wire_api, key = provider
     p = f'model_providers.{CODEX_PROVIDER_ID}'
     args = ['-c', f'model_provider="{CODEX_PROVIDER_ID}"',
             '-c', f'{p}.name="Custom"',
@@ -279,7 +331,222 @@ class OpenCode(Translator):
         return super().end(code, stderr_tail)
 
 
-ENGINES = {'codex': Codex, 'opencode': OpenCode}
+def new_session_id():
+    """A new Pi session id: hex letters and digits, which Pi and Droid's session-id check both accept."""
+    return uuid.uuid4().hex
+
+
+def pi_models_config(base_url, model, has_key, context_window=None, max_tokens=None):
+    """The models.json Pi reads for Setup's custom provider (droid-custom): an OpenAI-compatible completions model.
+    With a key the provider's key comes from $DROID_PROVIDER_API_KEY (in the child's env); without one a dummy key is
+    written, as a keyless endpoint still expects one. context_window and max_tokens override the conservative defaults
+    (max_tokens is capped to the context window)."""
+    cw = context_window or PI_CONTEXT_WINDOW
+    mt = min(max_tokens or PI_MAX_TOKENS, cw)
+    return {'providers': {PI_PROVIDER_ID: {
+        'baseUrl': base_url,
+        'api': 'openai-completions',
+        'apiKey': '$DROID_PROVIDER_API_KEY' if has_key else PI_DUMMY_KEY,
+        'models': [{
+            'id': model,
+            'name': model,
+            'reasoning': True,
+            'contextWindow': cw,
+            'maxTokens': mt,
+            'input': ['text', 'image'],
+            # Opts Pi in to the two levels beyond high (the rest are built in); they map to effort strings the
+            # endpoints accept.
+            'thinkingLevelMap': dict(PI_THINKING_MAP),
+        }],
+    }}}
+
+
+def write_pi_models(base_url, model, has_key, context_window=None, max_tokens=None, path=None):
+    """Writes Pi's models.json (mode 600) by rename, so a run never reads a half-written file. Concurrent chats
+    (separate processes) each write their own temporary file, and an unchanged file is left alone."""
+    path = path or PI_MODELS_JSON
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+    text = json.dumps(pi_models_config(base_url, model, has_key, context_window, max_tokens))
+    try:
+        with open(path, encoding='utf-8') as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    tmp = f'{path}.{os.getpid()}.new'
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+class Pi(Translator):
+    """`pi --mode rpc`: a long-lived JSONL protocol. A turn is one {"type":"prompt"} command on stdin (kept open);
+    responses and events come on stdout, and the turn finishes with {"type":"agent_settled"} (or, when an extension
+    or input handler consumes the prompt, a prompt response with disposition "handled"; a prompt response failure
+    also ends it). Events are translated as they arrive: assistant text and tool calls from message_end, tool calls
+    from tool_execution_start (deduped by tool call id). An assistant stopReason error is only tentative (Pi may
+    retry, and a later message_end completing normally clears it); agent_settled decides error or success from a
+    remaining tentative error and its aborted flag."""
+
+    @staticmethod
+    def command(session, model, thinking=''):
+        args = ['pi', '--mode', 'rpc', '--provider', PI_PROVIDER_ID]
+        if model:
+            args += ['--model', model]
+        if thinking in PI_THINKING:
+            args += ['--thinking', thinking]
+        if session:
+            args += ['--session-id', session]
+        return args
+
+    prompt_on_stdin = True
+
+    prompt_id = '1'  # the id turn_pi gives its prompt command
+
+    def __init__(self, session):
+        super().__init__(session or new_session_id())
+        self.seen = set()
+        self.tentative_error = None  # an assistant stopReason error, until a later normal message or agent_settled
+        self.aborted = False
+        self.aborted_message = None
+
+    @staticmethod
+    def _args(value):
+        if isinstance(value, dict):
+            return value
+        if isinstance(value, str) and value.strip():
+            try:
+                o = json.loads(value)
+            except ValueError:
+                return {}
+            return o if isinstance(o, dict) else {}
+        return {}
+
+    def _announce(self, cid):
+        """Whether a tool call [cid] is new (a call seen in the assistant message and again at execution is one step)."""
+        if cid and cid in self.seen:
+            return False
+        if cid:
+            self.seen.add(cid)
+        return True
+
+    @staticmethod
+    def _tool(tool, args):
+        path = args.get('path') or args.get('file_path') or ''
+        if tool == 'bash':
+            cmd = args.get('command') or ''
+            return tool_use('Bash', args.get('description') or describe_command(cmd), command=cmd)
+        if tool == 'read':
+            if path.lower().endswith(IMAGE_EXT):
+                return tool_use('Read', 'Looking at the screen', file_path=path)
+            return tool_use('Read', describe_path(path, 'Reading'), file_path=path)
+        if tool == 'write':
+            return tool_use('Write', describe_path(path, 'Writing'), file_path=path)
+        if tool == 'edit':
+            return tool_use('Edit', describe_path(path, 'Editing'), file_path=path)
+        if tool == 'grep':
+            inp = {'pattern': args.get('pattern')} if args.get('pattern') else {}
+            return tool_use('Grep', 'Searching files', **inp)
+        if tool == 'find':
+            inp = {'pattern': args.get('pattern') or args.get('glob') or args.get('name')}
+            return tool_use('Glob', 'Searching files', **{k: v for k, v in inp.items() if v})
+        if tool == 'ls':
+            return tool_use('LS', describe_path(path, 'Listing'), path=path)
+        return tool_use(tool or 'tool', ('Using ' + tool) if tool else 'Using a tool')
+
+    def feed(self, ev):
+        out = []
+        sid = ev.get('sessionId')
+        if sid:
+            out += self._init(sid)
+        t = ev.get('type')
+        if t == 'response':
+            # The prompt command's reply; responses to commands Droid doesn't send are ignored.
+            cmd, ident = ev.get('command'), ev.get('id')
+            if cmd is not None:
+                if cmd != 'prompt':
+                    return out
+            elif ident is not None and str(ident) != self.prompt_id:
+                return out
+            err = ev.get('error')
+            if ev.get('success') is False or err:
+                if isinstance(err, dict):
+                    err = err.get('message') or err.get('error')
+                self.error = str(err) if err else 'The prompt failed'
+                self.tentative_error = None
+                self.done = True
+            else:
+                data = ev.get('data')
+                disposition = data.get('disposition') if isinstance(data, dict) else None
+                if disposition == 'handled':
+                    # An extension or input handler consumed the prompt: no agent turn runs, so no agent_settled comes.
+                    self.tentative_error = None
+                    self.aborted = False
+                    self.done = True
+                # 'started' and 'queued' both mean Pi will run it and agent_settled will end the turn.
+        elif t == 'message_end':
+            msg = ev.get('message') or {}
+            if isinstance(msg, dict) and msg.get('role') == 'assistant':
+                for block in msg.get('content') or []:
+                    if not isinstance(block, dict):
+                        continue
+                    kind = block.get('type')
+                    if kind == 'text':
+                        text = block.get('text') or ''
+                        if text.strip():
+                            self.last_text = text
+                            out.append(text_event(text))
+                    elif kind == 'toolCall':
+                        if self._announce(block.get('id')):
+                            out.append(self._tool(block.get('name') or '', self._args(block.get('arguments'))))
+                stop = msg.get('stopReason')
+                if stop == 'error':
+                    # Tentative: Pi may retry (auto_retry_start/end), so the turn is not over until agent_settled.
+                    self.tentative_error = msg.get('errorMessage') or 'The turn failed'
+                elif stop == 'aborted':
+                    self.aborted = True
+                    self.aborted_message = msg.get('errorMessage') or None
+                else:
+                    # A later assistant message completed normally (stop, toolUse, ...): an earlier retryable
+                    # error did not end the turn.
+                    self.tentative_error = None
+                    self.aborted = False
+                    self.aborted_message = None
+        elif t == 'tool_execution_start':
+            if self._announce(ev.get('toolCallId')):
+                out.append(self._tool(ev.get('toolName') or '', self._args(ev.get('args'))))
+        elif t == 'agent_settled':
+            self.done = True
+            if ev.get('aborted') is True or self.aborted:
+                self.error = self.tentative_error or self.aborted_message or 'The turn was aborted'
+            elif self.tentative_error:
+                self.error = self.tentative_error
+            self.tentative_error = None
+            self.aborted = False
+            self.aborted_message = None
+        return out
+
+    def end(self, code, stderr_tail):
+        # A turn without agent_settled (the process died, or was killed for stalling) did not finish.
+        if self.error is None and not self.done:
+            lines = [l for l in stderr_tail.strip().splitlines() if l.strip()]
+            self.error = lines[-1] if lines else (f'Pi exited with code {code}' if code else 'Pi ended before the turn finished')
+        if self.error is None and self.done:
+            code = 0  # the turn settled; a nonzero exit from our shutdown kill isn't the turn's failure
+        return super().end(code, stderr_tail)
+
+
+ENGINES = {'codex': Codex, 'opencode': OpenCode, 'pi': Pi}
 
 
 def message_text(line):
@@ -426,16 +693,21 @@ class Runner:
         self.reasoning = reasoning
         self.child = None
 
-    def kill_child(self):
+    def _kill_pg(self, sig=signal.SIGTERM):
         c = self.child
         if c and c.poll() is None:
             try:
-                os.killpg(c.pid, signal.SIGTERM)
-            except OSError:
+                os.killpg(c.pid, sig)
+            except (OSError, AttributeError):
                 pass
+
+    def kill_child(self):
+        self._kill_pg()
 
     def turn(self, prompt, more):
         """Runs one turn and emits its result."""
+        if self.engine == 'pi':
+            return self.turn_pi(prompt)
         tr = self.cls(self.session)
         for ev in tr.start():
             emit(ev)
@@ -492,6 +764,137 @@ class Runner:
         self.session = tr.session or self.session
         res = tr.end(code, '\n'.join(tail.copy()))
         emit(res)
+
+    def turn_pi(self, prompt):
+        """One Pi turn over RPC: the prompt command is written as JSONL on stdin (kept open until agent_settled),
+        events are read from stdout until the turn settles (or Pi stalls), then stdin is closed and Pi is waited for
+        (killed if it lingers)."""
+        try:
+            provider = read_provider()
+        except ValueError:
+            provider = None
+        model = self.model or (provider[1] if provider else None)
+        if provider is None or not model:
+            emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': 'Set up a custom provider in Setup'})
+            return
+        base_url, _provider_model, _wire_api, key = provider
+        context_window, max_tokens = provider_limits()
+        # Pi's --session-id takes letters, numbers, '.', '_' and '-', starting and ending with a letter or number;
+        # Droid's check for a chat's stored id is the same.
+        session = self.session if self.session and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9._-]{6,78})[A-Za-z0-9]', self.session) else new_session_id()
+        tr = Pi(session)
+        try:
+            write_pi_models(base_url, model, bool(key), context_window, max_tokens)
+        except OSError as e:
+            emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': f'Could not write Pi settings: {e}'})
+            return
+        for ev in tr.start():
+            emit(ev)
+        cmd = Pi.command(session, model, self.reasoning)
+        env = dict(os.environ)
+        env['PI_CODING_AGENT_DIR'] = PI_AGENT_DIR
+        env['PI_OFFLINE'] = '1'
+        if key:
+            env['DROID_PROVIDER_API_KEY'] = key
+        else:
+            env.pop('DROID_PROVIDER_API_KEY', None)
+        try:
+            self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          env=env, start_new_session=True)
+        except (OSError, ValueError) as e:
+            emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': f'Could not start {cmd[0]}: {e}'})
+            return
+        tail = collections.deque(maxlen=20)
+
+        def read_stderr():
+            try:
+                for raw in self.child.stderr:
+                    line = raw.decode('utf-8', 'replace').rstrip('\r\n')
+                    if line:
+                        tail.append(line)
+            except (OSError, ValueError):
+                pass
+
+        reader = threading.Thread(target=read_stderr, daemon=True)
+        reader.start()
+        last = [time.monotonic()]
+        finished = threading.Event()
+
+        def watch():
+            # Pi's stdout is quiet while it thinks or runs a tool; this long without a line, it is stuck.
+            while not finished.wait(1):
+                if time.monotonic() - last[0] >= PI_STALL_SECONDS:
+                    tr.error = 'Pi stopped answering'
+                    self._kill_pg()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            self.child.stdin.write((json.dumps({'id': '1', 'type': 'prompt', 'message': prompt}, ensure_ascii=False) + '\n').encode('utf-8'))
+            self.child.stdin.flush()
+        except (OSError, ValueError):
+            pass
+        def drain_stdout(stream):
+            # Pi's RPC docs require keeping stdout drained: a client that stops reading can stall the process on a full pipe.
+            try:
+                for _ in stream:
+                    pass
+            except (OSError, ValueError):
+                pass
+
+        closed_stdin = False
+        drain = None
+        try:
+            # Binary stdout is split on LF only: JSON lines (a lone CR is data, not a line break).
+            for raw in self.child.stdout:
+                last[0] = time.monotonic()
+                line = raw.decode('utf-8', 'replace').rstrip('\n')
+                if not line.strip():
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(ev, dict):
+                    for out in tr.feed(ev):
+                        emit(out)
+                    if tr.done:
+                        # Close stdin (asking Pi to exit) and keep draining stdout until EOF while it does.
+                        finished.set()
+                        try:
+                            self.child.stdin.close()
+                        except (OSError, ValueError):
+                            pass
+                        closed_stdin = True
+                        drain = threading.Thread(target=drain_stdout, args=(self.child.stdout,), daemon=True)
+                        drain.start()
+                        break
+        except (OSError, ValueError):
+            pass
+        finished.set()
+        if not closed_stdin:
+            try:
+                self.child.stdin.close()  # orderly shutdown: closing stdin asks Pi to exit
+            except (OSError, ValueError):
+                pass
+        try:
+            code = self.child.wait(timeout=PI_EXIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            self._kill_pg()
+            try:
+                code = self.child.wait(timeout=PI_KILL_SECONDS)
+            except subprocess.TimeoutExpired:
+                self._kill_pg(signal.SIGKILL)
+                code = self.child.wait()
+        if drain is not None:
+            drain.join(PI_KILL_SECONDS)
+        try:
+            self.child.stdout.close()
+        except (OSError, ValueError):
+            pass
+        reader.join(5)
+        self.session = tr.session or session
+        emit(tr.end(code, '\n'.join(tail.copy())))
 
     def run(self, inbox):
         msg = inbox.take()
