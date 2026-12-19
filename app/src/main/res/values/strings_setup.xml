@@ -430,7 +430,7 @@
     <!-- Setup error when a provider's /models returned an empty list. -->
     <string name="setup_err_models_empty" tools:ignore="MissingTranslation">The provider listed no models</string>
     <!-- Setup error when a provider's /models reply is too large to read. -->
-    <string name="setup_err_models_too_large" tools:ignore="MissingTranslation">The provider's model list is too large</string>
+    <string name="setup_err_models_too_large" tools:ignore="MissingTranslation">The provider\'s model list is too large</string>
     <!-- Shown as Codex's status when a custom provider is saved. %1$s: its model. -->
     <string name="setup_engine_custom_provider" tools:ignore="MissingTranslation">Custom provider: %1$s</string>
     <!-- Shown as Codex's status when a custom provider is saved without a model name. -->
