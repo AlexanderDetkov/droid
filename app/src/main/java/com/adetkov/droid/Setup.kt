@@ -313,9 +313,10 @@ class Setup(private val app: DroidApp) {
     }
 
     /**
-     * Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB).
-     * With Pi picked for new chats, the first install skips Claude Code (DROID_SKIP_CLAUDE=1): a smaller, faster light
-     * install. Later updates, and [installClaude] (Setup's explicit Install for Claude), install and update it too.
+     * Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and, unless skipped,
+     * Claude Code (~250 MB). With Pi picked for new chats, the first install skips Claude Code (DROID_SKIP_CLAUDE=1):
+     * a smaller, faster light install. Later updates only update Claude Code when it is already installed; installing
+     * it fresh is [installClaude] (the explicit Install action for Claude).
      */
     fun install(installClaude: Boolean = false) = step(R.string.setup_busy_checking) {
         val h = host
@@ -327,7 +328,10 @@ class Setup(private val app: DroidApp) {
         val src = unpackAssets()
         File(src, "resolv.conf").apply { writeText(resolvConf(networkDns(app), readText())) }
         val s = state.value
-        val skipClaude = if (!installClaude && app.prefs.engine.value == Engine.PI && !s.installed && !s.claudeInstalled) "DROID_SKIP_CLAUDE=1 " else ""
+        // Step 2's Install/Update installs/updates the Linux and the engines already there; Claude Code is only
+        // downloaded when the owner asks for it (installClaude, e.g. Step 3 or first run with Claude picked) or when
+        // it is already installed (then it is updated like before). A light Pi install doesn't pull Claude in later.
+        val skipClaude = if (!installClaude && !s.claudeInstalled) "DROID_SKIP_CLAUDE=1 " else ""
         try {
             val r = run("${skipClaude}sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
                 if (line.startsWith("step: ")) busy(installStep(line.removePrefix("step: ")))
@@ -442,9 +446,9 @@ class Setup(private val app: DroidApp) {
         return ProviderModels.fetch(url, providerFetchKey(host, key, keepSavedKey))
     }
 
-    /** Removes the custom provider saved for Codex and Pi (its files and the app's record of it), back to Codex's own sign-in. */
+    /** Removes the custom provider saved for Codex and Pi (its snapshots, key and the app's record), back to Codex's own sign-in. */
     fun clearCustomProvider() = step(R.string.setup_busy_saving_key) {
-        val r = run("${host.base}/enter.sh rm -f /root/.droid/provider.json /root/.droid/provider.key")
+        val r = run("${host.base}/enter.sh rm -rf /root/.droid/provider.current /root/.droid/providers /root/.droid/provider.json /root/.droid/provider.key")
         if (r.code != 0) throw IOException(str(R.string.setup_err_key_not_saved))
         app.prefs.clearProvider()
         app.runner.dropWarm()
@@ -734,21 +738,40 @@ class Setup(private val app: DroidApp) {
     /** What a full check found of the engines besides Claude, and whether the custom provider file is surely gone. */
     private class EngineCheck(val statuses: Map<Engine, EngineStatus>, val providerAbsent: Boolean = false)
 
+    /**
+     * The custom provider settings JSON as the Linux has it: the active versioned snapshot (`provider.current` names
+     * `providers/<generation>/provider.json`) or the legacy single `provider.json`; null when neither reads.
+     */
+    private fun readProviderJson(): String? {
+        val root = host.rootfs
+        val gen = probe("cat $root/root/.droid/provider.current 2>/dev/null").let { r ->
+            if (r.code == 0) r.out.trim().takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,80}")) } else null
+        }
+        if (gen != null) {
+            val snap = probe("cat $root/root/.droid/providers/$gen/provider.json 2>/dev/null")
+            if (snap.code == 0) return snap.out
+        }
+        val legacy = probe("cat $root/root/.droid/provider.json 2>/dev/null")
+        return if (legacy.code == 0) legacy.out else null
+    }
+
     private fun checkEngines(installed: Boolean): EngineCheck {
         if (!installed) return EngineCheck(emptyMap())
         val bin = "${host.rootfs}/root/.local/bin"
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
         // A custom provider needs no sign-in: its settings are what Codex and Pi run with (see droid-engine).
-        val pj = probe("cat ${host.rootfs}/root/.droid/provider.json 2>/dev/null")
-        val provider = pj.takeIf { it.code == 0 }?.let { p -> runCatching { JSONObject(p.out) }.getOrNull() }
-            ?.takeIf(::isCustomProvider)
+        val pj = readProviderJson()
+        val provider = pj?.let { p -> runCatching { JSONObject(p) }.getOrNull() }?.takeIf(::isCustomProvider)
         // Only a file that is surely gone ends the app's record of a provider: a failed or malformed read keeps it.
-        val providerAbsent = provider == null && probe("test -e ${host.rootfs}/root/.droid/provider.json").code == 1
+        val providerAbsent = provider == null &&
+            probe("test -e ${host.rootfs}/root/.droid/provider.current -o -e ${host.rootfs}/root/.droid/provider.json").code == 1
         for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
             0 -> out[e] = when (e) {
-                Engine.CODEX -> if (provider != null) EngineStatus(true, true, provider = providerModel(provider))
+                Engine.CODEX -> if (provider != null && providerWire(provider) == WIRE_RESPONSES) EngineStatus(true, true, provider = providerModel(provider))
                 else {
+                    // Current Codex CLIs take custom providers only through the Responses API; a Chat Completions
+                    // provider is Pi-only, so Codex keeps its native sign-in state and launch path.
                     val r = probe("${host.base}/enter.sh codex login status")
                     val ok = r.code == 0
                     // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
@@ -1079,17 +1102,25 @@ internal fun localHost(host: String): Boolean {
 /** A model a custom provider listed by its GET /models: its [id] and its limits, when the provider says. */
 data class FetchedModel(val id: String, val contextWindow: Int? = null, val maxTokens: Int? = null)
 
+/** Shell (in Droid's Linux) printing the active custom provider snapshot's saved API key, if there is one. */
+private const val PROVIDER_KEY_SH =
+    "d=/root/.droid; p=\$(cat \"\$d/provider.current\" 2>/dev/null); " +
+    "case \"\$p\" in *[!A-Za-z0-9._-]* ) p= ;; esac; " +
+    "if [ -n \"\$p\" ] && [ -f \"\$d/providers/\$p/provider.json\" ]; then " +
+    "[ -s \"\$d/providers/\$p/provider.key\" ] && cat \"\$d/providers/\$p/provider.key\"; " +
+    "elif [ -s \"\$d/provider.key\" ]; then cat \"\$d/provider.key\"; fi"
+
 /**
  * The API key a provider model-list fetch uses: the typed [key] when non-blank, or, when it is blank and
- * [keepSavedKey] is set (editing a saved provider with the key field left blank), the key saved in
- * /root/.droid/provider.key, read through [host]. Empty when there is none or the read fails. The key stays out of the
- * app's prefs and logs.
+ * [keepSavedKey] is set (editing a saved provider at the same origin with the key field left blank), the key saved in
+ * the active provider snapshot's provider.key (or the legacy file), read through [host]. Empty when there is none or
+ * the read fails. The key stays out of the app's prefs and logs.
  */
 internal fun providerFetchKey(host: Host, key: String, keepSavedKey: Boolean): String {
     val typed = key.trim()
     if (typed.isNotEmpty() || !keepSavedKey) return typed
     return try {
-        val p = host.exec("${host.base}/enter.sh cat /root/.droid/provider.key")
+        val p = host.exec("${host.base}/enter.sh sh -c " + shellQuote(PROVIDER_KEY_SH))
         try {
             val text = p.inputStream.bufferedReader().use { it.readText() }
             if (p.waitFor() == 0) text.trim() else ""
@@ -1328,6 +1359,10 @@ internal fun isCustomProvider(o: JSONObject?): Boolean {
     return modelName.isNotEmpty() || (models != null && models.length() > 0)
 }
 
+/** The custom provider's API type as droid-engine reads it: "chat" (default) or "responses". */
+internal fun providerWire(o: JSONObject): String =
+    ((o.opt("wire_api") as? String)?.trim()?.lowercase().orEmpty()).ifEmpty { WIRE_CHAT }
+
 /** The custom provider's default model name, as droid-engine reads it ("" if none; falls back to the models list). */
 internal fun providerModel(o: JSONObject): String {
     val m = (o.opt("model") as? String)?.trim().orEmpty()
@@ -1357,6 +1392,8 @@ data class ProviderConfig(
     val thinkingLevels: List<String> = THINKING_LEVELS,
     /** When [key] is blank, leave a saved key as it is instead of removing it (editing a saved provider). */
     val keepKey: Boolean = false,
+    /** The saved provider's base URL before this edit: a blank key is reused only while the origin stays the same. */
+    val savedUrl: String = "",
 )
 
 /**
@@ -1385,7 +1422,10 @@ internal fun providerSettings(c: ProviderConfig): ProviderConfig {
             c.reasoning, levels,
         )
     }.distinctBy { it.id }
-    return ProviderConfig(url, m, c.key.trim(), wire, listOf(selected) + others, cw, mt, c.reasoning, levels, keepKey = c.keepKey && c.key.isBlank())
+    // A saved key belongs to the saved provider's origin: keep it on same-origin edits only, never for a new address.
+    val sameOrigin = c.savedUrl.isNotBlank() && ProviderModels.sameOrigin(c.savedUrl, url)
+    return ProviderConfig(url, m, c.key.trim(), wire, listOf(selected) + others, cw, mt, c.reasoning, levels,
+        keepKey = c.keepKey && c.key.isBlank() && sameOrigin, savedUrl = c.savedUrl)
 }
 
 /** The JSON the SAVE_PROVIDER helper reads on stdin; the key travels here separately and is never put into provider.json. */
@@ -1408,33 +1448,53 @@ internal fun providerPayload(conf: ProviderConfig): String = JSONObject()
     .toString()
 
 /**
- * Saves the custom provider: JSON on stdin ({base_url, model, wire_api, key, keep_key, models}). provider.json gets the
- * full settings (base_url, model, wire_api, models), never the key; provider.key is written separately, both mode 600
- * and atomically. A blank key keeps provider.key when keep_key is true (editing without retyping the key) and removes
- * it otherwise.
+ * Saves the custom provider: JSON on stdin ({base_url, model, wire_api, key, keep_key, models}). One immutable
+ * snapshot under `/root/.droid/providers/<id>/` gets provider.json (base_url, model, wire_api, models; never the key)
+ * and, when there is a key, provider.key (both mode 600), then `/root/.droid/provider.current` is replaced atomically to
+ * point at it; readers resolve the pointer and both files of one snapshot are consistent. A blank key keeps the saved
+ * key when keep_key is true (same-origin edit) and removes it otherwise. Legacy files are migrated and removed on save.
  */
 private val SAVE_PROVIDER = """
-import json, os, sys
+import json, os, shutil, sys, uuid
 d = json.load(sys.stdin)
 base = '/root/.droid'
 os.makedirs(base, mode=0o700, exist_ok=True)
-def write(name, text):
-    p = os.path.join(base, name)
-    fd = os.open(p + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+pointer = os.path.join(base, 'provider.current')
+legacy_json = os.path.join(base, 'provider.json')
+legacy_key = os.path.join(base, 'provider.key')
+providers = os.path.join(base, 'providers')
+def current_paths():
+    try:
+        with open(pointer) as f:
+            gen = f.read().strip()
+    except OSError:
+        gen = ''
+    if gen and all(c.isalnum() or c in '._-' for c in gen):
+        j = os.path.join(providers, gen, 'provider.json')
+        if os.path.isfile(j):
+            return j, os.path.join(providers, gen, 'provider.key')
+    return legacy_json, legacy_key
+def read_json(path):
+    try:
+        with open(path) as f:
+            o = json.load(f)
+        return o if isinstance(o, dict) else {}
+    except Exception:
+        return {}
+def read_key(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+def write_file(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, 'w') as f:
         f.write(text)
-    os.replace(p + '.new', p)
-p = os.path.join(base, 'provider.json')
-old = {}
-if os.path.exists(p):
-    try:
-        with open(p) as f:
-            old = json.load(f)
-        if not isinstance(old, dict):
-            old = {}
-    except Exception:
-        old = {}
+cur_json, cur_key = current_paths()
+old = read_json(cur_json)
+old_key = read_key(cur_key)
 conf = {k: v for k, v in old.items() if k not in ('key', 'models')}
 models = d.get('models')
 if isinstance(models, list) and models:
@@ -1445,12 +1505,30 @@ conf['base_url'] = d['base_url']
 conf['model'] = d['model']
 conf['wire_api'] = d.get('wire_api') or 'chat'
 conf.pop('key', None)
-write('provider.json', json.dumps(conf))
+os.makedirs(providers, mode=0o700, exist_ok=True)
+gen = uuid.uuid4().hex
+gen_dir = os.path.join(providers, gen)
+os.makedirs(gen_dir, mode=0o700)
+write_file(os.path.join(gen_dir, 'provider.json'), json.dumps(conf))
 key = (d.get('key') or '').strip()
+if not key and d.get('keep_key'):
+    key = old_key
 if key:
-    write('provider.key', key + '\n')
-elif not d.get('keep_key') and os.path.exists(os.path.join(base, 'provider.key')):
-    os.remove(os.path.join(base, 'provider.key'))
+    write_file(os.path.join(gen_dir, 'provider.key'), key + '\n')
+tmp_pointer = pointer + '.new'
+write_file(tmp_pointer, gen + '\n')
+os.replace(tmp_pointer, pointer)
+for p in (legacy_json, legacy_key):
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+for name in os.listdir(providers):
+    if name != gen:
+        try:
+            shutil.rmtree(os.path.join(providers, name))
+        except OSError:
+            pass
 """.trimIndent().replace("'", "\"")
 
 /** Saves one API key into OpenCode's auth.json (mode 600): argv[1] is the provider, the key comes on stdin. */

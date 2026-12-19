@@ -2,8 +2,6 @@ Droid runs an AI agent on your phone: Claude Code, Codex, OpenCode or Pi. It's f
 
 > **Fork notice:** This is an independent custom build by deutche042-ctrl of the original Droid by AlexanderDetkov, distributed under the same GNU General Public License 3.0, which is preserved. Source, releases and issues for this build: https://github.com/deutche042-ctrl/droid-android11 (upstream original: https://github.com/AlexanderDetkov/droid).
 
-Source, releases and issues: https://github.com/deutche042-ctrl/droid-android11
-
 ## Built into Droid
 
 - **sherpa-onnx** (Apache-2.0), with **ONNX Runtime** (MIT, with its third-party notices): on-device speech. https://github.com/k2-fsa/sherpa-onnx

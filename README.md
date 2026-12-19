@@ -96,10 +96,12 @@ On Setup's first screen choose **Pi**, then fill in **Connect your model**:
 
 - **Base URL:** your provider's OpenAI-compatible API root, e.g. `https://api.openai.com/v1` (https anywhere; plain
   http only for localhost or a private-network address).
-- **API key:** optional for local or keyless endpoints. It is stored on the phone only in Droid's Linux
-  (`/root/.droid/provider.key`, mode 600); the base URL, model, API type and models are in `/root/.droid/provider.json`
-  (mode 600), never the key. When editing a saved provider, leave the key blank to keep the saved key (or use
-  **Remove saved key** to delete it).
+- **API key:** optional for local or keyless endpoints. Settings and the key are saved together as one immutable
+  snapshot under `/root/.droid/providers/<id>/` (mode 600; the key is only in `provider.key`, never in
+  `provider.json`), and `/root/.droid/provider.current` atomically points at the active snapshot, so a chat never sees
+  a new URL with an old key. When editing a saved provider at the same address, leave the key blank to keep the saved
+  key (or use **Remove saved key** to delete it); changing the address requires a new key, since a saved key is never
+  sent to a different origin.
 - **Fetch models / model:** **Fetch models** lists the model ids the endpoint serves (from `/models`); pick one or type
   it. The chosen model is saved as the default model for Pi and can be changed later in Settings.
 - **Context window and max tokens:** set how large a context the model has and how much output it may request;
@@ -110,9 +112,9 @@ On Setup's first screen choose **Pi**, then fill in **Connect your model**:
   reasoning level (Default, Minimal, Low, Medium, High, Extra high). Pi sends Off as `none` (not `off`) and Extra high
   and Max as they are; whether a custom endpoint accepts them depends on the model.
 - **API type:** the provider form's selector picks **Chat Completions** (`openai-completions`, the default) or the
-  **Responses API** (`openai-responses`) for Pi; the same `wire_api` (`chat` or `responses`) is passed to Codex. Codex
-  on new versions requires an endpoint that implements the Responses API; if your provider only supports Chat
-  Completions, use Pi with Chat Completions selected.
+  **Responses API** (`openai-responses`) for Pi; the same `wire_api` (`chat` or `responses`) is passed to Codex. Current
+  Codex CLIs only accept a custom provider over the Responses API: with **Chat Completions** selected, Codex stays on
+  its own sign-in path and only Pi uses the custom provider; choose **Responses API** if you want both.
 
 <details>
 <summary>About release signing</summary>
@@ -155,15 +157,20 @@ inside, from its hidden screen to its voice models: [docs/how-it-works.md](docs/
 
 [`.github/workflows/build.yml`](.github/workflows/build.yml) (**Build & Release**) does all CI and releases:
 
-- **Every push to `main`:** runs `./gradlew -PdroidVersionName="$VNAME" -PdroidVersionCode="$VCODE"
-  testDebugUnitTest lintDebug assembleRelease` with `VNAME="<base>.<run number>"` and `VCODE=100+<run number>`, signs
-  with the repository keystore secrets, collects `droid-arm64.apk`, `droid-x86_64.apk` and `proot-source.tar.gz`
-  (the exact proot and talloc sources), uploads them as the `droid-release-apk` artifact, and publishes GitHub Release
-  `v<base>.<run number>` (e.g. `v0.12.0.42`) with all of them attached.
+- **Every pull request:** an unsigned, read-only `pr-check` job runs `testDebugUnitTest`, `lintDebug` and `assembleDebug`
+  without any signing secrets.
+- **Every push to `main`:** runs `testDebugUnitTest` and `lintDebug` first with no signing credentials present, then
+  decodes the keystore and runs `assembulateRelease` (fix: `assembleRelease`) with
+  `VNAME="<base>.<run number>"` and `VCODE=100+<run number>`, collects `droid-arm64.apk`, `droid-x86_64.apk` and
+  `proot-source.tar.gz` (the exact proot and talloc sources), uploads them as the `droid-release-apk` artifact, and
+  publishes GitHub Release `v<base>.<run number>` (e.g. `v0.12.0.42`) with all of them attached. The signing files are
+  removed from the workspace before the proot packaging step.
 - **Daily upstream sync and manual runs (`schedule` at 02:15 UTC, `workflow_dispatch`):** a `sync` job fetches
   `AlexanderDetkov/droid` `main` as `upstream`. If upstream has new commits it merges them; a clean merge is pushed to
-  `main` and built and released in the same run. On conflicts it aborts the merge and opens (or reuses) an open issue
-  titled **Upstream sync needs manual resolution** listing the conflicting files and upstream commit.
+  `main` and built and released in the same run. On conflicts it aborts the merge, and it also refuses to auto-merge
+  upstream changes to build/packaging files that CI runs with the signing keystore present (`.github/workflows/`,
+  Gradle files and wrapper, `app/src/main/cpp`, `app/src/main/jniLibs`, `tools/proot`); either way it opens (or reuses)
+  an open issue titled **Upstream sync needs manual resolution** listing the files and upstream commit.
 - **Stable signing:** the APKs are signed with `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`;
   if any secret is missing the workflow fails instead of publishing unsigned APKs. Every release uses the same key so
   updates install over each other.

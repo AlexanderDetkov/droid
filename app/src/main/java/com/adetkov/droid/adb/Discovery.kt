@@ -277,6 +277,11 @@ class Discovery(ctx: Context, private val type: String, private val onLost: () -
         try {
             nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
             Log.i(TAG, "discovery of $type started")
+        } catch (e: IllegalArgumentException) {
+            // NsdManager refuses a type whose previous listener is still stopping (and some builds throw instead of
+            // reporting through onStartDiscoveryFailed): retry on the scheduler's thread rather than failing the caller.
+            Log.w(TAG, "discovery of $type could not start yet: $e")
+            retryDiscovery()
         } catch (e: Exception) {
             stopped = true
             releaseMulticastLock()

@@ -3,11 +3,30 @@ name: Build & Release
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
     - cron: '15 2 * * *'
   workflow_dispatch:
 
 jobs:
+  pr-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test, lint and build (unsigned, pull requests)
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+
   sync:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -16,6 +35,7 @@ jobs:
       issues: write
     outputs:
       run_build: ${{ steps.sync.outputs.run_build }}
+      sha: ${{ steps.sync.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +53,8 @@ jobs:
         run: |
           set -u
           run_build=false
-          emit() { echo "run_build=$run_build" >> "$GITHUB_OUTPUT"; }
+          sha=""
+          emit() { echo "run_build=$run_build" >> "$GITHUB_OUTPUT"; echo "sha=$sha" >> "$GITHUB_OUTPUT"; }
 
           git remote add upstream https://github.com/AlexanderDetkov/droid.git
           if ! git fetch upstream main; then
@@ -53,17 +74,19 @@ jobs:
 
           upstream_sha=$(git rev-parse --short upstream/main)
           upstream_full=$(git rev-parse upstream/main)
-          # A GITHUB_TOKEN push can't change .github/workflows/* (the workflows permission isn't grantable to it):
-          # such upstream changes are reported for manual resolution instead of auto-merged. Diff only the commits
-          # upstream added since the merge base, so this fork's own workflow differences don't count.
-          workflow_changes=$(git diff --name-only HEAD...upstream/main -- .github/workflows)
-          if [ -z "$workflow_changes" ]; then
+          # Files that CI executes or ships with the signing secrets present are never auto-merged from upstream:
+          # workflow files can't be pushed by GITHUB_TOKEN anyway, and Gradle/native/proot/tool scripts run with the
+          # decoded keystore and keystore.properties in the workspace, so an upstream change there needs a human's
+          # eyes. Diff only the commits upstream added since the merge base, so this fork's own differences don't count.
+          guarded_changes=$(git diff --name-only HEAD...upstream/main -- .github/workflows build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle app/build.gradle.kts app/proguard-rules.pro app/src/main/cpp app/src/main/jniLibs tools/proot)
+          if [ -z "$guarded_changes" ]; then
             if git merge --no-edit upstream/main; then
               if ! git push origin HEAD:main; then
                 echo "::error::Merged upstream $upstream_sha but could not push to main."
                 emit
                 exit 1
               fi
+              sha=$(git rev-parse HEAD)
               run_build=true
               emit
               exit 0
@@ -75,11 +98,11 @@ jobs:
             reason="could not merge upstream/main (commit $upstream_sha, https://github.com/AlexanderDetkov/droid/commit/$upstream_full) into main"
             files_label="Conflicting files:"
           else
-            conflicts="$workflow_changes"
-            echo "Upstream changes workflow files; not auto-merging:"
+            conflicts="$guarded_changes"
+            echo "Upstream changes build/packaging files; not auto-merging:"
             printf '%s\n' "$conflicts"
-            reason="upstream (commit $upstream_sha, https://github.com/AlexanderDetkov/droid/commit/$upstream_full) changes GitHub Actions workflow files, which the built-in token cannot push to main"
-            files_label="Workflow files changed:"
+            reason="upstream (commit $upstream_sha, https://github.com/AlexanderDetkov/droid/commit/$upstream_full) changes GitHub Actions, Gradle, native or proot build/packaging files, which are not auto-merged because CI runs them with the signing keystore present"
+            files_label="Build/packaging files changed:"
           fi
 
           title="Upstream sync needs manual resolution"
@@ -104,7 +127,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          # On schedule/dispatch build exactly the commit the sync job pushed (not whatever main is by checkout time).
+          ref: ${{ github.event_name == 'push' && github.sha || needs.sync.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -130,6 +155,11 @@ jobs:
           echo "Release version: v$VNAME (versionCode $VCODE)"
           echo "vname=$VNAME" >> "$GITHUB_OUTPUT"
           echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+      - name: Test and lint (unsigned, no signing credentials present)
+        env:
+          VNAME: ${{ steps.version.outputs.vname }}
+          VCODE: ${{ steps.version.outputs.vcode }}
+        run: ./gradlew -PdroidVersionName="$VNAME" -PdroidVersionCode="$VCODE" testDebugUnitTest lintDebug
       - name: Configure signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -179,11 +209,11 @@ jobs:
               for key, value in fields:
                   f.write(key + '=' + esc(value) + '\n')
           PY
-      - name: Test, lint and build signed release
+      - name: Build signed release (no tests run with signing files present)
         env:
           VNAME: ${{ steps.version.outputs.vname }}
           VCODE: ${{ steps.version.outputs.vcode }}
-        run: ./gradlew -PdroidVersionName="$VNAME" -PdroidVersionCode="$VCODE" testDebugUnitTest lintDebug assembleRelease
+        run: ./gradlew -PdroidVersionName="$VNAME" -PdroidVersionCode="$VCODE" assembleRelease
       - name: Collect release APKs
         run: |
           set -euo pipefail
@@ -191,6 +221,8 @@ jobs:
           cp app/build/outputs/apk/release/app-arm64-v8a-release*.apk out/droid-arm64.apk
           cp app/build/outputs/apk/release/app-x86_64-release*.apk out/droid-x86_64.apk
           ls -lh out
+      - name: Remove signing files from the workspace
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
       - name: Pack proot and talloc sources
         run: tools/proot/build.sh --source out/proot-source.tar.gz
       - uses: actions/upload-artifact@v4

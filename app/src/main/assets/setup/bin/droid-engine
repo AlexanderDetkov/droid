@@ -20,6 +20,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -33,8 +34,12 @@ IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
 
 # Setup's custom OpenAI-compatible provider for Codex and Pi: its settings and optional key, and the provider ids.
 CODEX_PROVIDER_ID = 'droid_custom'
+# Legacy single-file provider paths (older installs / tests) and the versioned snapshot Setup publishes atomically:
+# /root/.droid/provider.current names the active generation under /root/.droid/providers/<generation>/.
 PROVIDER_JSON = '/root/.droid/provider.json'
 PROVIDER_KEY = '/root/.droid/provider.key'
+PROVIDER_POINTER = '/root/.droid/provider.current'
+PROVIDERS_DIR = '/root/.droid/providers'
 CODEX_REASONING = ('minimal', 'low', 'medium', 'high', 'xhigh')
 WIRE_APIS = ('chat', 'responses')
 THINKING_LEVELS = ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
@@ -48,8 +53,8 @@ MAX_MAX_TOKENS = 1_000_000
 
 # Pi (earendil-works/pi-coding-agent): its agent dir as Droid gives it (models.json, AGENTS.md, sessions/), and the
 # custom provider entry written to models.json from /root/.droid/provider.json on each turn.
-PI_AGENT_DIR = '/root/.droid/pi'
-PI_MODELS_JSON = '/root/.droid/pi/models.json'
+PI_AGENT_DIR = '/root/.droid/pi'          # AGENTS.md (phone-agent) and the shared sessions/ dir
+PI_MODELS_JSON = '/root/.droid/pi/models.json'  # default path of write_pi_models (each turn uses its own run dir)
 PI_PROVIDER_ID = 'droid-custom'
 PI_THINKING = THINKING_LEVELS
 PI_STALL_SECONDS = 300   # no stdout line from Pi for this long: the turn is stuck, so kill it and report an error
@@ -108,6 +113,23 @@ def valid_provider_url(url):
     return p.scheme.lower() == 'https' or local_host(host)
 
 
+def _provider_paths():
+    """The active provider settings files: the versioned snapshot Setup points at (provider.current names
+    providers/<id>/, whose provider.json and provider.key are immutable and belong to that one save), or the legacy
+    single files when no snapshot is published (older installs and tests)."""
+    try:
+        with open(PROVIDER_POINTER, encoding='utf-8') as f:
+            gen = f.read().strip()
+    except OSError:
+        gen = ''
+    if gen and re.fullmatch(r'[A-Za-z0-9._-]{1,80}', gen):
+        d = os.path.join(PROVIDERS_DIR, gen)
+        j = os.path.join(d, 'provider.json')
+        if os.path.isfile(j):
+            return j, os.path.join(d, 'provider.key')
+    return PROVIDER_JSON, PROVIDER_KEY
+
+
 def read_provider():
     """Setup's custom OpenAI-compatible provider as a dict, or None when none is set:
     {base_url, model, wire_api, key, models: [{id, context_window, max_tokens, reasoning, thinking_levels}],
@@ -116,8 +138,9 @@ def read_provider():
     true, all levels); [legacy] is true for it. A missing top-level model defaults to the first models[].id. wire_api
     defaults to 'chat'. The key is read from provider.key only (never from provider.json). A malformed or invalid
     settings file raises ValueError."""
+    json_path, key_path = _provider_paths()
     try:
-        with open(PROVIDER_JSON, encoding='utf-8') as f:
+        with open(json_path, encoding='utf-8') as f:
             conf = json.load(f)
     except OSError:
         return None
@@ -180,7 +203,7 @@ def read_provider():
     if not model and models:
         model = models[0]['id']
     try:
-        with open(PROVIDER_KEY, encoding='utf-8') as f:
+        with open(key_path, encoding='utf-8') as f:
             key = f.read().strip()
     except OSError:
         key = ''
@@ -193,7 +216,7 @@ def provider_limits():
     may be context_window/max_tokens or the camelCase contextWindow/maxTokens. Missing, non-integer or unrealistically
     large values are ignored."""
     try:
-        with open(PROVIDER_JSON, encoding='utf-8') as f:
+        with open(_provider_paths()[0], encoding='utf-8') as f:
             conf = json.load(f)
     except (OSError, ValueError):
         return None, None
@@ -207,10 +230,12 @@ def codex_provider(selected=None):
     """Setup's custom OpenAI-compatible provider for Codex, as Codex's -c arguments and env: (model, args, env).
     [selected] is the model a run asked for (--model), or else the provider's default model is used. The matching
     model's context_window goes as model_context_window (falling back to provider.json's top-level context_window when
-    the model isn't listed). (None, [], {}) when no provider is set. A malformed or invalid settings file raises
-    ValueError. The key only ever travels in the child's env, never in the arguments."""
+    the model isn't listed). (None, [], {}) when no provider is set, or when its API type is chat: current Codex CLIs
+    accept only wire_api="responses" for custom providers, so a Chat Completions provider stays Pi-only and Codex
+    falls back to its own sign-in. A malformed or invalid settings file raises ValueError. The key only ever travels
+    in the child's env, never in the arguments."""
     conf = read_provider()
-    if conf is None:
+    if conf is None or conf['wire_api'] != 'responses':
         return None, [], {}
     model = (selected or '').strip() or conf['model']
     p = f'model_providers.{CODEX_PROVIDER_ID}'
@@ -920,16 +945,32 @@ class Runner:
         # Droid's check for a chat's stored id is the same.
         session = self.session if self.session and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9._-]{6,78})[A-Za-z0-9]', self.session) else new_session_id()
         tr = Pi(session)
+        sessions_dir = os.path.join(PI_AGENT_DIR, 'sessions')
+        runs_dir = os.path.join(PI_AGENT_DIR, 'runs')
+        run_dir = os.path.join(runs_dir, f'{os.getpid()}-{uuid.uuid4().hex}')
+        # Each Pi process gets its own immutable agent dir (models.json + a copy of AGENTS.md), paired with its own key
+        # env, so concurrent turns can never read another turn's models.json; sessions stay shared in sessions_dir.
         try:
-            write_pi_models(provider, model)
-        except OSError as e:
+            os.makedirs(run_dir, mode=0o700, exist_ok=True)
+            write_pi_models(provider, model, path=os.path.join(run_dir, 'models.json'))
+            try:
+                with open(os.path.join(PI_AGENT_DIR, 'AGENTS.md'), 'rb') as src:
+                    agents = src.read()
+                with open(os.path.join(run_dir, 'AGENTS.md'), 'wb') as dst:
+                    dst.write(agents)
+                os.chmod(os.path.join(run_dir, 'AGENTS.md'), 0o600)
+            except OSError:
+                pass
+        except (OSError, ValueError) as e:
+            shutil.rmtree(run_dir, ignore_errors=True)
             emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': f'Could not write Pi settings: {e}'})
             return
         for ev in tr.start():
             emit(ev)
         cmd = Pi.command(session, model, pi_thinking_for(provider, model, self.reasoning))
         env = dict(os.environ)
-        env['PI_CODING_AGENT_DIR'] = PI_AGENT_DIR
+        env['PI_CODING_AGENT_DIR'] = run_dir
+        env['PI_CODING_AGENT_SESSION_DIR'] = sessions_dir
         env['PI_OFFLINE'] = '1'
         if key:
             env['DROID_PROVIDER_API_KEY'] = key
@@ -939,6 +980,7 @@ class Runner:
             self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                           env=env, start_new_session=True)
         except (OSError, ValueError) as e:
+            shutil.rmtree(run_dir, ignore_errors=True)
             emit({'type': 'result', 'subtype': 'error', 'is_error': True, 'result': f'Could not start {cmd[0]}: {e}'})
             return
         tail = collections.deque(maxlen=20)
@@ -958,11 +1000,18 @@ class Runner:
         finished = threading.Event()
 
         def watch():
-            # Pi's stdout is quiet while it thinks or runs a tool; this long without a line, it is stuck.
+            # Pi's stdout is quiet while it thinks or runs a tool; this long without a line, it is stuck. SIGTERM asks
+            # Pi for an orderly shutdown, which can keep waiting on pending work, so after a short grace period the
+            # process group is killed outright: stdout then closes and the turn ends instead of blocking on the pipe.
             while not finished.wait(1):
                 if time.monotonic() - last[0] >= PI_STALL_SECONDS:
                     tr.error = 'Pi stopped answering'
                     self._kill_pg()
+                    deadline = time.monotonic() + PI_KILL_SECONDS
+                    while time.monotonic() < deadline and self.child.poll() is None:
+                        time.sleep(0.1)
+                    if self.child.poll() is None:
+                        self._kill_pg(signal.SIGKILL)
                     return
 
         threading.Thread(target=watch, daemon=True).start()
@@ -1025,12 +1074,16 @@ class Runner:
                 code = self.child.wait()
         if drain is not None:
             drain.join(PI_KILL_SECONDS)
-        try:
-            self.child.stdout.close()
-        except (OSError, ValueError):
-            pass
+        # Close the stream only when nothing is blocked reading it: a descendant that kept the pipe open can hold the
+        # drain thread (a daemon) in read(), and close() would wait for that lock instead of letting the turn end.
+        if drain is None or not drain.is_alive():
+            try:
+                self.child.stdout.close()
+            except (OSError, ValueError):
+                pass
         reader.join(5)
         self.session = tr.session or session
+        shutil.rmtree(run_dir, ignore_errors=True)
         emit(tr.end(code, '\n'.join(tail.copy())))
 
     def run(self, inbox):

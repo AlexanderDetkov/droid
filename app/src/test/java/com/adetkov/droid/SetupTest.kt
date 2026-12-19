@@ -260,9 +260,12 @@ class SetupTest {
                 return FakeProcess("secret-key\n", 0)
             }
         }
-        // Editing a saved provider with the key field blank reuses /root/.droid/provider.key.
+        // Editing a saved provider with the key field blank reuses the active snapshot's provider.key.
         assertEquals("secret-key", providerFetchKey(host, "", keepSavedKey = true))
-        assertEquals(listOf("/base/enter.sh cat /root/.droid/provider.key"), reads)
+        assertEquals(1, reads.size)
+        assertTrue(reads[0].startsWith("/base/enter.sh sh -c "))
+        assertTrue("provider.current" in reads[0])
+        assertTrue("provider.key" in reads[0])
         // A typed key wins and the saved key is not read.
         assertEquals("typed", providerFetchKey(host, " typed ", keepSavedKey = true))
         assertEquals(1, reads.size)
@@ -346,17 +349,24 @@ class SetupTest {
     }
 
     @Test fun providerSettingsDistinguishKeepingAKeyFromRemovingIt() {
-        // Editing with the key field blank keeps the saved key.
-        val keep = providerSettings(ProviderConfig("https://example.com/v1", "m", key = "  ", keepKey = true))
+        // Editing the same origin with the key field blank keeps the saved key.
+        val keep = providerSettings(ProviderConfig("https://example.com/v1", "m", key = "  ", keepKey = true,
+            savedUrl = "https://example.com/v1"))
         assertEquals("", keep.key)
         assertTrue(keep.keepKey)
         assertEquals(true, JSONObject(providerPayload(keep)).getBoolean("keep_key"))
+        // A changed origin must not reuse the old address's key: the form and Setup both require a new one (or none).
+        val other = providerSettings(ProviderConfig("https://other.example.com/v1", "m", key = "", keepKey = true,
+            savedUrl = "https://example.com/v1"))
+        assertFalse(other.keepKey)
+        assertEquals(false, JSONObject(providerPayload(other)).getBoolean("keep_key"))
         // A new provider (or an explicit removal) with a blank key removes any saved key.
         val remove = providerSettings(ProviderConfig("https://example.com/v1", "m", key = "", keepKey = false))
         assertFalse(remove.keepKey)
         assertEquals(false, JSONObject(providerPayload(remove)).getBoolean("keep_key"))
         // Typing a new key replaces the saved one and clears keep_key.
-        val replace = providerSettings(ProviderConfig("https://example.com/v1", "m", key = " sk-new ", keepKey = true))
+        val replace = providerSettings(ProviderConfig("https://example.com/v1", "m", key = " sk-new ", keepKey = true,
+            savedUrl = "https://example.com/v1"))
         assertEquals("sk-new", replace.key)
         assertFalse(replace.keepKey)
         val payload = JSONObject(providerPayload(replace))
@@ -385,6 +395,9 @@ class SetupTest {
             {"id":"small","context_window":8000,"max_tokens":2000,"reasoning":false}]}""")
         assertTrue(isCustomProvider(full))
         assertEquals("big", providerModel(full))
+        assertEquals(WIRE_CHAT, providerWire(full))
+        assertEquals(WIRE_RESPONSES, providerWire(JSONObject("""{"base_url":"https://api.example.com/v1","wire_api":"responses"}""")))
+        assertEquals(WIRE_CHAT, providerWire(JSONObject("""{"base_url":"https://api.example.com/v1"}""")))
         // Legacy files still count, and their first listed model is the name when 'model' is missing.
         assertTrue(isCustomProvider(JSONObject("""{"base_url":"http://192.168.1.2:8080/v1","model":"llama-3"}""")))
         assertTrue(isCustomProvider(JSONObject("""{"base_url":"https://api.example.com/v1","wire_api":"responses","models":[{"id":"small"}]}""")))

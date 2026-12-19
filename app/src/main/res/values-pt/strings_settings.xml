@@ -185,5 +185,5 @@
     <string name="settings_new_chat_title">Nova conversa</string>
     <string name="settings_share_title">Compartilhar o Droid</string>
     <string name="settings_share_detail">Envie o link para um amigo</string>
-    <string name="settings_share_text">O Droid usa os apps do seu celular Android por você. Grátis e de código aberto: https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">O Droid usa os apps do seu celular Android por você. Grátis e de código aberto: https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

@@ -275,5 +275,5 @@
     <string name="settings_new_chat_title">New chat</string>
     <string name="settings_share_title">Share Droid</string>
     <string name="settings_share_detail">Send a friend the link</string>
-    <string name="settings_share_text">Droid uses the apps on your Android phone for you. Free and open source: https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">Droid uses the apps on your Android phone for you. Free and open source: https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

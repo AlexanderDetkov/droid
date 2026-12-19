@@ -189,5 +189,5 @@
     <string name="settings_new_chat_title">Новий чат</string>
     <string name="settings_share_title">Поділитися Droid</string>
     <string name="settings_share_detail">Надіслати посилання другові</string>
-    <string name="settings_share_text">Droid сам користується застосунками на вашому Android-телефоні. Безкоштовно й з відкритим кодом: https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">Droid сам користується застосунками на вашому Android-телефоні. Безкоштовно й з відкритим кодом: https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

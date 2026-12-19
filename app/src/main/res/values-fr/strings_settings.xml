@@ -169,5 +169,5 @@
     <string name="settings_new_chat_title">Nouvelle discussion</string>
     <string name="settings_share_title">Partager Droid</string>
     <string name="settings_share_detail">Envoyer le lien à un ami</string>
-    <string name="settings_share_text">Droid utilise les applis de ton téléphone Android à ta place. Gratuit et open source : https://getdroid.app/?ref=share</string>
+    <string name="settings_share_text">Droid utilise les applis de ton téléphone Android à ta place. Gratuit et open source : https://github.com/deutche042-ctrl/droid-android11</string>
 </resources>

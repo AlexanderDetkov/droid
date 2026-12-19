@@ -20,16 +20,21 @@ The additions are kept as small layers on top of upstream:
   `@earendil-works/pi-coding-agent` from npm. When Pi is picked for the first install, `install.sh` runs with
   `DROID_SKIP_CLAUDE=1` and skips Claude Code (a light install).
 - **Custom OpenAI-compatible provider for Pi and Codex.** Setup's provider form (Pi's first-run "Connect your model",
-  and Setup → Other agents) saves the base URL, model, wire API and models (with limits and thinking levels) to
-  `/root/.droid/provider.json`, and the API key, if one is given, only to `/root/.droid/provider.key` (both mode 600).
-  Editing a saved provider with the key field blank keeps the saved key unless Remove saved key is used. Setup can
-  fetch the provider's model list ("Fetch models"), and the context window and max tokens override the defaults
-  (128,000 context, 16,384 max tokens; Pi's max tokens are capped to the context window). `droid-engine` reads these
-  files and writes Pi's `models.json` at `/root/.droid/pi/models.json` on each turn (`contextWindow`, `maxTokens`,
-  thinking map, and `api: openai-responses` when the wire API is Responses or `openai-completions` when it is Chat
-  Completions); Codex receives the same provider through `-c` options with the configured `wire_api` (`chat` or
-  `responses`, default `chat`). Codex on new versions requires an endpoint that implements the Responses API; Pi works
-  with either API type. The saved provider is edited in Setup → Other agents, and its model can be picked in Settings.
+  and Setup → Other agents) saves the base URL, model, wire API and models (with limits and thinking levels) and the
+  API key, if one is given, as one immutable snapshot under `/root/.droid/providers/<id>/` (`provider.json` and
+  `provider.key`, both mode 600, the key never in `provider.json`), then atomically repoints
+  `/root/.droid/provider.current` at it; a chat can never read a new URL with the previous key. Legacy
+  `/root/.droid/provider.json` + `provider.key` files are still read and are migrated on the next save. Editing a
+  saved provider at the same origin with the key field blank keeps the saved key unless Remove saved key is used; a
+  changed origin never reuses the old key. Setup can fetch the provider's model list ("Fetch models"), and the context
+  window and max tokens override the defaults (128,000 context, 16,384 max tokens; Pi's max tokens are capped to the
+  context window). For each Pi turn `droid-engine` creates its own agent-dir snapshot (an `AGENTS.md` copy and
+  `models.json` with `contextWindow`, `maxTokens`, thinking map and `api: openai-responses` or `openai-completions`
+  per the wire API), shares `/root/.droid/pi/sessions` for sessions and removes the run dir after the turn; a
+  concurrent turn can never switch its config or key. Codex receives the provider through `-c` options only when its
+  wire API is `responses` (current Codex CLIs reject `chat`); with Chat Completions selected Codex stays on its native
+  sign-in path and only Pi uses the provider. Pi works with either API type. The saved provider is edited in Setup →
+  Other agents, and its model can be picked in Settings.
 - **Thinking levels.** Pi exposes its full range (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) in
   Settings → Account → "How hard it thinks", limited to the levels the picked provider model supports; Codex's
   reasoning levels in the UI are Default, Minimal, Low, Medium, High and Extra high. Pi's `thinkingLevelMap` maps `off`
@@ -39,12 +44,18 @@ The additions are kept as small layers on top of upstream:
   services more reliably, try every advertised connect port when an old one lingers, and support a manual port entered
   from Wireless debugging's "IP address & port" that is tried before mDNS (and saved for later starts).
 - **Automated builds, releases and upstream sync.** `.github/workflows/build.yml` ("Build & Release") runs on pushes
-  to `main`, the daily `15 2 * * *` schedule (02:15 UTC) and `workflow_dispatch`. Builds run tests, lint and
-  `assembleRelease`, override `versionName`/`versionCode` with `-PdroidVersionName` / `-PdroidVersionCode` to
-  `<base>.<run>` / `100+<run>`, sign with the `KEYSTORE_*` secrets, upload `droid-arm64.apk` and `droid-x86_64.apk`,
-  and create GitHub Release `v<base>.<run>`. The scheduled/manual `sync` job merges `AlexanderDetkov/droid` `main`
-  into this fork, pushes a clean merge to `main` (and builds it in the same run), or aborts a conflicting merge and
-  opens an issue titled "Upstream sync needs manual resolution". The old tag-triggered `release.yml` is removed.
+  to `main`, pull requests, the daily `15 2 * * *` schedule (02:15 UTC) and `workflow_dispatch`. Pull requests get an
+  unsigned, read-only `pr-check` job (`testDebugUnitTest`, `lintDebug`, `assembleDebug`). Release builds run tests and
+  lint first with no signing credentials present, then decode the `KEYSTORE_*` secrets and run `assembleRelease`
+  (no tests execute with the signing files in the workspace), override `versionName`/`versionCode` with
+  `-PdroidVersionName` / `-PdroidVersionCode` to `<base>.<run>` / `100+<run>`, upload `droid-arm64.apk` and
+  `droid-x86_64.apk`, and create GitHub Release `v<base>.<run>`. The signing files (`keystore.properties` and the
+  decoded keystore) are removed from the workspace before the proot source packaging step, and checkout does not
+  persist git credentials. The scheduled/manual `sync` job merges `AlexanderDetkov/droid` `main` into this fork,
+  pushes a clean merge to `main` and passes that exact commit SHA to the build job (built in the same run); it aborts
+  on conflicts, and refuses to auto-merge upstream changes to files that CI runs with the signing keystore present
+  (`.github/workflows`, Gradle files and wrapper, `app/src/main/cpp`, `app/src/main/jniLibs`, `tools/proot`), opening
+  an issue titled "Upstream sync needs manual resolution" in those cases. The old tag-triggered `release.yml` is removed.
 
 ## Security
 
@@ -151,12 +162,12 @@ Sources: [`app/src/main/assets/setup`](../app/src/main/assets/setup) (scripts an
 
 ### Agent engines
 
-`phone-agent --engine claude|codex|opencode|pi` (Claude if omitted; the app defaults new chats to Pi). Codex, OpenCode and Pi have no stream-json input, so `droid-engine` (Python, in the chroot) runs `codex exec --json` / `opencode run --format json` once per message and, for Pi, keeps a long-lived `pi --mode rpc` JSONL process, translating each engine's events to Claude's stream-json subset (init, assistant text and tool_use with a short description, result), so the app's parser is unchanged. For Pi, `droid-engine` reads Setup's custom provider from `/root/.droid/provider.json` and writes `/root/.droid/pi/models.json` (`openai-completions` or `openai-responses` per its wire API, context window, max tokens, thinking map) on each turn, passing `--thinking` for the chosen level when the selected model supports it. A message sent mid-turn is queued and sent as the next turn of the same session, with an answer of its own (Claude or Pi instead take it into the turn it's in). Closing stdin, the 3-minute first-message wait and SIGTERM behave as for Claude.
+`phone-agent --engine claude|codex|opencode|pi` (Claude if omitted; the app defaults new chats to Pi). Codex, OpenCode and Pi have no stream-json input, so `droid-engine` (Python, in the chroot) runs `codex exec --json` / `opencode run --format json` once per message and, for Pi, runs `pi --mode rpc` as a JSONL child per turn, translating each engine's events to Claude's stream-json subset (init, assistant text and tool_use with a short description, result), so the app's parser is unchanged. For Pi, `droid-engine` reads Setup's custom provider snapshot (`/root/.droid/provider.current` → `/root/.droid/providers/<id>/`) and writes an immutable per-turn agent dir (`AGENTS.md` copy + `models.json` with `openai-completions` or `openai-responses` per its wire API, context window, max tokens and thinking map), sharing `/root/.droid/pi/sessions` and passing `--thinking` for the chosen level when the selected model supports it. A message sent mid-turn is queued and sent as the next turn of the same session, with an answer of its own (Claude or Pi instead take it into the turn it's in). Closing stdin, the 3-minute first-message wait and SIGTERM behave as for Claude.
 
 | | Claude Code | Codex | OpenCode | Pi |
 |---|---|---|---|---|
 | Install | claude.ai installer | GitHub release, `*-unknown-linux-musl` | GitHub release, `opencode-linux-{arm64,x64-baseline}-musl` | Node.js 22.19+ and npm (apk), then `@earendil-works/pi-coding-agent` via npm into `/root/.local` (`droid-install-engine pi`) |
-| Sign-in | paste-the-code OAuth | ChatGPT device code (`codex login --device-auth`) or API key; custom provider via the configured wire API (`chat` by default, or Responses) | provider API keys (`auth.json`); free models need none (the default until you add a key: each run, a free one from `opencode models` that calls tools and sees images, as they come and go; after that OpenCode chooses) | Setup's custom OpenAI-compatible provider (`/root/.droid/provider.json` + `provider.key`; Chat Completions or Responses API per its wire API) |
+| Sign-in | paste-the-code OAuth | ChatGPT device code (`codex login --device-auth`) or API key; custom provider via the configured wire API (`chat` by default, or Responses) | provider API keys (`auth.json`); free models need none (the default until you add a key: each run, a free one from `opencode models` that calls tools and sees images, as they come and go; after that OpenCode chooses) | Setup's custom OpenAI-compatible provider (versioned snapshot under `/root/.droid/providers/<id>/` via `provider.current`; Chat Completions for Pi, Responses API for Codex) |
 | Screenshot | `Read` on the PNG, or on `/tmp/screen.png` (taken by a hook as it's read) | `view_image` tool | `read` tool, needs a vision model | `read` tool on the image, needs a vision-capable model (`models.json` declares image input) |
 | Session data | `~/.claude/projects/-root/ID.jsonl` | `~/.codex/sessions/**/rollout-*-ID*.jsonl` (older ones `.jsonl.zst`), and its SQLite (`codex delete ID`) | `~/.local/share/opencode/opencode.db` (`opencode session delete ID`) | `~/.droid/pi/sessions/` |
 | Instructions | `~/.claude/CLAUDE.md`, plus `--append-system-prompt-file` | `~/.codex/AGENTS.md` (all engines, written at each start) | `~/.config/opencode/AGENTS.md` (the same) | `~/.droid/pi/AGENTS.md` (the same) |

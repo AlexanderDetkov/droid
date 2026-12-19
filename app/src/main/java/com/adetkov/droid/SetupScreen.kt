@@ -857,6 +857,8 @@ private class ProviderFormState(provider: ProviderPrefs) {
     var key by mutableStateOf("")
     /** Editing a saved provider: a blank key keeps its saved key unless [removeKey] is set. */
     var savedKey by mutableStateOf(false)
+    /** The saved provider's base URL when editing: the saved key is reused only while the origin (scheme, host, port) stays the same. */
+    var savedUrl by mutableStateOf("")
     var removeKey by mutableStateOf(false)
     var model by mutableStateOf("")
     var contextWindow by mutableStateOf(DEFAULT_CONTEXT_WINDOW.toString())
@@ -876,6 +878,7 @@ private class ProviderFormState(provider: ProviderPrefs) {
         url = provider.url
         key = ""
         savedKey = provider.set || provider.url.isNotEmpty() || provider.model.isNotEmpty()
+        savedUrl = provider.url
         removeKey = false
         model = provider.model
         contextWindow = ((saved?.contextWindow ?: 0).takeIf { it > 0 } ?: DEFAULT_CONTEXT_WINDOW).toString()
@@ -900,6 +903,7 @@ private class ProviderFormState(provider: ProviderPrefs) {
         reasoning = reasoning,
         thinkingLevels = THINKING_LEVELS.filter { it in thinking },
         keepKey = savedKey && !removeKey && key.isEmpty(),
+        savedUrl = savedUrl,
     )
 }
 
@@ -919,8 +923,10 @@ private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boo
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ProviderLabel(stringResource(R.string.setup_custom_provider_key_label))
+            val sameOrigin = ProviderModels.sameOrigin(state.savedUrl, state.url)
             val keyHint = when {
                 state.removeKey -> stringResource(R.string.setup_custom_provider_key_removed_hint)
+                state.savedKey && !state.removeKey && !sameOrigin && state.key.isEmpty() -> stringResource(R.string.setup_custom_provider_key_new_origin_hint)
                 state.savedKey -> stringResource(R.string.setup_custom_provider_key_keep_hint)
                 else -> stringResource(R.string.setup_custom_provider_key_hint)
             }
@@ -940,7 +946,8 @@ private fun ProviderFormFields(setup: Setup, state: ProviderFormState, idle: Boo
                 state.fetchError = null
                 scope.launch {
                     try {
-                        val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key, state.savedKey && !state.removeKey) }
+                        val reuse = state.savedKey && !state.removeKey && ProviderModels.sameOrigin(state.savedUrl, state.url)
+                        val list = withContext(Dispatchers.IO) { setup.fetchProviderModels(state.url, state.key, reuse) }
                         state.fetched = list
                     } catch (e: Exception) {
                         // A failed fetch keeps the models already loaded (a saved provider's), so Save doesn't drop them.

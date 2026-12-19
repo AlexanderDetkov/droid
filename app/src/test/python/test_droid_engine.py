@@ -161,9 +161,33 @@ class Provider(unittest.TestCase):
         self.assertFalse(p['models'][1]['reasoning'])
         self.assertEqual(p['models'][1]['thinking_levels'], self.DEFAULT_LEVELS)  # nothing valid selected: all
         # Without a top-level model, the first listed model is the default (so Setup's readiness matches the runner).
-        self.write({'base_url': 'https://api.example.com/v1', 'models': [{'id': 'first'}, {'id': 'second'}]})
+        self.write({'base_url': 'https://api.example.com/v1', 'wire_api': 'responses', 'models': [{'id': 'first'}, {'id': 'second'}]})
         self.assertEqual(de.read_provider()['model'], 'first')
         self.assertEqual(de.codex_provider()[0], 'first')
+
+    def test_snapshot_generation_is_read_as_a_pair(self):
+        with tempfile.TemporaryDirectory() as root:
+            prov = os.path.join(root, 'providers')
+            gen = os.path.join(prov, 'gen1')
+            os.makedirs(gen)
+            with open(os.path.join(gen, 'provider.json'), 'w') as f:
+                json.dump({'base_url': 'https://snap.example/v1', 'model': 'm', 'wire_api': 'responses'}, f)
+            with open(os.path.join(gen, 'provider.key'), 'w') as f:
+                f.write('snapkey\n')
+            pointer = os.path.join(root, 'provider.current')
+            with open(pointer, 'w') as f:
+                f.write('gen1\n')
+            with mock.patch.object(de, 'PROVIDER_POINTER', pointer), mock.patch.object(de, 'PROVIDERS_DIR', prov):
+                p = de.read_provider()
+                self.assertEqual((p['base_url'], p['key']), ('https://snap.example/v1', 'snapkey'))
+                self.assertEqual(de.codex_provider()[0], 'm')
+                self.assertEqual(de.codex_provider()[2], {'DROID_PROVIDER_API_KEY': 'snapkey'})
+            # A pointer naming a missing generation falls back to the legacy files.
+            with open(pointer, 'w') as f:
+                f.write('gone\n')
+            self.write({'base_url': 'https://legacy.example/v1', 'model': 'legacy'}, 'legacykey\n')
+            with mock.patch.object(de, 'PROVIDER_POINTER', pointer), mock.patch.object(de, 'PROVIDERS_DIR', prov):
+                self.assertEqual(de.read_provider()['base_url'], 'https://legacy.example/v1')
 
     def test_invalid_settings(self):
         self.write({'base_url': 'https://api.example.com/v1', 'wire_api': 'magic'})
@@ -201,16 +225,21 @@ class Provider(unittest.TestCase):
         self.assertIn('model_context_window=128000', args)  # the legacy model's default limit
 
     def test_without_key_defaults_to_chat(self):
-        # No key file: no env_key (codex errors on one naming an unset variable) and no env var.
+        # Chat Completions is the default and is Pi's API. Current Codex CLIs reject wire_api="chat", so a chat
+        # provider leaves Codex on its own sign-in path; a Responses provider without a key gets no env_key (codex
+        # errors on one naming an unset variable) and no env var.
         self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'})
+        self.assertEqual(de.read_provider()['wire_api'], 'chat')
+        self.assertEqual(de.codex_provider(), (None, [], {}))
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3', 'wire_api': 'responses'})
         model, args, env = de.codex_provider()
         self.assertEqual(model, 'llama-3')
         self.assertEqual(env, {})
         self.assertNotIn('model_providers.droid_custom.env_key="DROID_PROVIDER_API_KEY"', args)
-        self.assertIn('model_providers.droid_custom.wire_api="chat"', args)  # the default
+        self.assertIn('model_providers.droid_custom.wire_api="responses"', args)
 
     def test_context_window_follows_the_selected_model(self):
-        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'context_window': 64000, 'models': [
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'wire_api': 'responses', 'context_window': 64000, 'models': [
             {'id': 'big', 'context_window': 200000, 'max_tokens': 32000},
             {'id': 'small', 'context_window': 8000, 'max_tokens': 2000},
         ]})
@@ -224,11 +253,11 @@ class Provider(unittest.TestCase):
         model, args, _ = de.codex_provider('other')
         self.assertEqual(model, 'other')
         self.assertIn('model_context_window=64000', args)
-        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'models': [{'id': 'big', 'context_window': 1000}]})
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'big', 'wire_api': 'responses', 'models': [{'id': 'big', 'context_window': 1000}]})
         self.assertFalse(any(a.startswith('model_context_window=') for a in de.codex_provider('other')[1]))
 
     def test_key_never_in_arguments(self):
-        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'}, 'sk-secret-value\n')
+        self.write({'base_url': 'https://api.example.com/v1', 'model': 'llama-3', 'wire_api': 'responses'}, 'sk-secret-value\n')
         _, args, env = de.codex_provider()
         self.assertNotIn('sk-secret-value', ' '.join(args))
         self.assertEqual(env, {'DROID_PROVIDER_API_KEY': 'sk-secret-value'})
@@ -614,29 +643,35 @@ class PiSettings(unittest.TestCase):
     def test_runner_omits_a_thinking_level_the_model_does_not_offer(self):
         provider = self.provider(model='big', models=[{'id': 'big', 'context_window': 8000, 'max_tokens': 2000,
                                                         'reasoning': True, 'thinking_levels': ['low', 'high']}])
-        for level, expected in [('high', True), ('max', False)]:
-            sent = []
-            runner = de.Runner('pi', None, 'big', level)
-            with mock.patch.object(de, 'read_provider', return_value=provider), \
-                    mock.patch.object(de, 'emit', side_effect=sent.append), \
-                    mock.patch.object(de, 'write_pi_models'), \
-                    mock.patch.object(de.subprocess, 'Popen', side_effect=OSError('no pi')) as popen:
-                runner.turn('hello', False)
-            cmd = popen.call_args[0][0]
-            self.assertEqual('--thinking' in cmd, expected)
-            if expected:
-                self.assertEqual(cmd[cmd.index('--thinking') + 1], 'high')
+        with tempfile.TemporaryDirectory() as d:
+            for level, expected in [('high', True), ('max', False)]:
+                sent = []
+                runner = de.Runner('pi', None, 'big', level)
+                with mock.patch.object(de, 'read_provider', return_value=provider), \
+                        mock.patch.object(de, 'PI_AGENT_DIR', d), \
+                        mock.patch.object(de, 'emit', side_effect=sent.append), \
+                        mock.patch.object(de, 'write_pi_models'), \
+                        mock.patch.object(de.subprocess, 'Popen', side_effect=OSError('no pi')) as popen:
+                    runner.turn('hello', False)
+                cmd = popen.call_args[0][0]
+                self.assertEqual('--thinking' in cmd, expected)
+                if expected:
+                    self.assertEqual(cmd[cmd.index('--thinking') + 1], 'high')
 
     def test_runner_model_override_wins(self):
         sent = []
         runner = de.Runner('pi', None, 'override-model')
         provider = self.provider(model='provider-model', models=[{'id': 'provider-model', 'context_window': 64000, 'max_tokens': 8000,
                                                                    'reasoning': True, 'thinking_levels': list(self.LEVELS)}])
-        with mock.patch.object(de, 'read_provider', return_value=provider), \
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(de, 'read_provider', return_value=provider), \
+                mock.patch.object(de, 'PI_AGENT_DIR', d), \
                 mock.patch.object(de, 'emit', side_effect=sent.append), \
                 mock.patch.object(de, 'write_pi_models') as write, mock.patch.object(de.subprocess, 'Popen', side_effect=OSError('no pi')):
             runner.turn('hello', False)
-        write.assert_called_once_with(provider, 'override-model')
+        self.assertEqual(write.call_args.args, (provider, 'override-model'))
+        self.assertTrue(write.call_args.kwargs['path'].endswith('models.json'))
+        self.assertTrue(write.call_args.kwargs['path'].startswith(os.path.join(d, 'runs')))
         self.assertEqual(sent[0]['subtype'], 'init')
         self.assertRegex(sent[0]['session_id'], Pi.SID)
         self.assertTrue(sent[-1]['is_error'])
@@ -650,6 +685,8 @@ class PiEndToEnd(unittest.TestCase):
         #!/bin/sh
         printf '%s\\n' "$@" > "$FAKE_PI_ARGS"
         env | grep -E '^(PI_|DROID_PROVIDER)' | sort > "$FAKE_PI_ENV"
+        cp "$PI_CODING_AGENT_DIR/models.json" "$FAKE_PI_MODELS"
+        cp "$PI_CODING_AGENT_DIR/AGENTS.md" "$FAKE_PI_AGENTS"
         IFS= read -r line
         printf '%s\\n' "$line" > "$FAKE_PI_PROMPT"
         printf '%s\\n' '{"type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}'
@@ -667,18 +704,21 @@ class PiEndToEnd(unittest.TestCase):
             with open(fake, 'w') as f:
                 f.write(textwrap.dedent(self.FAKE_PI))
             os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
-            paths = {k: os.path.join(d, k) for k in ('args', 'env', 'prompt')}
+            paths = {k: os.path.join(d, k) for k in ('args', 'env', 'prompt', 'models', 'agents')}
             provider_json, provider_key = os.path.join(d, 'provider.json'), os.path.join(d, 'provider.key')
-            models, agent_dir = os.path.join(d, 'pi', 'models.json'), os.path.join(d, 'pi')
+            agent_dir = os.path.join(d, 'pi')
+            os.makedirs(agent_dir)
+            with open(os.path.join(agent_dir, 'AGENTS.md'), 'w') as f:
+                f.write('brief from phone-agent\n')
             with open(provider_json, 'w') as f:
                 json.dump({'base_url': 'https://api.example.com/v1', 'model': 'llama-3'}, f)
             with open(provider_key, 'w') as f:
                 f.write('secret\n')
             sent = []
             env = {'PATH': bindir + os.pathsep + os.defpath, 'FAKE_PI_ARGS': paths['args'], 'FAKE_PI_ENV': paths['env'],
-                   'FAKE_PI_PROMPT': paths['prompt']}
+                   'FAKE_PI_PROMPT': paths['prompt'], 'FAKE_PI_MODELS': paths['models'], 'FAKE_PI_AGENTS': paths['agents']}
             with mock.patch.object(de, 'PROVIDER_JSON', provider_json), mock.patch.object(de, 'PROVIDER_KEY', provider_key), \
-                    mock.patch.object(de, 'PI_MODELS_JSON', models), mock.patch.object(de, 'PI_AGENT_DIR', agent_dir), \
+                    mock.patch.object(de, 'PI_AGENT_DIR', agent_dir), \
                     mock.patch.object(de, 'emit', side_effect=sent.append), mock.patch.dict(os.environ, env):
                 runner = de.Runner('pi', None, 'override-model', 'max')
                 runner.turn('hello Pi', False)
@@ -697,16 +737,26 @@ class PiEndToEnd(unittest.TestCase):
                                     '--thinking', 'max', '--session-id', sid])
             with open(paths['env']) as f:
                 child_env = f.read().splitlines()
-            self.assertIn('PI_CODING_AGENT_DIR=' + agent_dir, child_env)
+            def env_value(name):
+                line = next((l for l in child_env if l.startswith(name + '=')), '')
+                return line[len(name) + 1:]
+            # Each turn gets its own immutable agent dir (outside runs/ is cleaned up after the turn), while sessions
+            # stay in the shared sessions dir.
+            run_dir = env_value('PI_CODING_AGENT_DIR')
+            self.assertTrue(run_dir.startswith(os.path.join(agent_dir, 'runs') + os.sep), run_dir)
+            self.assertEqual(env_value('PI_CODING_AGENT_SESSION_DIR'), os.path.join(agent_dir, 'sessions'))
             self.assertIn('PI_OFFLINE=1', child_env)
             self.assertIn('DROID_PROVIDER_API_KEY=secret', child_env)
             with open(paths['prompt']) as f:
                 self.assertEqual(json.load(f), {'id': '1', 'type': 'prompt', 'message': 'hello Pi'})
-            with open(models) as f:
+            with open(paths['models']) as f:
                 conf = json.load(f)['providers']['droid-custom']
             self.assertEqual(conf['baseUrl'], 'https://api.example.com/v1')
             self.assertEqual(conf['apiKey'], '$DROID_PROVIDER_API_KEY')
             self.assertEqual(conf['models'][0]['id'], 'override-model')
+            with open(paths['agents']) as f:
+                self.assertEqual(f.read(), 'brief from phone-agent\n')
+            self.assertFalse(os.path.exists(run_dir), 'the per-turn agent dir should be cleaned up')
 
 
 class Messages(unittest.TestCase):

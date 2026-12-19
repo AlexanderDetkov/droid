@@ -379,6 +379,8 @@
     <string name="setup_custom_provider_key_hint" tools:ignore="MissingTranslation">API key (optional)</string>
     <!-- Hint in the empty key field while editing a saved provider. -->
     <string name="setup_custom_provider_key_keep_hint" tools:ignore="MissingTranslation">Leave blank to keep the saved key</string>
+    <!-- Hint in the empty key field when the base URL's address changed: the saved key belongs to the old address. -->
+    <string name="setup_custom_provider_key_new_origin_hint" tools:ignore="MissingTranslation">Enter the API key for this address (the saved key is for the old address)</string>
     <!-- Hint in the empty key field after Remove saved key. -->
     <string name="setup_custom_provider_key_removed_hint" tools:ignore="MissingTranslation">The saved key will be removed when you save</string>
     <!-- Small text button on a saved provider: removes the saved API key when the provider is saved. -->
@@ -411,9 +413,9 @@
     <!-- One option of the API type selector; OpenAI's newer API. -->
     <string name="setup_custom_provider_wire_responses" tools:ignore="MissingTranslation">Responses API</string>
     <!-- Under the API type selector when Chat Completions is picked. Keep the path as it is. -->
-    <string name="setup_custom_provider_wire_chat_detail" tools:ignore="MissingTranslation">Works with most OpenAI-compatible providers (POST /chat/completions).</string>
+    <string name="setup_custom_provider_wire_chat_detail" tools:ignore="MissingTranslation">Works with most OpenAI-compatible providers (POST /chat/completions). Pi uses it; Codex needs Responses API.</string>
     <!-- Under the API type selector when Responses API is picked. Keep the path as it is. -->
-    <string name="setup_custom_provider_wire_responses_detail" tools:ignore="MissingTranslation">OpenAI\'s newer API (POST /responses). Use it only if your provider supports it.</string>
+    <string name="setup_custom_provider_wire_responses_detail" tools:ignore="MissingTranslation">OpenAI\'s newer API (POST /responses). Required by current Codex CLIs; use it only if your provider supports it.</string>
     <!-- Label above the reasoning model switch and thinking level chips. -->
     <string name="setup_custom_provider_reasoning" tools:ignore="MissingTranslation">Reasoning model</string>
     <string name="setup_custom_provider_thinking" tools:ignore="MissingTranslation">Thinking levels</string>
