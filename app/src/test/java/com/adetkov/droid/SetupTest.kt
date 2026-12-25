@@ -99,7 +99,9 @@ class SetupTest {
         assertEquals(Engine.CODEX, SetupState(signedIn = true).engineFor(Engine.CODEX))
         assertEquals(Engine.CODEX, SetupState(signedIn = true, others = codex).engineFor(Engine.CODEX))
         // Checked: an agent that can't take a chat gives way to one that can, if there is one.
-        assertEquals(Engine.CLAUDE, SetupState(signedIn = true, others = codex, linuxChecked = true).engineFor(Engine.CODEX))
+        assertEquals(Engine.CLAUDE, SetupState(claude = true, signedIn = true, others = codex, linuxChecked = true).engineFor(Engine.CODEX))
+        // A Claude sign-in left from before needs Claude Code itself, which is added only when it's picked.
+        assertEquals(Engine.CODEX, SetupState(signedIn = true, others = codex, linuxChecked = true).engineFor(Engine.CODEX))
         assertEquals(Engine.CODEX, SetupState(others = codex, linuxChecked = true).engineFor(Engine.CODEX))
         val signedIn = mapOf(Engine.CODEX to EngineStatus(installed = true, signedIn = true))
         assertEquals(Engine.CODEX, SetupState(signedIn = true, others = signedIn, linuxChecked = true).engineFor(Engine.CODEX))

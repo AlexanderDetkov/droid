@@ -92,7 +92,7 @@ data class Doing(val work: Work, val n: Int = 0, val said: Boolean = false)
  * Something the agent set for later in chat [conv]: at [at], [text] goes to the chat as from the agent itself
  * (`droid later`), or, with [note], that notification is posted (`droid notify --at`).
  */
-data class Wake(val conv: String, val at: Long, val text: String, val note: String? = null)
+data class Wake(val conv: String, val at: Long, val text: String, val note: String? = null, val repeat: JSONObject? = null)
 
 /**
  * One agent process per chat. Messages sent mid-run go to stdin. After a successful `result` with an app on its hidden
@@ -372,7 +372,7 @@ class Runner(
         val l = Later.pending.value.filter { it.conv == id }
         if (l.isEmpty()) return ""
         return l.joinToString("; ", "\n\n[Set for later in this chat: ", "]") {
-            (if (it.note) "a notification " else "a wake-up ") + agentTime(it.at) + ", \u201c" + it.text.take(160) + "\u201d (id ${it.id.take(8)})"
+            (if (it.note) "a notification " else "a wake-up ") + it.forAgent() + (if (it.repeat != null) " (next " + agentTime(it.at) + ")" else "") + ", \u201c" + it.text.take(160) + "\u201d (id ${it.id.take(8)})"
         }
     }
 
@@ -478,7 +478,7 @@ class Runner(
             "show" -> showPage(id, o)
             "look" -> lookPage(id, o)
             "look_done" -> o.optString("id").takeIf { PAGE_ID.matches(it) }?.let { looks.tryEmit(Look(id, it, -1, null)) }
-            "later" -> o.optLong("at").takeIf { it > 0 }?.let { wakes.tryEmit(Wake(id, it, o.optString("text"))) }
+            "later" -> o.optLong("at").takeIf { it > 0 }?.let { wakes.tryEmit(Wake(id, it, o.optString("text"), repeat = o.optJSONObject("repeat"))) }
             "later_cancel" -> o.optString("id").takeIf { it.isNotEmpty() }?.let { unwakes.tryEmit(id to it) }
             "say" -> o.optString("text").takeIf { it.isNotBlank() }?.let { says.tryEmit(id to it) }
             "notify" -> {

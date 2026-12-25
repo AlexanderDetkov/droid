@@ -10,7 +10,7 @@ class DiagnosticsTest {
     init { English.use() }
 
     private val signedIn = SetupState(
-        checked = true, access = Access.ADB, paired = true, helper = true, installed = true, linux = true, signedIn = true,
+        checked = true, access = Access.ADB, paired = true, helper = true, installed = true, claude = true, linux = true, signedIn = true,
         email = "someone@example.com", plan = "max", others = mapOf(Engine.OPENCODE to EngineStatus(true, true, keys = 2)),
     )
 

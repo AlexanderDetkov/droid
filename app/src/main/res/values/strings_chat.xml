@@ -368,6 +368,8 @@
     <string name="chat_coming_reminder">A reminder %1$s</string>
     <!-- A wake-up Dash set: he comes back to the chat by himself then. Dash speaks. %1$s: when, as above. -->
     <string name="chat_coming_check_back">I\'ll check back %1$s</string>
+    <!-- The same for one that repeats. %1$s: how, from chat_later_every_... (every day at 9:00 AM; every 2 hours). -->
+    <string name="chat_coming_check_back_every">I\'ll check back %1$s</string>
     <!-- When, put into the two lines above. %1$s: a time, e.g. 5:30 PM (or 17:30). Add the word your language needs before a time, if any. -->
     <string name="chat_later_today">today %1$s</string>
     <string name="chat_later_tomorrow">tomorrow %1$s</string>
@@ -396,6 +398,21 @@
     <string name="chat_step_notified">Notified you: %1$s</string>
     <!-- %1$s: a date, e.g. Dec 20; %2$s: a time. -->
     <string name="chat_later_date">%1$s, %2$s</string>
+    <!-- How something set for later repeats, after "I'll check back" or "A reminder", or on its own. %1$s: the time. -->
+    <string name="chat_later_every_day">every day at %1$s</string>
+    <!-- Monday to Friday. %1$s: the time. -->
+    <string name="chat_later_every_weekday">every weekday at %1$s</string>
+    <!-- %1$s: one or more short weekdays (Mon, Thu); %2$s: the time. -->
+    <string name="chat_later_every_days">every %1$s at %2$s</string>
+    <string name="chat_later_every_hour">every hour</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">every %1$d hour</item>
+        <item quantity="other">every %1$d hours</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">every %1$d minute</item>
+        <item quantity="other">every %1$d minutes</item>
+    </plurals>
 
     <!-- ===== The engine's commands, offered when the owner types "/" in a chat: what each does, in plain words. Dash speaks ("I", "my"). Keep each short. ===== -->
     <string name="chat_cmd_compact">Sum up this chat to make room</string>

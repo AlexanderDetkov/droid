@@ -188,6 +188,7 @@
     </plurals>
     <string name="chat_coming_reminder">%1$s にリマインダー</string>
     <string name="chat_coming_check_back">%1$s にまた確認します</string>
+    <string name="chat_coming_check_back_every">%1$s にまた確認します</string>
     <string name="chat_later_today">今日 %1$s</string>
     <string name="chat_later_tomorrow">明日 %1$s</string>
     <string name="chat_later_weekday">%1$s曜 %2$s</string>
@@ -203,6 +204,16 @@
     <string name="chat_back_to_the_app">アプリに戻る</string>
     <string name="chat_step_notified">通知しました：%1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
+    <string name="chat_later_every_day">毎日 %1$s</string>
+    <string name="chat_later_every_weekday">平日 %1$s</string>
+    <string name="chat_later_every_days">毎週%1$s曜 %2$s</string>
+    <string name="chat_later_every_hour">1 時間ごと</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="other">%1$d 時間ごと</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="other">%1$d 分ごと</item>
+    </plurals>
 
     <string name="chat_cmd_compact">このチャットを要約して空きを作る</string>
     <string name="chat_cmd_context">このチャットの記憶を占めているもの</string>

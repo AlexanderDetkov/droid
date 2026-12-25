@@ -203,7 +203,7 @@ class OpenCode(Translator):
                 self.done = True
         elif t == 'error':
             err = ev.get('error') or {}
-            self.errors.append((err.get('data') or {}).get('message') or err.get('name') or 'Error')
+            self.errors.append((err.get('data') or {}).get('message') or err.get('message') or err.get('name') or 'Error')
         return out
 
     @staticmethod
@@ -341,14 +341,15 @@ def opencode_log_error(since):
     except (OSError, ValueError):
         return None
     found = None
-    for m in re.finditer(r'^timestamp=(\S+) level=ERROR .*?message="stream error".*?error\.error="([^"]*)', text, re.M):
+    # (older OpenCodes log it as error.error="AI_APICallError: …", newer ones as cause="AI.Error: …\n    at …")
+    for m in re.finditer(r'^timestamp=(\S+) level=ERROR .*?(?:error\.error|cause)="(AI[_.][\w.]*: [^"\\]*)', text, re.M):
         try:
             t = datetime.fromisoformat(m.group(1).replace('Z', '+00:00')).timestamp()
         except ValueError:
             continue
         if t >= since:
             found = m.group(2)
-    return re.sub(r'^AI_\w+: (Failed after \d+ attempts\. Last error: )?', '', found) if found else None
+    return re.sub(r'^AI[_.][\w.]*: (Failed after \d+ attempts\. Last error: )?', '', found) if found else None
 
 
 def opencode_watch(child, tr, last, quiet=60):

@@ -17,10 +17,21 @@ STANDINS = {
     'am': '#!/bin/sh\necho "am $*"\n',
     'input': '#!/bin/sh\necho "input $*"\n',
     'monkey': '#!/bin/sh\necho "monkey $*"\n',
-    # Android's `cmd package resolve-activity --brief`: a line about the match, then the component
-    'cmd': '#!/bin/sh\ncase " $* " in *" resolve-activity "*" com.whatsapp "*) printf "priority=0 preferredOrder=0\\ncom.whatsapp/.home.ui.HomeActivity\\n" ;; *" resolve-activity "*) echo "No activity found" ;; *) echo "cmd $*" ;; esac\n',
+    # Android's `cmd package resolve-activity --brief`: a line about the match, then the component; and the windows open
+    'cmd': '''#!/bin/sh
+case " $* " in
+  *" resolve-activity "*" com.whatsapp "*) printf "priority=0 preferredOrder=0\\ncom.whatsapp/.home.ui.HomeActivity\\n" ;;
+  *" resolve-activity --brief --query-flags 0x10000 "*" https://maps.example "*) printf "priority=0 preferredOrder=0\\ncom.maps/.Link\\n" ;;
+  *" resolve-activity "*" https://maps.example "*) printf "priority=0 preferredOrder=0\\nandroid/com.android.internal.app.ResolverActivity\\n" ;;
+  *" resolve-activity "*" -W "*) echo "Error: Unknown option: -W" ;;
+  *" resolve-activity "*" com.maps/.Main "*) printf "priority=0 preferredOrder=0\\ncom.maps/.Main\\n" ;;
+  *" resolve-activity "*) echo "No activity found" ;;
+  " activity stack list ") cat "$DROID_TEST_WINDOWS" 2>/dev/null ;;
+  *) echo "cmd $*" ;;
+esac
+''',
     # droid-bridge's place: the helper runs the command's text in Android's shell, which gets nothing else
-    'python3': '#!/bin/sh\nshift 2\nexec env -i PATH="$PATH" sh -c "$1"\n',
+    'python3': '#!/bin/sh\nshift 2\nexec env -i PATH="$PATH" DROID_TEST_WINDOWS="$DROID_TEST_WINDOWS" sh -c "$1"\n',
 }
 
 
@@ -48,7 +59,8 @@ class DisplayDefault(unittest.TestCase):
         shutil.rmtree(self.base)
 
     def android(self, command, display='7', check=True):
-        env = {'PATH': self.dir + ':/usr/bin:/bin', 'DROID_BRIDGE': '1', 'DROID_BASE': self.base}
+        env = {'PATH': self.dir + ':/usr/bin:/bin', 'DROID_BRIDGE': '1', 'DROID_BASE': self.base,
+               'DROID_TEST_WINDOWS': os.path.join(self.base, 'windows')}
         if display is not None:
             env['AGENT_DISPLAY'] = display
         r = subprocess.run(['sh', ANDROID, command], env=env, capture_output=True, text=True, timeout=10)
@@ -60,6 +72,26 @@ class DisplayDefault(unittest.TestCase):
     def test_apps_open_on_the_hidden_display(self):
         self.assertEqual(self.android('am start -n com.android.deskclock/.DeskClock'), 'am start --display 7 -n com.android.deskclock/.DeskClock')
         self.assertEqual(self.android('am start-activity -W -n a/.b'), 'am start-activity --display 7 -W -n a/.b')
+
+    def test_each_agent_opens_an_app_in_a_window_of_its_own(self):
+        # Maps open for the owner (0), another agent (70) and, further down, this one (7), as `am stack list` has them
+        def windows(*displays):
+            with open(os.path.join(self.base, 'windows'), 'w') as f:
+                for d in displays:
+                    f.write(f'RootTask id={d}1 bounds=[0,0][1080,2400] displayId={d} userId=0\n configuration={{1.0}}\n'
+                            f'  taskId={d}2: com.maps/com.maps.Main bounds=[0,0][1080,2400] userId=0 visible=true\n\n')
+        # open elsewhere only: a new window here, not theirs moved over; a link too, by the app that opens it
+        windows(0, 70)
+        self.assertEqual(self.android('am start -n com.maps/.Main'), 'am start --display 7 --task 999999999 -n com.maps/.Main')
+        self.assertEqual(self.android("am start -a VIEW -d https://maps.example --es q 'a  b'"),
+                         'am start --display 7 --task 999999999 -a VIEW -d https://maps.example --es q a  b')
+        # open here too: Android uses that one, as it does the window on the display it opens on
+        windows(0, 70, 7)
+        self.assertEqual(self.android('am start -W -n com.maps/.Main'), 'am start --display 7 -W -n com.maps/.Main')
+        self.assertEqual(self.android("am start -a VIEW -d https://maps.example"), 'am start --display 7 -a VIEW -d https://maps.example')
+        # an app open nowhere, and a named window, are left to Android
+        self.assertEqual(self.android('monkey -p com.whatsapp 1'), 'am start --display 7 -n com.whatsapp/.home.ui.HomeActivity')
+        self.assertEqual(self.android('am start --task 5 -n com.maps/.Main'), 'am start --display 7 --task 5 -n com.maps/.Main')
 
     def test_taps_and_keys_go_to_the_hidden_display(self):
         self.assertEqual(self.android('input tap 10 20'), 'input -d 7 tap 10 20')

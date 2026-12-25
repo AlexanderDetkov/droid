@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">Depuração por Wi-Fi</string>
 
-    <string name="setup_err_interrupted">Seu celular me fechou no meio do caminho. Tente de novo, e eu continuo de onde parei.</string>
+    <string name="setup_err_interrupted">Parei no meio do caminho. Tente de novo, e eu continuo de onde parei.</string>
     <string name="setup_err_free_limit">Os modelos gratuitos do OpenCode se esgotaram por enquanto. Em Instalação, faça login no Claude ou dê ao OpenCode uma chave de provedor.</string>
     <string name="setup_err_no_credit">Sua conta do Anthropic Console está sem créditos. Adicione créditos em platform.claude.com ou faça login com um plano do Claude em Instalação.</string>
     <string name="setup_err_claude_signed_out">O login do Claude Code expirou. Faça login de novo em Instalação.</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">A instalação falhou (código de saída %1$d).</string>
     <string name="setup_err_install_failed">Não foi possível instalar o %1$s (código de saída %2$d).</string>
     <string name="setup_err_download_failed">Não consegui baixar o que preciso. Verifique sua conexão com a internet e tente de novo.</string>
+    <string name="setup_err_stuck">Uma instalação anterior travou. Reinicie o celular e tente de novo.</string>
+    <string name="setup_err_engine_missing">O %1$s ainda não está instalado neste celular. Adicione-o em Instalação.</string>
     <string name="setup_err_code_refused">Esse código não funcionou. Toque em Abrir o Claude para receber outro.</string>
     <string name="setup_err_sign_in_failed">Falha no login</string>
     <string name="setup_err_key_not_saved">Não foi possível salvar a chave</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">Identificação por voz</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">Concluindo a configuração que já estava em andamento</string>
     <string name="setup_step_unpacking">Descompactando o Alpine Linux</string>
     <string name="setup_step_packages">Instalando pacotes</string>
-    <string name="setup_step_updating_claude">Atualizando o Claude Code</string>
-    <string name="setup_step_installing_claude">Instalando o Claude Code</string>
     <string name="setup_step_background">Permitindo que o Droid funcione em segundo plano</string>
     <string name="setup_step_done">Pronto</string>
     <string name="setup_step_updating_engine">Atualizando %1$s</string>
@@ -149,9 +150,9 @@
     <string name="setup_action_pair">Parear</string>
     <string name="setup_action_start">Iniciar</string>
     <string name="setup_action_pair_again">Parear de novo</string>
-    <string name="setup_linux_title">Linux e Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">Instalado</string>
-    <string name="setup_linux_detail">Alpine Linux com Claude Code, cerca de 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, cerca de 90 MB</string>
     <string name="setup_action_update">Atualizar</string>
     <string name="setup_action_install">Instalar</string>
     <string name="setup_claude_title">Conta do Claude</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">무선 디버깅</string>
 
-    <string name="setup_err_interrupted">휴대전화가 작업 도중에 저를 닫았어요. 다시 시도하시면 거기서부터 이어서 할게요.</string>
+    <string name="setup_err_interrupted">작업 도중에 멈췄어요. 다시 시도하시면 거기서부터 이어서 할게요.</string>
     <string name="setup_err_free_limit">지금은 OpenCode 무료 모델을 더 쓸 수 없어요. 셋업에서 Claude에 로그인하거나 OpenCode에 제공업체 키를 추가하세요.</string>
     <string name="setup_err_no_credit">Anthropic Console 계정의 크레딧을 모두 썼어요. platform.claude.com에서 충전하거나 셋업에서 Claude 요금제로 로그인하세요.</string>
     <string name="setup_err_claude_signed_out">Claude Code에서 로그아웃됐어요. 셋업에서 다시 로그인하세요.</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">셋업에 실패했어요(종료 코드 %1$d).</string>
     <string name="setup_err_install_failed">%1$s 설치에 실패했어요(종료 코드 %2$d).</string>
     <string name="setup_err_download_failed">필요한 파일을 다운로드하지 못했어요. 인터넷 연결을 확인한 다음 다시 시도하세요.</string>
+    <string name="setup_err_stuck">이전 셋업이 멈춰 있어요. 휴대전화를 다시 시작한 다음 다시 시도하세요.</string>
+    <string name="setup_err_engine_missing">%1$s이(가) 아직 이 휴대전화에 설치되지 않았어요. 셋업에서 추가하세요.</string>
     <string name="setup_err_code_refused">코드가 맞지 않아요. ‘Claude 열기’를 탭해서 새 코드를 받으세요.</string>
     <string name="setup_err_sign_in_failed">로그인하지 못했어요</string>
     <string name="setup_err_key_not_saved">키를 저장하지 못했어요</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">목소리 인식</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">진행 중이던 설정을 마무리하는 중</string>
     <string name="setup_step_unpacking">Alpine Linux 압축 푸는 중</string>
     <string name="setup_step_packages">패키지 설치 중</string>
-    <string name="setup_step_updating_claude">Claude Code 업데이트 중</string>
-    <string name="setup_step_installing_claude">Claude Code 설치 중</string>
     <string name="setup_step_background">Droid가 백그라운드에서 실행되도록 설정 중</string>
     <string name="setup_step_done">완료</string>
     <string name="setup_step_updating_engine">%1$s 업데이트 중</string>
@@ -147,9 +148,9 @@
     <string name="setup_action_pair">페어링</string>
     <string name="setup_action_start">시작</string>
     <string name="setup_action_pair_again">다시 페어링</string>
-    <string name="setup_linux_title">Linux 및 Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">설치됨</string>
-    <string name="setup_linux_detail">Claude Code가 포함된 Alpine Linux, 약 350MB</string>
+    <string name="setup_linux_detail">Alpine Linux, 약 90MB</string>
     <string name="setup_action_update">업데이트</string>
     <string name="setup_action_install">설치</string>
     <string name="setup_claude_title">Claude 계정</string>

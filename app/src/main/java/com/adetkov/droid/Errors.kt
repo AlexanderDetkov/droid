@@ -49,6 +49,8 @@ internal fun plainStatus(status: String, engine: Engine, zone: ZoneId = ZoneId.s
         // the agent ended without a word (no error said)
         said == STATUS_FAILED || said.isBlank() -> Plain(str(R.string.setup_err_failed_silently))
         "Free usage limit reached" in said -> Plain(str(R.string.setup_err_free_limit), setup = true)
+        // phone-agent, for a chat on an agent this phone's Linux doesn't have (Setup adds only the one picked)
+        said == "${engine.id}: not installed" -> Plain(str(R.string.setup_err_engine_missing, engine.label), setup = true)
         "Credit balance is too low" in said -> Plain(str(R.string.setup_err_no_credit), setup = true)
         engine == Engine.CLAUDE && SIGNED_OUT.containsMatchIn(said) -> Plain(str(R.string.setup_err_claude_signed_out), setup = true)
         // Without root: Droid's own words about Wireless debugging and its helper (AdbHelper) already say what to do,

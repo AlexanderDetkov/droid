@@ -139,7 +139,7 @@ fun HomeScreen(
                 val is24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
                 KitRow(comingText(p, is24).replaceFirstChar { it.uppercase() }, side.testTag("coming_row").animateItem(),
                     sub = byId[p.conv]?.let(::appName), lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
-                    onClick = { onOpen(p.conv) }, onLongClick = onComingUp)
+                    onClick = { onOpen(p.conv) }, onLongClick = onComingUp, titleLines = p.lines)
             }
             if (coming.size > 3) item("coming_more") {
                 KitRow(pluralStringResource(R.plurals.chat_coming_more, coming.size - 3, coming.size - 3), side, lead = { IconTile(R.drawable.ic_s_alarm) }, line = true, onClick = onComingUp) { Chevron() }

@@ -19,6 +19,11 @@ class ErrorsTest {
         assertTrue(p.text, p.text.startsWith("OpenCode's free models are used up for now."))
     }
 
+    @Test fun aChatOnAnAgentThatIsntInstalledPointsToSetup() {
+        assertEquals(Plain("Claude Code isn't installed on this phone yet. Add it in Setup.", setup = true), plainStatus("Error: claude: not installed", Engine.CLAUDE))
+        assertEquals(Plain("Codex isn't installed on this phone yet. Add it in Setup.", setup = true), plainStatus("Error: codex: not installed", Engine.CODEX))
+    }
+
     @Test fun claudesSignInMessagesBecomeOne() {
         // As Claude Code 2.1.330 says them (strings in its binary)
         for (said in listOf("API Error: 401 Invalid API key · Please run /login", "Your session has expired. Please run /login to sign in again.",
@@ -82,6 +87,12 @@ class ErrorsTest {
         assertEquals("I couldn't download what I need. Check your internet connection, then try again.",
             installFailed("Setup failed (exit 1).", 1, "curl: (56) Recv failure: Connection reset by peer\nDownload failed").message!!.lineSequence().first())
         assertEquals("Setup failed (exit 1).", installFailed("Setup failed (exit 1).", 1, "apk: no space left").message!!.lineSequence().first())
+        // as the testers saw them with the Wi-Fi gone: exit 55, and apk's own words
+        assertEquals("I couldn't download what I need. Check your internet connection, then try again.",
+            installFailed("Could not install Claude Code (exit 55).", 55, "progress: 13").message!!.lineSequence().first())
+        assertEquals("I couldn't download what I need. Check your internet connection, then try again.",
+            installFailed("Setup failed (exit 1).", 1, "step: packages\nERROR: https://dl-cdn.alpinelinux.org: transient error (try again later)").message!!.lineSequence().first())
+        assertEquals("the log, without the app's own lines", "\n\nboom", installFailed("x", 1, "step: packages\nprogress: 3\nboom").message!!.removePrefix("x"))
     }
 
     @Test fun theServiceFailingIsSaidPlainlyNeverAsItsJson() {

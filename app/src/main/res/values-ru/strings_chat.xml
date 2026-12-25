@@ -197,6 +197,7 @@
     </plurals>
     <string name="chat_coming_reminder">Напоминание %1$s</string>
     <string name="chat_coming_check_back">Вернусь сюда %1$s</string>
+    <string name="chat_coming_check_back_every">Вернусь сюда %1$s</string>
     <string name="chat_later_today">сегодня в %1$s</string>
     <string name="chat_later_tomorrow">завтра в %1$s</string>
     <string name="chat_later_weekday">%1$s в %2$s</string>
@@ -215,6 +216,22 @@
     <string name="chat_back_to_the_app">Назад в приложение</string>
     <string name="chat_step_notified">Отправил вам уведомление: %1$s</string>
     <string name="chat_later_date">%1$s в %2$s</string>
+    <string name="chat_later_every_day">каждый день в %1$s</string>
+    <string name="chat_later_every_weekday">по будням в %1$s</string>
+    <string name="chat_later_every_days">каждую неделю (%1$s) в %2$s</string>
+    <string name="chat_later_every_hour">каждый час</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">каждый %1$d час</item>
+        <item quantity="few">каждые %1$d часа</item>
+        <item quantity="many">каждые %1$d часов</item>
+        <item quantity="other">каждые %1$d часа</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">каждую %1$d минуту</item>
+        <item quantity="few">каждые %1$d минуты</item>
+        <item quantity="many">каждые %1$d минут</item>
+        <item quantity="other">каждые %1$d минуты</item>
+    </plurals>
 
     <string name="chat_cmd_compact">Подытожить чат и освободить место</string>
     <string name="chat_cmd_context">Чем занята моя память об этом чате</string>

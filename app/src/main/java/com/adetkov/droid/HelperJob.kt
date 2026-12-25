@@ -54,5 +54,11 @@ class HelperJob : JobService() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) HelperJob.schedule(context)
+        // what repeats at a time of day moves to it in the new zone, and a repeat comes back to its next time when the
+        // clock was put back (a process this starts does so too: both agree)
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) {
+            val done = goAsync()
+            kotlin.concurrent.thread(isDaemon = true) { try { Later.restore(context.applicationContext) } finally { done.finish() } }
+        }
     }
 }

@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">ワイヤレス デバッグ</string>
 
-    <string name="setup_err_interrupted">途中でスマートフォンに終了されてしまいました。もう一度お試しください。続きから再開します。</string>
+    <string name="setup_err_interrupted">途中で停止しました。もう一度お試しください。続きから再開します。</string>
     <string name="setup_err_free_limit">OpenCode の無料モデルは現在上限に達しています。セットアップで Claude にログインするか、OpenCode にプロバイダのキーを追加してください。</string>
     <string name="setup_err_no_credit">Anthropic Console アカウントのクレジットが不足しています。platform.claude.com でクレジットを追加するか、セットアップで Claude のプランを使ってログインしてください。</string>
     <string name="setup_err_claude_signed_out">Claude Code のログインが切れました。セットアップでもう一度ログインしてください。</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">セットアップに失敗しました（終了コード %1$d）。</string>
     <string name="setup_err_install_failed">%1$s をインストールできませんでした（終了コード %2$d）。</string>
     <string name="setup_err_download_failed">必要なファイルをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="setup_err_stuck">前回のセットアップが止まったままです。スマートフォンを再起動してから、もう一度お試しください。</string>
+    <string name="setup_err_engine_missing">%1$s はまだこのスマートフォンにインストールされていません。セットアップで追加してください。</string>
     <string name="setup_err_code_refused">このコードは使えませんでした。「Claude を開く」をタップして、新しいコードを取得してください。</string>
     <string name="setup_err_sign_in_failed">ログインに失敗しました</string>
     <string name="setup_err_key_not_saved">キーを保存できませんでした</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">声紋認証</string>
     <string name="setup_progress_of_total">%1$s：%2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s：%2$d MB</string>
+    <string name="setup_step_waiting">途中だったセットアップを仕上げています</string>
     <string name="setup_step_unpacking">Alpine Linux を展開しています</string>
     <string name="setup_step_packages">パッケージをインストールしています</string>
-    <string name="setup_step_updating_claude">Claude Code を更新しています</string>
-    <string name="setup_step_installing_claude">Claude Code をインストールしています</string>
     <string name="setup_step_background">Droid のバックグラウンド実行を許可しています</string>
     <string name="setup_step_done">完了</string>
     <string name="setup_step_updating_engine">%1$s を更新しています</string>
@@ -147,9 +148,9 @@
     <string name="setup_action_pair">ペア設定</string>
     <string name="setup_action_start">開始</string>
     <string name="setup_action_pair_again">もう一度ペア設定</string>
-    <string name="setup_linux_title">Linux と Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">インストール済み</string>
-    <string name="setup_linux_detail">Alpine Linux と Claude Code、約 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux、約 90 MB</string>
     <string name="setup_action_update">更新</string>
     <string name="setup_action_install">インストール</string>
     <string name="setup_claude_title">Claude アカウント</string>

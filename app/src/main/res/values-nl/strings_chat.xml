@@ -191,6 +191,7 @@
     </plurals>
     <string name="chat_coming_reminder">Herinnering %1$s</string>
     <string name="chat_coming_check_back">Ik kom %1$s terug</string>
+    <string name="chat_coming_check_back_every">Ik kom %1$s terug</string>
     <string name="chat_later_today">vandaag om %1$s</string>
     <string name="chat_later_tomorrow">morgen om %1$s</string>
     <string name="chat_later_weekday">op %1$s om %2$s</string>
@@ -207,6 +208,18 @@
     <string name="chat_back_to_the_app">Terug naar de app</string>
     <string name="chat_step_notified">Melding gestuurd: %1$s</string>
     <string name="chat_later_date">op %1$s om %2$s</string>
+    <string name="chat_later_every_day">elke dag om %1$s</string>
+    <string name="chat_later_every_weekday">elke werkdag om %1$s</string>
+    <string name="chat_later_every_days">elke %1$s om %2$s</string>
+    <string name="chat_later_every_hour">elk uur</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">elke %1$d uur</item>
+        <item quantity="other">elke %1$d uur</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">elke %1$d minuut</item>
+        <item quantity="other">elke %1$d minuten</item>
+    </plurals>
 
     <string name="chat_cmd_compact">Vat deze chat samen om ruimte te maken</string>
     <string name="chat_cmd_context">Wat mijn geheugen van deze chat vult</string>

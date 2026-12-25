@@ -188,6 +188,7 @@
     </plurals>
     <string name="chat_coming_reminder">提醒：%1$s</string>
     <string name="chat_coming_check_back">我会在 %1$s 回来查看</string>
+    <string name="chat_coming_check_back_every">我会%1$s回来查看</string>
     <string name="chat_later_today">今天 %1$s</string>
     <string name="chat_later_tomorrow">明天 %1$s</string>
     <string name="chat_later_weekday">%1$s %2$s</string>
@@ -203,6 +204,16 @@
     <string name="chat_back_to_the_app">返回应用</string>
     <string name="chat_step_notified">已通知您：%1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
+    <string name="chat_later_every_day">每天 %1$s</string>
+    <string name="chat_later_every_weekday">周一至周五 %1$s</string>
+    <string name="chat_later_every_days">每%1$s %2$s</string>
+    <string name="chat_later_every_hour">每小时</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="other">每 %1$d 小时</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="other">每 %1$d 分钟</item>
+    </plurals>
 
     <string name="chat_cmd_compact">总结这个对话，腾出空间</string>
     <string name="chat_cmd_context">看看是什么占满了我对这个对话的记忆</string>

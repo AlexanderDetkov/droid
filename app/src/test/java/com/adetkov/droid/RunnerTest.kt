@@ -1,5 +1,7 @@
 package com.adetkov.droid
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -391,6 +393,11 @@ class RunnerTest {
      * Prints [before] after its agent line, then answers each message with "re: " its text; once stdin is closed it
      * exits only when [exit] opens (phone-agent's cleanup).
      */
+    private class FakeBackendOf(val proc: Proc) : Backend {
+        override fun start(sessionId: String?, model: String, engine: Engine): Proc = proc
+        override fun forget(sessionId: String, engine: Engine) {}
+    }
+
     private class LingerProc(private val answer: CountDownLatch, private val before: List<String> = emptyList()) : Proc {
         val writes: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val exit = CountDownLatch(1)
@@ -490,6 +497,28 @@ class RunnerTest {
         assertEquals(listOf(userLine("two")), backend.started[1].writes.toList())
         until("answered again") { store.get(id)!!.messages.last().text == "re: two" }
         backend.started[1].exit.countDown()
+    }
+
+    /** `droid later every day 9am`: the app gets the repeat, and the chat's next run hears what's set. */
+    @Test fun aRepeatReachesTheAppAndTheNextRunHearsOfIt() {
+        val repeat = """{"days":[1,2,3,4,5,6,7],"time":"09:00"}"""
+        val proc = LingerProc(CountDownLatch(0), listOf("""{"type":"droid","op":"later","at":1798218000000,"text":"The AI news","repeat":$repeat}"""))
+        val store = store()
+        val runner = Runner(store, FakeBackendOf(proc), holdFor = 0)
+        val got = LinkedBlockingQueue<Wake>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { runner.wakes.collect { got.put(it) } }
+        val chat = store.create("news").id
+        Later.pending.value = listOf(Later.Pending("aaaa1111-0", chat, 1798218000000, "The AI news", false, Repeat.of(JSONObject(repeat))))
+        try {
+            runner.send(chat, "hi")
+            val w = got.poll(5, TimeUnit.SECONDS)!!
+            assertEquals(listOf(chat, 1798218000000, "The AI news"), listOf(w.conv, w.at, w.text))
+            assertEquals("every day at 09:00", Repeat.of(w.repeat)!!.forAgent())
+            until("written") { proc.writes.isNotEmpty() }
+            val first = JSONObject(proc.writes[0]).getJSONObject("message").getString("content")
+            assertTrue(first, first.endsWith("[Set for later in this chat: a wake-up every day at 09:00 (next ${agentTime(1798218000000)}), \u201cThe AI news\u201d (id aaaa1111)]"))
+        } finally { Later.pending.value = emptyList(); scope.cancel(); proc.exit.countDown() }
     }
 
     @Test fun anAnswerThatEndsTheRunEndsTheWorkWhileItsAgentExits() {

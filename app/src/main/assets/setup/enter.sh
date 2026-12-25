@@ -1,5 +1,6 @@
 #!/system/bin/sh
 # Enter Droid's Alpine Linux. Usage: enter.sh [command [args...]] (no command: a login shell).
+# In the phone's time zone (TZ, from Android's setting; tzdata has the zones).
 # As root: a chroot in /data/local/droid. As the shell user, on phones without root (Droid's helper, see Bridge.java
 # in the app): proot in /data/local/tmp/droid, which needs neither root nor mounts.
 
@@ -14,6 +15,7 @@ if [ "$(id -u)" != 0 ]; then
   # Shared storage at /sdcard as in the chroot, and the hidden displays' folder at its own path, for `shot`. The
   # environment is set before proot rather than on its command line, where `ps` would show the token.
   exec /system/bin/env -i PROOT_TMP_DIR=$B/tmp HOME=/root USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
+    TZ="$(getprop persist.sys.timezone)" \
     DROID_APK="$DROID_APK" DROID_BASE=$B DROID_HOST= DROID_BRIDGE="$DROID_BRIDGE" DROID_TOKEN="$DROID_TOKEN" \
     PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     $B/bin/proot -0 --link2symlink --kill-on-exit -r $R \
@@ -66,5 +68,6 @@ echo 200 > /proc/self/oom_score_adj 2>/dev/null
 
 [ $# -eq 0 ] && set -- /bin/bash -l
 exec chroot $R /usr/bin/env -i HOME=/root USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
+  TZ="$(getprop persist.sys.timezone)" \
   DROID_APK="$DROID_APK" DROID_BASE=/data/local/droid DROID_HOST=/proc/1/root \
   PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"

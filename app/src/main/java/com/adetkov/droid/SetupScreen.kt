@@ -94,6 +94,23 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp),
         ) {
+            // What's under way, or what went wrong, first: the steps below run off the screen
+            s.busy?.let {
+                Column(Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)) {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = P.muted)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(2.dp)), color = P.ink, trackColor = P.raised)
+                }
+            }
+            s.error?.let { err ->
+                Column(Modifier.padding(top = 12.dp, bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, P.danger.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = P.danger)
+                        Text(stringResource(R.string.setup_error_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
+                    }
+                    Text(err, Modifier.padding(top = 8.dp).testTag("setup_error"), style = MaterialTheme.typography.bodySmall, color = P.muted)
+                    TextButton(setup::dismissError, Modifier.align(Alignment.End)) { Text(stringResource(R.string.setup_error_dismiss), color = P.text) }
+                }
+            }
             Column(Modifier.fillMaxWidth()) {
                 if (s.access == Access.ROOT) {
                     Step(1, stringResource(R.string.setup_root_title), stringResource(if (s.root) R.string.setup_root_granted else R.string.setup_root_needs), s.root) {
@@ -156,23 +173,6 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
             if (s.inputBlocked) InputBlocked()
             s.displayError?.let { DisplayFailed(it, setup) }
             if (s.installed) OtherAgents(setup, s, idle)
-
-            s.busy?.let {
-                Column(Modifier.padding(top = 16.dp, start = 4.dp, end = 4.dp)) {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = P.muted)
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(2.dp)), color = P.ink, trackColor = P.raised)
-                }
-            }
-            s.error?.let { err ->
-                Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, P.danger.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = P.danger)
-                        Text(stringResource(R.string.setup_error_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = P.danger)
-                    }
-                    Text(err, Modifier.padding(top = 8.dp).testTag("setup_error"), style = MaterialTheme.typography.bodySmall, color = P.muted)
-                    TextButton(setup::dismissError, Modifier.align(Alignment.End)) { Text(stringResource(R.string.setup_error_dismiss), color = P.text) }
-                }
-            }
 
             Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, P.hairline, RoundedCornerShape(16.dp)).padding(16.dp)) {
                 Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), tint = P.muted)
@@ -272,10 +272,10 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     }
     // Then the brain picked gets what it needs: OpenCode or Codex installed, and Codex's sign-in, whose code shows here.
     // Claude's sign-in opens the browser, so it waits for its button.
-    LaunchedEffect(brain, s.installed, idle, s.error, s.others) {
+    LaunchedEffect(brain, s.installed, s.claude, idle, s.error, s.others) {
         val e = brain?.engine ?: return@LaunchedEffect
         if (!s.installed || !idle || s.error != null || s.usable(e)) return@LaunchedEffect
-        if (e != Engine.CLAUDE && s.others[e]?.installed != true) setup.installEngine(e)
+        if (!s.has(e)) setup.installEngine(e)  // only the one picked is downloaded
         else if (e == Engine.CODEX) setup.signInCodex()
     }
     LaunchedEffect(s.deviceCode) { s.deviceCode?.let(copy) }
@@ -288,10 +288,16 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         setup.finish(assistant = !s.assistant, voice = !s.voice && unmetered)
         onClose()
     }
-    fun another() { if (s.signInUrl != null) setup.cancelSignIn(); picked = null; paste = false; code = "" }
+    // (what was downloading for it goes on; from a failure, picking again starts over, as Try again does)
+    fun another() {
+        if (s.signInUrl != null) setup.cancelSignIn()
+        if (s.error != null) { autoInstalled = false; setup.dismissError() }
+        picked = null; paste = false; code = ""
+    }
     fun open(url: String?) { try { url?.let(uri::openUri) } catch (_: Exception) {} }  // no app handles web links
 
-    val done = s.connected && s.installed && if (brain != null) s.usable(brain.engine) else s.ready
+    // (an AI already usable counts only before Start: once the owner is picking, it's the one they pick)
+    val done = s.connected && s.installed && if (brain != null) s.usable(brain.engine) else !started && s.ready
     val fix = !skipFix && (s.inputBlocked || s.access == Access.ADB && s.helper && !s.secureSettings)
     val page = when {
         s.error != null -> Page.TROUBLE
@@ -300,7 +306,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         done -> when { s.displayError != null && !skipScreen -> Page.SCREEN; fix -> Page.FIX; else -> Page.READY }
         brain == null -> Page.PICK
         brain == Brain.CHATGPT && s.deviceCode != null -> Page.CHATGPT
-        brain == Brain.CLAUDE -> if (s.installed) Page.CLAUDE else Page.WAIT
+        brain == Brain.CLAUDE -> if (s.claude) Page.CLAUDE else Page.WAIT
         else -> Page.WAIT
     }
     val pairing = s.access == Access.ADB && s.pairing != null
@@ -318,7 +324,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
             else -> Words(stringResource(R.string.setup_switches_headline), stringResource(R.string.setup_switches_line))
         }
         Page.PICK -> Words(stringResource(R.string.setup_pick_headline), progress = s.busy != null)
-        Page.WAIT -> Words(stringResource(R.string.setup_getting_ready), progress = true)
+        Page.WAIT -> Words(stringResource(R.string.setup_getting_ready), s.busy, progress = true)  // what's downloading, and how far
         Page.CHATGPT -> Words(stringResource(R.string.setup_enter_code_headline), stringResource(R.string.setup_enter_code_line), code = s.deviceCode)
         Page.CLAUDE -> if (paste) Words(stringResource(R.string.setup_paste_code_headline), progress = s.busy != null) else Words(stringResource(R.string.setup_sign_in_claude_headline), progress = s.busy != null)
         Page.FIX -> Words(stringResource(R.string.setup_fix_headline), makerFix())
@@ -343,8 +349,9 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
             val rig = rememberDash(feel = feel)
             LaunchedEffect(feel) { rig.feel(feel) }
             DashLine(words.headline, size = DashSize.BIG, rig = rig, modifier = Modifier.testTag("setup_headline"))
+            // (a new page fades in; the same page's line changing, as a download's megabytes count up, doesn't)
             AnimatedContent(words, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() },
-                contentAlignment = Alignment.TopStart, label = "words") { w ->
+                contentAlignment = Alignment.TopStart, label = "words", contentKey = { it.headline }) { w ->
                 Column(Modifier.fillMaxWidth().padding(start = 102.dp, end = 24.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     w.code?.let {
                         // (in Droid's own type, not monospace, whose O and 0 look alike: codes have both)
@@ -425,7 +432,11 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                     CopyDiagnostics(setup, Modifier)
                                     Small(stringResource(R.string.setup_skip), "setup_screen_skip") { skipScreen = true }
                                 }
-                                Page.TROUBLE -> CopyDiagnostics(setup, Modifier)
+                                Page.WAIT -> if (brain != null) Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                Page.TROUBLE -> {
+                                    CopyDiagnostics(setup, Modifier)
+                                    if (brain != null) Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                }
                                 else -> {}
                             }
                         }

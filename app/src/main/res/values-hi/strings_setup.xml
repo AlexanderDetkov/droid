@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">वायरलेस डीबगिंग</string>
 
-    <string name="setup_err_interrupted">आपके फ़ोन ने मुझे बीच में ही बंद कर दिया. फिर से कोशिश करें, मैं वहीं से आगे बढ़ूंगा.</string>
+    <string name="setup_err_interrupted">मुझे बीच में ही रोक दिया गया. फिर से कोशिश करें, मैं वहीं से आगे बढ़ूंगा.</string>
     <string name="setup_err_free_limit">OpenCode के फ़्री मॉडल अभी इस्तेमाल नहीं हो सकते, उनकी सीमा पूरी हो गई है. सेटअप में Claude में साइन इन करें या OpenCode को किसी प्रोवाइडर की API कुंजी दें.</string>
     <string name="setup_err_no_credit">आपके Anthropic Console खाते का क्रेडिट खत्म हो गया है. platform.claude.com पर क्रेडिट जोड़ें या सेटअप में Claude प्लान से साइन इन करें.</string>
     <string name="setup_err_claude_signed_out">Claude Code से साइन आउट हो गया है. सेटअप में फिर से साइन इन करें.</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">सेटअप नहीं हो पाया (एग्ज़िट कोड %1$d).</string>
     <string name="setup_err_install_failed">%1$s इंस्टॉल नहीं हो सका (एग्ज़िट कोड %2$d).</string>
     <string name="setup_err_download_failed">मुझे जो चाहिए, वह डाउनलोड नहीं कर पाया. अपना इंटरनेट कनेक्शन देखें, फिर से कोशिश करें.</string>
+    <string name="setup_err_stuck">पिछला सेटअप अटक गया है. अपना फ़ोन रीस्टार्ट करें, फिर से कोशिश करें.</string>
+    <string name="setup_err_engine_missing">%1$s इस फ़ोन पर अभी इंस्टॉल नहीं है. इसे सेटअप में जोड़ें.</string>
     <string name="setup_err_code_refused">यह कोड काम नहीं आया. नया कोड पाने के लिए ‘Claude खोलें’ पर टैप करें.</string>
     <string name="setup_err_sign_in_failed">साइन इन नहीं हो पाया</string>
     <string name="setup_err_key_not_saved">कुंजी सेव नहीं हो पाई</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">वॉइस मैच</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">पहले से चल रहा सेटअप पूरा हो रहा है</string>
     <string name="setup_step_unpacking">Alpine Linux अनपैक हो रहा है</string>
     <string name="setup_step_packages">पैकेज इंस्टॉल हो रहे हैं</string>
-    <string name="setup_step_updating_claude">Claude Code अपडेट हो रहा है</string>
-    <string name="setup_step_installing_claude">Claude Code इंस्टॉल हो रहा है</string>
     <string name="setup_step_background">Droid को बैकग्राउंड में चलने दिया जा रहा है</string>
     <string name="setup_step_done">हो गया</string>
     <string name="setup_step_updating_engine">%1$s अपडेट हो रहा है</string>
@@ -148,9 +149,9 @@
     <string name="setup_action_pair">जोड़ें</string>
     <string name="setup_action_start">शुरू करें</string>
     <string name="setup_action_pair_again">फिर से जोड़ें</string>
-    <string name="setup_linux_title">Linux और Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">इंस्टॉल है</string>
-    <string name="setup_linux_detail">Claude Code के साथ Alpine Linux, करीब 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, करीब 90 MB</string>
     <string name="setup_action_update">अपडेट करें</string>
     <string name="setup_action_install">इंस्टॉल करें</string>
     <string name="setup_claude_title">Claude खाता</string>

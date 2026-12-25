@@ -30,7 +30,7 @@
       --quiet | --urgent         no sound and low in the list, or a heads-up on the screen.
       --private                  shows only "Droid" on the lock screen.
       --feel FEELING             Dash's look in it (default: as you last set him).
-      --at WHEN                  posts it later instead (as for droid later), even after this task ends.
+      --at WHEN                  posts it later instead (as for droid later, repeats too), even after this task ends.
       --wait [--timeout SECS]    waits for what the owner does with it and prints {"button", "text"}: a button's
                                  label and action, "tap" and the tap's, "reply" and what they typed, or "dismissed"
                                  (swiped away). A page: button's page answers instead: "page", and what it sends.
@@ -42,6 +42,9 @@
                                  (2h30m, or 2 hours 30 minutes), so in `2h 10 mins of yoga` the time is 2h.
                                  What's set in a chat is listed with the first message of each of your runs, and
                                  the owner sees it under Dash's words, where they may cancel it.
+                                 It repeats when WHEN is every day 9am, every weekday 8:30, every mon,thu 18:00 or
+                                 every 2h (15m at the least), on the phone's clock, until it's cancelled: Droid sets
+                                 the next one itself. Never cron: your Linux doesn't run between tasks.
   droid later --cancel ID        Takes back wake-up ID (from that list), or a notification set for later.
 
 It works inside a Droid task (it writes to the task's output, which the app reads).
@@ -337,8 +340,10 @@ def notify(args):
         elif a == "--at":
             val()
             rest = args[i + 1:]
-            shown_at, at, n = time_ahead(rest[:next((k for k, w in enumerate(rest) if w.startswith("--")), len(rest))])
+            shown_at, at, n, again = ahead(rest[:next((k for k, w in enumerate(rest) if w.startswith("--")), len(rest))])
             spec["at"] = int(at.timestamp() * 1000); i += 1 + n
+            if again:
+                spec["repeat"] = again
         elif a == "--timeout":
             timeout = seconds(val()[0]); i += 2
         elif a in ("--ongoing", "--private", "--wait"):
@@ -373,7 +378,8 @@ def notify(args):
     if spec.get("wait"):
         wait(f"n-{nid}", timeout)
     elif "at" in spec:
-        print(f"It will show on {shown_at:%a %b %-d at %H:%M} ({nid}).")
+        print(f"It will show {every(spec['repeat'])}, first on" if "repeat" in spec else "It will show on",
+              f"{shown_at:%a %b %-d at %H:%M} ({nid}).")
     else:
         print(f"Notified ({nid}).")
 
@@ -504,6 +510,84 @@ def time_ahead(words):
     return at, t, n
 
 
+SHORTEST = 15  # minutes: Android holds a sleeping phone's alarms to about one in 9, and each wake-up is a turn
+REPEAT_EXAMPLES = ("A repeat is every day 9am, every weekday 8:30, every mon,thu 18:00 (the time with am or pm, or on the "
+                   f"24-hour clock) or every 2h ({SHORTEST}m at the least)")
+
+
+def days_of(s):
+    """'day', 'weekday', 'mon, wed and fri', 'mon-fri' -> those days in order (0: Monday), or None."""
+    if s in ("day", "weekday", "weekdays", "weekend", "weekends"):
+        return list(range(7)) if s == "day" else [5, 6] if s.startswith("weekend") else list(range(5))
+    days = set()
+    for part in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+", s):
+        ends = [weekday(w) if weekday(w) is not None else weekday(w.removesuffix("s")) for w in part.split("-")]
+        if None in ends or len(ends) > 2:
+            return None
+        days.update((ends[0] + k) % 7 for k in range((ends[-1] - ends[0]) % 7 + 1))
+    return sorted(days)
+
+
+def repeat(text):
+    """What 'every ...' in TEXT asks for, as the app keeps it: {"minutes": 120}, or {"days": [1, 4], "time": "18:00"} (1:
+    Monday); None if it isn't one."""
+    m = re.fullmatch(r"every\s+(.+)", text.strip().lower())
+    if not m:
+        return None
+    s = "1 hour" if m.group(1) == "hour" else m.group(1)
+    if DURATION.fullmatch(s) and not s.startswith("in "):
+        t = when(s, datetime(2000, 1, 1))
+        mins = (t - datetime(2000, 1, 1)) / STEP["m"] if t else 0
+        return {"minutes": int(mins)} if mins >= SHORTEST and mins == int(mins) else None
+    m = re.fullmatch(r"(.+?)\s+(?:at\s+)?(\d{1,2}(?::\d\d)?\s*(?:am|pm)?)", s)
+    days, t = (days_of(m.group(1)), clock(m.group(2))) if m else (None, None)
+    # (a bare 9 could be either half of the day, and a repeat would keep the wrong one)
+    if not days or t is None or re.fullmatch(r"0?[1-9]|1[0-2]", m.group(2)):
+        return None
+    return {"days": [x + 1 for x in days], "time": "%02d:%02d" % t}
+
+
+def leading_repeat(words):
+    """The repeat the longest run of WORDS from the start reads as, and how many words it took."""
+    for n in range(min(len(words), 12), 0, -1):
+        r = repeat(" ".join(words[:n]))
+        if r:
+            return r, n
+    die(REPEAT_EXAMPLES)
+
+
+def first_of(r):
+    """When repeat R first comes: as the phone's clock shows it, and as a moment."""
+    now = datetime.now(phone_offset())
+    if "minutes" in r:
+        at = now + timedelta(minutes=r["minutes"])
+        return at, at
+    h, mi = map(int, r["time"].split(":"))
+    today = now.replace(tzinfo=None, hour=h, minute=mi, second=0, microsecond=0)
+    for k in range(9):
+        wall = today + timedelta(days=k)
+        if wall.isoweekday() in r["days"] and (at := moment(wall)) > now:
+            return wall, at
+
+
+def every(r):
+    """Repeat R in words: 'every day at 09:00', 'every Mon, Thu at 18:00', 'every 2h'."""
+    if "minutes" in r:
+        h, m = divmod(r["minutes"], 60)
+        return "every " + (f"{h}h" if h else "") + (f"{m}m" if m else "")
+    days = r["days"]
+    return "every " + ("day" if len(days) == 7 else "weekday" if days == [1, 2, 3, 4, 5]
+                       else ", ".join(DAYS[x - 1][:3].title() for x in days)) + " at " + r["time"]
+
+
+def ahead(words):
+    """The time or repeat WORDS start with: when it (first) comes, as time_ahead gives it, and the repeat or None."""
+    if words and words[0].split()[:1] and words[0].split()[0].lower() == "every":
+        r, n = leading_repeat(words)
+        return (*first_of(r), n, r)
+    return (*time_ahead(words), None)
+
+
 def leading_when(words, now):
     """The time the longest run of WORDS from the start reads as (a time may take a few: tomorrow at 9am), and how
     many words it took; (None, 0) if none does."""
@@ -523,12 +607,13 @@ def later(args):
         return
     if len(args) < 2:
         die("usage: droid later WHEN MESSAGE")
-    shown_at, at, n = time_ahead(args)
+    shown_at, at, n, again = ahead(args)
     text = " ".join(args[n:]).strip()
     if not text:
         die("usage: droid later WHEN MESSAGE (the message is a note to yourself)")
-    emit(dict(op="later", at=int(at.timestamp() * 1000), text=text))
-    print(f"I'll wake you in this chat on {shown_at:%a %b %-d at %H:%M} (phone time).")
+    emit(dict(op="later", at=int(at.timestamp() * 1000), text=text, **({"repeat": again} if again else {})))
+    print(f"I'll wake you in this chat {every(again)}, first on" if again else "I'll wake you in this chat on",
+          f"{shown_at:%a %b %-d at %H:%M} (phone time)" + (", until it's cancelled." if again else "."))
 
 
 def main():

@@ -113,6 +113,25 @@ class OpenCode(unittest.TestCase):
             finally:
                 de.OPENCODE_LOG = saved
 
+    def test_newer_opencodes_log_the_error_as_a_cause(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'opencode.log'), 'w') as f:
+                f.write('timestamp=2026-12-26T17:33:04.623Z level=ERROR run=051f6835 message="Failed to drain Session" '
+                        'cause="AI.Error: Free usage limit reached. Subscribe to keep going.\\n    at uxH (/$bunfs/root/c.js:6:7069)"\n')
+            saved, de.OPENCODE_LOG = de.OPENCODE_LOG, d
+            try:
+                self.assertEqual(de.opencode_log_error(0), 'Free usage limit reached. Subscribe to keep going.')
+            finally:
+                de.OPENCODE_LOG = saved
+
+    def test_an_error_event_with_only_a_message(self):
+        tr = de.OpenCode(None)
+        tr.start()
+        tr.feed({'type': 'error', 'error': {'type': 'provider.free-limit', 'message': 'Free usage limit reached.', 'status': 429}})
+        r = tr.end(1, '')
+        self.assertTrue(r['is_error'])
+        self.assertEqual(r['result'], 'Free usage limit reached.')
+
     def test_default_model_is_a_free_one_that_sees_images(self):
         def model(provider, name, image, cost=0, tools=True):
             return provider + '/' + name + '\n' + json.dumps({

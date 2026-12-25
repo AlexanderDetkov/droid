@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">Draadloze foutopsporing</string>
 
-    <string name="setup_err_interrupted">Je telefoon heeft me halverwege afgesloten. Probeer het opnieuw, dan ga ik verder waar ik was.</string>
+    <string name="setup_err_interrupted">Ik ben halverwege gestopt. Probeer het opnieuw, dan ga ik verder waar ik was.</string>
     <string name="setup_err_free_limit">De gratis modellen van OpenCode zijn voorlopig op. Log in bij Claude of geef OpenCode een providersleutel, via Installatie.</string>
     <string name="setup_err_no_credit">Je Anthropic Console-account heeft geen tegoed meer. Vul het aan op platform.claude.com, of log via Installatie in met een Claude-abonnement.</string>
     <string name="setup_err_claude_signed_out">Claude Code is niet meer ingelogd. Log opnieuw in via Installatie.</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">Installatie mislukt (exitcode %1$d).</string>
     <string name="setup_err_install_failed">Kan %1$s niet installeren (exitcode %2$d).</string>
     <string name="setup_err_download_failed">Ik kon niet downloaden wat ik nodig heb. Controleer je internetverbinding en probeer het opnieuw.</string>
+    <string name="setup_err_stuck">Een eerdere installatie is vastgelopen. Start je telefoon opnieuw op en probeer het dan opnieuw.</string>
+    <string name="setup_err_engine_missing">%1$s is nog niet geïnstalleerd op deze telefoon. Voeg het toe via Installatie.</string>
     <string name="setup_err_code_refused">Die code werkte niet. Tik op Claude openen voor een nieuwe.</string>
     <string name="setup_err_sign_in_failed">Inloggen mislukt</string>
     <string name="setup_err_key_not_saved">Kan de sleutel niet opslaan</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">Stemherkenning</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">De installatie die al bezig was wordt afgerond</string>
     <string name="setup_step_unpacking">Alpine Linux wordt uitgepakt</string>
     <string name="setup_step_packages">Pakketten worden geïnstalleerd</string>
-    <string name="setup_step_updating_claude">Claude Code wordt geüpdatet</string>
-    <string name="setup_step_installing_claude">Claude Code wordt geïnstalleerd</string>
     <string name="setup_step_background">Droid op de achtergrond laten draaien</string>
     <string name="setup_step_done">Klaar</string>
     <string name="setup_step_updating_engine">%1$s wordt geüpdatet</string>
@@ -148,9 +149,9 @@
     <string name="setup_action_pair">Koppelen</string>
     <string name="setup_action_start">Starten</string>
     <string name="setup_action_pair_again">Opnieuw koppelen</string>
-    <string name="setup_linux_title">Linux en Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">Geïnstalleerd</string>
-    <string name="setup_linux_detail">Alpine Linux met Claude Code, ongeveer 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, ongeveer 90 MB</string>
     <string name="setup_action_update">Updaten</string>
     <string name="setup_action_install">Installeren</string>
     <string name="setup_claude_title">Claude-account</string>

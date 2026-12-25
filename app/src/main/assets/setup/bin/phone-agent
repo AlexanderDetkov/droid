@@ -15,6 +15,8 @@ exec 3<&0 </dev/null
 ENGINE=claude
 case "$1" in --engine) ENGINE=$2; shift 2 ;; esac
 case "$ENGINE" in claude|codex|opencode) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
+# Setup adds only the agent the owner picked: an older chat may be on one that isn't here (the app says so, see Errors.kt)
+command -v "$ENGINE" >/dev/null || { printf '{"type":"result","subtype":"error","is_error":true,"result":"%s: not installed"}\n' "$ENGINE"; exit 1; }
 
 # A chat's session exists only in the Linux it ran in: after switching between root and Wireless debugging, or
 # reinstalling Droid's Linux, it's gone, and resuming it would fail every time. Such a chat goes on in a new session.

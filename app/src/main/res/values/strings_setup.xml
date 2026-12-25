@@ -5,7 +5,7 @@
 
     <!-- ===== Errors a chat shows for a failed turn (Dash speaks, as "I", to the owner as "you") ===== -->
     <!-- Shown in a chat when Android closed Droid while a task ran. Dash speaks. -->
-    <string name="setup_err_interrupted">Your phone closed me partway. Try again, and I\'ll go on from there.</string>
+    <string name="setup_err_interrupted">I was stopped partway. Try again, and I\'ll go on from there.</string>
     <!-- Shown in a chat. "Setup" is Droid's Settings page of that name. -->
     <string name="setup_err_free_limit">OpenCode\'s free models are used up for now. Sign in to Claude, or give OpenCode a provider key, in Setup.</string>
     <!-- Shown in a chat. Keep the address platform.claude.com as it is. -->
@@ -63,10 +63,13 @@
     <string name="setup_err_stop_chats">Stop the running chats first</string>
     <!-- %1$d: the exit code, e.g. 1. -->
     <string name="setup_err_setup_failed">Setup failed (exit %1$d).</string>
-    <!-- %1$s: an agent's name (Codex or OpenCode). %2$d: the exit code. -->
+    <!-- %1$s: an agent's name (Claude Code, Codex or OpenCode). %2$d: the exit code. -->
     <string name="setup_err_install_failed">Could not install %1$s (exit %2$d).</string>
     <!-- Dash speaks. -->
     <string name="setup_err_download_failed">I couldn\'t download what I need. Check your internet connection, then try again.</string>
+    <string name="setup_err_stuck">An earlier setup got stuck. Restart your phone, then try again.</string>
+    <!-- %1$s: an agent's name (Claude Code, Codex or OpenCode). Dash speaks, in a chat whose agent is gone. -->
+    <string name="setup_err_engine_missing">%1$s isn\'t installed on this phone yet. Add it in Setup.</string>
     <!-- Open Claude is the button on Droid's first-run Claude sign-in page (setup_action_open_claude). -->
     <string name="setup_err_code_refused">That code didn\'t work. Tap Open Claude for a new one.</string>
     <string name="setup_err_sign_in_failed">Sign-in failed</string>
@@ -112,7 +115,7 @@
     <string name="setup_busy_sign_in">Starting sign-in</string>
     <!-- An API key. -->
     <string name="setup_busy_saving_key">Saving the key</string>
-    <!-- %1$s: an agent's name, Codex or OpenCode. -->
+    <!-- %1$s: an agent's name: Claude Code, Codex or OpenCode. -->
     <string name="setup_busy_installing">Installing %1$s</string>
     <string name="setup_busy_signing_in">Signing in</string>
     <!-- Making Droid the phone's digital assistant. -->
@@ -131,14 +134,12 @@
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <!-- As above when the total is not known. %2$d: megabytes so far. -->
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <!-- Install progress line, while an install started earlier (before the owner closed Droid, say) finishes first. -->
+    <string name="setup_step_waiting">Finishing the setup that was already under way</string>
     <!-- Install progress line. Alpine Linux is a name. -->
     <string name="setup_step_unpacking">Unpacking Alpine Linux</string>
     <!-- Install progress line. -->
     <string name="setup_step_packages">Installing packages</string>
-    <!-- Install progress line. -->
-    <string name="setup_step_updating_claude">Updating Claude Code</string>
-    <!-- Install progress line. -->
-    <string name="setup_step_installing_claude">Installing Claude Code</string>
     <!-- Install progress line. -->
     <string name="setup_step_background">Letting Droid run in the background</string>
     <!-- Install progress line, the last. -->
@@ -271,10 +272,10 @@
     <!-- Small text button. -->
     <string name="setup_action_pair_again">Pair again</string>
     <!-- Title of step 2. -->
-    <string name="setup_linux_title">Linux and Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">Installed</string>
     <!-- Under step 2. -->
-    <string name="setup_linux_detail">Alpine Linux with Claude Code, about 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, about 90 MB</string>
     <!-- Button (about 10 characters at most). -->
     <string name="setup_action_update">Update</string>
     <!-- Button (about 10 characters at most). -->

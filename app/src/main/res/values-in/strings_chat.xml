@@ -188,6 +188,7 @@
     </plurals>
     <string name="chat_coming_reminder">Pengingat %1$s</string>
     <string name="chat_coming_check_back">Saya akan cek lagi %1$s</string>
+    <string name="chat_coming_check_back_every">Saya akan cek lagi %1$s</string>
     <string name="chat_later_today">hari ini pukul %1$s</string>
     <string name="chat_later_tomorrow">besok pukul %1$s</string>
     <string name="chat_later_weekday">%1$s pukul %2$s</string>
@@ -203,6 +204,16 @@
     <string name="chat_back_to_the_app">Kembali ke aplikasi</string>
     <string name="chat_step_notified">Notifikasi terkirim: %1$s</string>
     <string name="chat_later_date">%1$s pukul %2$s</string>
+    <string name="chat_later_every_day">setiap hari pukul %1$s</string>
+    <string name="chat_later_every_weekday">setiap Senin–Jumat pukul %1$s</string>
+    <string name="chat_later_every_days">setiap %1$s pukul %2$s</string>
+    <string name="chat_later_every_hour">setiap jam</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="other">setiap %1$d jam</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="other">setiap %1$d menit</item>
+    </plurals>
 
     <string name="chat_cmd_compact">Ringkas chat ini agar ada ruang</string>
     <string name="chat_cmd_context">Yang mengisi memori saya tentang chat ini</string>

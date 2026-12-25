@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_wireless_title">Debug wireless</string>
-    <string name="setup_err_interrupted">Il telefono mi ha chiuso a metà lavoro. Riprova e ripartirò da lì.</string>
+    <string name="setup_err_interrupted">Mi sono fermato a metà lavoro. Riprova e ripartirò da lì.</string>
     <string name="setup_err_free_limit">Per ora i modelli gratuiti di OpenCode sono esauriti. In Configurazione, accedi a Claude o dai a OpenCode la chiave di un provider.</string>
     <string name="setup_err_no_credit">Il tuo account Anthropic Console ha esaurito il credito. Aggiungine su platform.claude.com, oppure accedi con un piano Claude in Configurazione.</string>
     <string name="setup_err_claude_signed_out">L\'accesso a Claude Code è scaduto. Accedi di nuovo in Configurazione.</string>
@@ -31,6 +31,8 @@
     <string name="setup_err_setup_failed">Configurazione non riuscita (codice di uscita %1$d).</string>
     <string name="setup_err_install_failed">Impossibile installare %1$s (codice di uscita %2$d).</string>
     <string name="setup_err_download_failed">Non sono riuscito a scaricare quello che mi serve. Controlla la connessione a Internet, poi riprova.</string>
+    <string name="setup_err_stuck">Una configurazione precedente si è bloccata. Riavvia il telefono, poi riprova.</string>
+    <string name="setup_err_engine_missing">%1$s non è ancora installato su questo telefono. Aggiungilo in Configurazione.</string>
     <string name="setup_err_code_refused">Quel codice non ha funzionato. Tocca Apri Claude per averne uno nuovo.</string>
     <string name="setup_err_sign_in_failed">Accesso non riuscito</string>
     <string name="setup_err_key_not_saved">Impossibile salvare la chiave</string>
@@ -70,10 +72,9 @@
     <string name="setup_progress_voice_match">Identificazione vocale</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">Completamento della configurazione già in corso</string>
     <string name="setup_step_unpacking">Estrazione di Alpine Linux</string>
     <string name="setup_step_packages">Installazione dei pacchetti</string>
-    <string name="setup_step_updating_claude">Aggiornamento di Claude Code</string>
-    <string name="setup_step_installing_claude">Installazione di Claude Code</string>
     <string name="setup_step_background">Autorizzazione all\'esecuzione in background</string>
     <string name="setup_step_done">Fatto</string>
     <string name="setup_step_updating_engine">Aggiornamento di %1$s</string>
@@ -141,9 +142,9 @@
     <string name="setup_action_pair">Accoppia</string>
     <string name="setup_action_start">Avvia</string>
     <string name="setup_action_pair_again">Accoppia di nuovo</string>
-    <string name="setup_linux_title">Linux e Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">Installato</string>
-    <string name="setup_linux_detail">Alpine Linux con Claude Code, circa 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, circa 90 MB</string>
     <string name="setup_action_update">Aggiorna</string>
     <string name="setup_action_install">Installa</string>
     <string name="setup_claude_title">Account Claude</string>

@@ -11,19 +11,30 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 import java.util.UUID
 
 /**
  * What the agent set for later: a wake-up (`droid later WHEN MESSAGE`: at that time its message goes to the chat as from
  * the agent itself, starting a turn), or a notification (`droid notify --at`). Kept in files/later.json so they outlive
  * the app's process and a restart of the phone (the app puts them back when it starts); one whose time passed while
- * the phone was off goes off at once.
+ * the phone was off goes off at once. One that repeats ([Repeat]) stays, under the same id, set for its next time as
+ * each goes off, until it's cancelled or its chat is deleted.
  */
 object Later {
     private fun file(ctx: Context) = File(ctx.filesDir, "later.json")
 
-    /** Something set for later in chat [conv]: at [at], the agent's own message [text], or (with [note]) a notification titled [text]. */
-    data class Pending(val id: String, val conv: String, val at: Long, val text: String, val note: Boolean)
+    /**
+     * Something set for later in chat [conv]: at [at] (its next time, if it has a [repeat]), the agent's own message
+     * [text], or (with [note]) a notification titled [text].
+     */
+    data class Pending(val id: String, val conv: String, val at: Long, val text: String, val note: Boolean, val repeat: Repeat? = null) {
+        /** When, for the agent: "Fri 2026-12-04 10:00", or "every day at 10:00". */
+        fun forAgent() = repeat?.forAgent() ?: agentTime(at)
+
+        /** The lines it may take on screen: a repeat ends with its time, which one line would cut ("every weekday at 8:3..."). */
+        val lines get() = if (repeat != null) 2 else 1
+    }
 
     /** What is set for later, soonest first, as the app shows it (the chat's line, home's Coming up). */
     val pending = kotlinx.coroutines.flow.MutableStateFlow<List<Pending>>(emptyList())
@@ -32,7 +43,8 @@ object Later {
         pending.value = list.map { o ->
             val note = o.optString("note").takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() ?: JSONObject() }
             Pending(o.optString("id"), o.optString("conv"), o.optLong("at"),
-                note?.let { n -> n.optString("title").ifEmpty { n.optString("text") } } ?: o.optString("text"), note != null)
+                note?.let { n -> n.optString("title").ifEmpty { n.optString("text") } } ?: o.optString("text"), note != null,
+                Repeat.of(o.optJSONObject("repeat")))
         }.sortedBy { it.at }
     }
 
@@ -57,11 +69,22 @@ object Later {
             w.note?.let { dropNote(ctx, w.conv, JSONObject(it).optString("id")) }  // a notification set again replaces the one set before
             val o = JSONObject().put("id", UUID.randomUUID().toString()).put("conv", w.conv).put("at", w.at).put("text", w.text)
             if (w.note != null) o.put("note", w.note)
+            if (w.repeat != null) o.put("repeat", w.repeat).put("zone", ZoneId.systemDefault().id)
+            // The same wake-up set again (an agent setting its repeat again as it wakes, say) replaces it: else each would go off.
+            val same = load(ctx).filter { sameWake(it, o) }
+            same.forEach { ctx.getSystemService(AlarmManager::class.java).cancel(intent(ctx, it.optString("id"))) }
             // kept only if Android takes the alarm (it won't past 500 of an app's); else the agent hears so
-            if (arm(ctx, o)) save(ctx, load(ctx) + o)
+            if (arm(ctx, o)) save(ctx, load(ctx) - same.toSet() + o)
             else (ctx.applicationContext as DroidApp).runner.tell(w.conv, "Android refused the alarm for what you set for " +
-                agentTime(w.at) + " (\u201c${w.text.take(80)}\u201d), so it won't happen.")
+                (Repeat.of(w.repeat)?.forAgent() ?: agentTime(w.at)) + " (\u201c${w.text.take(80)}\u201d), so it won't happen.")
         }
+    }
+
+    /** Whether [a] and [b] are the same wake-up: in the same chat, with the same words, repeating alike, or at the same time if once. */
+    internal fun sameWake(a: JSONObject, b: JSONObject): Boolean {
+        if (a.has("note") || b.has("note") || a.optString("conv") != b.optString("conv") || a.optString("text") != b.optString("text")) return false
+        val r = Repeat.of(a.optJSONObject("repeat"))
+        return r == Repeat.of(b.optJSONObject("repeat")) && (r != null || a.optLong("at") == b.optLong("at"))
     }
 
     /** Takes away a notification set for later in chat [conv] under [noteId] (taken away, or set again). */
@@ -109,20 +132,48 @@ object Later {
         return cancel(ctx, o.optString("id"))
     }
 
-    /** Sets every kept wake-up again (after the app or the phone started). Off the main thread (see [allowExact]). */
+    /**
+     * Sets every kept wake-up again (after the app or the phone started, or the clock or time zone changed). Off the
+     * main thread (see [allowExact]).
+     */
     fun restore(ctx: Context) {
         if (synchronized(this) { load(ctx).also(::publish).isEmpty() }) return
         allowExact(ctx)
-        synchronized(this) { load(ctx).forEach { arm(ctx, it) } }  // (one Android won't take doesn't stop the rest)
+        synchronized(this) {
+            val was = load(ctx)
+            val list = was.map { inZone(it) }
+            if (list != was) save(ctx, list)
+            list.forEach { arm(ctx, it) }  // (one Android won't take doesn't stop the rest)
+        }
     }
 
-    /** [id] went off: takes it out and returns it, or null if it is gone. */
+    /**
+     * [o] by the phone's clock and time zone now: one that repeats at a time of day moves to that time here (9:00 stays
+     * 9:00 where the owner landed), and a repeat set further off than its next time (the clock was put back) comes back
+     * to it. One already due stays, to go off at once.
+     */
+    internal fun inZone(o: JSONObject, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): JSONObject {
+        val r = Repeat.of(o.optJSONObject("repeat")) ?: return o
+        val at = o.optLong("at")
+        val next = r.next(now, now, zone)
+        if (at <= now || at <= next && (r.time == null || o.optString("zone") == zone.id)) return o
+        return JSONObject(o.toString()).put("at", next).put("zone", zone.id)
+    }
+
+    /** What stays of [o] once it went off: itself at its next time if it repeats, else null. */
+    internal fun nextOf(o: JSONObject, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): JSONObject? {
+        val r = Repeat.of(o.optJSONObject("repeat")) ?: return null
+        return JSONObject(o.toString()).put("at", r.next(o.optLong("at"), now, zone)).put("zone", zone.id)
+    }
+
+    /** [id] went off: takes it out, or sets its next time if it repeats, and returns it; null if it is gone. */
     @Synchronized
     fun take(ctx: Context, id: String): Wake? {
         val list = load(ctx)
         val o = list.firstOrNull { it.optString("id") == id } ?: return null
-        save(ctx, list - o)
-        return Wake(o.optString("conv"), o.optLong("at"), o.optString("text"), o.optString("note").ifEmpty { null })
+        val live = (ctx.applicationContext as DroidApp).store.get(o.optString("conv")) != null
+        save(ctx, list - o + listOfNotNull(nextOf(o)?.takeIf { live && arm(ctx, it) }))
+        return Wake(o.optString("conv"), o.optLong("at"), o.optString("text"), o.optString("note").ifEmpty { null }, o.optJSONObject("repeat"))
     }
 
     /** Sets [o]'s alarm; false if Android won't (too many of the app's, or exact alarms taken away meanwhile). */
@@ -162,8 +213,12 @@ class LaterReceiver : BroadcastReceiver() {
         val w = Later.take(ctx, intent.getStringExtra("id") ?: return) ?: return
         val app = ctx.applicationContext as DroidApp
         if (app.store.get(w.conv) == null) return
-        if (w.note != null) Notify.post(ctx, w.conv, org.json.JSONObject(w.note))
-        else {
+        if (w.note != null) {
+            val o = JSONObject(w.note)
+            // the last one, if it's still there, goes first: updated in its place, this one would make no sound
+            if (w.repeat != null) Notify.cancel(ctx, w.conv, o.optString("id"))
+            Notify.post(ctx, w.conv, o)
+        } else {
             startTask(ctx, w.conv, w.text, wake = true)
             app.store.saveNow()  // it's out of later.json already: the chat must have it on disk at once
         }

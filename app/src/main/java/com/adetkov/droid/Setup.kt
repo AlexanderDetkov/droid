@@ -28,10 +28,14 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.UnknownHostException
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import kotlin.concurrent.thread
 
 private const val ALPINE = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases"
@@ -41,7 +45,7 @@ private const val SCREENSHOTS = "assist_screenshot_enabled"
 private const val SCREEN_TEXT = "assist_structure_enabled"
 /** Remove's exit code when something is mounted under the Linux (rm and su exit with others). */
 private const val MOUNTED = 3
-/** The agents besides Claude Code, which Setup adds on request. */
+/** The agents besides Claude Code, whose checks fill [SetupState.others]. */
 private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
 
 /**
@@ -101,8 +105,10 @@ data class SetupState(
     val pairing: PairStatus? = null,
     /** Without root, while pairing: how far the owner got in Settings (see [PairingService.STEPS]). */
     val pairStep: Int = 0,
-    /** The Linux environment with Claude Code. */
+    /** The Linux environment, without the agents: each is added when picked (see [Setup.installEngine]). */
     val installed: Boolean = false,
+    /** Claude Code is installed in it. */
+    val claude: Boolean = false,
     /** Some of the Linux environment is there, maybe half installed: something for Remove to delete. */
     val linux: Boolean = false,
     val signedIn: Boolean = false,
@@ -137,8 +143,10 @@ data class SetupState(
     /** Why a task's hidden display won't start on this phone ([Setup.startDisplay]), or null while it does (or isn't known). */
     val displayError: String? = null,
 ) {
-    /** Whether agent [e] can take a chat: Claude signed in, or the other agent installed and signed in. */
-    fun usable(e: Engine) = if (e == Engine.CLAUDE) signedIn else others[e]?.let { it.installed && it.signedIn } == true
+    /** Whether agent [e] is installed in the Linux. */
+    fun has(e: Engine) = if (e == Engine.CLAUDE) claude else others[e]?.installed == true
+    /** Whether agent [e] can take a chat: installed and signed in (or, OpenCode, needing no sign-in). */
+    fun usable(e: Engine) = has(e) && if (e == Engine.CLAUDE) signedIn else others[e]?.signedIn == true
     /** The agent for new chats: the one picked in Settings, or else the first that can take one (say OpenCode's free
      *  models, for someone without a Claude account). */
     val readyEngine: Engine? get() = engine.takeIf(::usable) ?: Engine.entries.firstOrNull(::usable)
@@ -153,8 +161,8 @@ data class SetupState(
 }
 
 /**
- * First-run setup, all from the app: access to Android (root, or Wireless debugging), the Linux environment (Alpine +
- * Claude Code, by install.sh), the Claude sign-in, the voice models and the assistant role. Each step can be re-run;
+ * First-run setup, all from the app: access to Android (root, or Wireless debugging), the Linux environment (Alpine and
+ * the tools agents use, by install.sh), the agent picked (by droid-install-engine) and its sign-in, the voice models and the assistant role. Each step can be re-run;
  * [refresh] reads what is in place.
  */
 /** How long what a full check found of the agents' sign-in stands at a process start (see Setup.refreshOnStart). */
@@ -170,6 +178,7 @@ class Setup(private val app: DroidApp) {
     /** Until a check reaches Android, what the last one that did found. */
     val state = MutableStateFlow(SetupState(
         access = savedAccess ?: Access.ROOT, installed = prefs.getBoolean("installed", false), signedIn = prefs.getBoolean("signedIn", false),
+        claude = prefs.getBoolean("claude", prefs.getBoolean("installed", false)),  // (until 0.13 the Linux always had it)
         email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
         others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
             EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
@@ -248,7 +257,7 @@ class Setup(private val app: DroidApp) {
             // Nothing known yet about the other Linux.
             prefs.edit {
                 putString("access", a.name)
-                putBoolean("ready", false); putBoolean("installed", false); putBoolean("signedIn", false); remove("email"); remove("plan")
+                putBoolean("ready", false); putBoolean("installed", false); putBoolean("claude", false); putBoolean("signedIn", false); remove("email"); remove("plan")
                 putOthers(emptyMap())
             }
             state.update { SetupState(access = a, busy = it.busy, engine = app.prefs.engine.value) }
@@ -256,7 +265,10 @@ class Setup(private val app: DroidApp) {
         check()
     }
 
-    /** Installs or updates the Linux environment; the first time this downloads Alpine (~4 MB) and Claude Code (~250 MB). */
+    /**
+     * Installs or updates the Linux environment and updates the agents in it; the first time this downloads Alpine and
+     * its packages (~30 MB), and no agent: [installEngine] adds the one picked.
+     */
     fun install() = step(R.string.setup_busy_checking) {
         val h = host
         var tarball: File? = null
@@ -267,14 +279,14 @@ class Setup(private val app: DroidApp) {
         val src = unpackAssets()
         File(src, "resolv.conf").apply { writeText(resolvConf(networkDns(app), readText())) }
         try {
-            val r = run("sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}", onLine = { line ->
-                if (line.startsWith("step: ")) busy(installStep(line.removePrefix("step: ")))
-            })
+            val r = run("sh ${src.path}/install.sh ${src.path} ${app.packageName} '${app.applicationInfo.sourceDir}' ${tarball?.path.orEmpty()}",
+                onLine = follow(str(R.string.setup_busy_checking)))
             if (r.code != 0) throw installFailed(str(R.string.setup_err_setup_failed, r.code), r.code, r.out)
         } finally {
             tarball?.delete()
         }
-        prefs.edit { remove("removed") }
+        prefs.edit { remove("removed"); putBoolean("installed", true) }
+        state.update { it.copy(installed = true, linux = true) }  // so far as it goes even if the check after it can't tell
         check()
     }
 
@@ -284,6 +296,7 @@ class Setup(private val app: DroidApp) {
      * elsewhere, which goes to [SetupState.signInUrl]; that one shows a code, which [submitCode] passes on.
      */
     fun signIn(console: Boolean) = step(R.string.setup_busy_sign_in) {
+        if (!state.value.claude) { addEngine(Engine.CLAUDE); check(full = false); busy(R.string.setup_busy_sign_in) }  // added when it's wanted
         putBin(unpackAssets(), "droid-browser")  // an install from before it had one gets it now
         val p = host.exec("${host.base}/enter.sh BROWSER=/usr/local/bin/droid-browser claude auth login${if (console) " --console" else ""}")
         signIn = p
@@ -355,23 +368,42 @@ class Setup(private val app: DroidApp) {
         check()
     }
 
+    /** Installs or updates one engine, the one the owner picked, and only that: not a whole Update. */
+    fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) { addEngine(e); check() }
+
     /**
-     * Installs or updates one extra engine (downloads its musl build from GitHub, checked against GitHub's SHA-256).
-     * Only that, not a whole Update, whose package upgrades and Claude Code update have nothing to do with it. Its
-     * installer goes in first, as this app has it, by rename as install.sh puts it.
+     * Claude Code by its own installer, Codex or OpenCode as their musl build from GitHub, checked against GitHub's
+     * SHA-256 (droid-install-engine). Its installer goes in first, as this app has it, by rename as install.sh puts it.
      */
-    fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) {
-        putBin(unpackAssets(), "droid-install-engine")
-        val r = run("${host.base}/enter.sh droid-install-engine ${e.id}")
+    private fun addEngine(e: Engine) {
+        val first = str(R.string.setup_busy_installing, e.label)
+        busy(first)
+        val src = unpackAssets()
+        putBin(src, "droid-install-engine")
+        putBin(src, "lock.sh", "lib/droid", from = "", mode = "644")
+        val r = run("${host.base}/enter.sh droid-install-engine ${e.id}", onLine = follow(first))
         if (r.code != 0) throw installFailed(str(R.string.setup_err_install_failed, e.label, r.code), r.code, r.out)
-        check()
+        state.update {  // so far as it goes even if the check after it can't tell
+            if (e == Engine.CLAUDE) it.copy(claude = true) else it.copy(others = it.others + (e to (it.others[e] ?: EngineStatus()).copy(installed = true)))
+        }
     }
 
-    /** Puts this app's bin/[name] from [src] into the Linux, by rename as install.sh does, for a step that needs it before the next Update. */
-    private fun putBin(src: File, name: String) {
-        val bin = "${host.rootfs}/usr/local/bin/$name"
-        val r = run("cp ${src.path}/bin/$name $bin.new && chmod 755 $bin.new && mv $bin.new $bin")
+    /** Puts this app's [from]/[name] from [src] into the Linux's /usr/local/[to], by rename as install.sh does, for a step that needs it before the next Update. */
+    private fun putBin(src: File, name: String, to: String = "bin", from: String = "bin/", mode: String = "755") {
+        val dir = "${host.rootfs}/usr/local/$to"
+        val r = run("mkdir -p $dir && cp ${src.path}/$from$name $dir/$name.new && chmod $mode $dir/$name.new && mv $dir/$name.new $dir/$name")
         if (r.code != 0) throw IOException(str(R.string.setup_err_update_failed, name, r.code) + "\n\n" + r.out.takeLast(1500))
+    }
+
+    /** Shows a setup script's `step:` and `progress:` lines (lock.sh) as they come; [first], what it's doing until it says. */
+    private fun follow(first: String): (String) -> Unit {
+        var now = first
+        return { line ->
+            when {
+                line.startsWith("step: ") -> { now = installStep(line.removePrefix("step: ")); busy(now) }
+                line.startsWith("progress: ") -> line.removePrefix("progress: ").trim().toIntOrNull()?.let { busy(str(R.string.setup_progress_so_far, now, it)) }
+            }
+        }
     }
 
     fun submitCode(code: String) {
@@ -584,7 +616,7 @@ class Setup(private val app: DroidApp) {
                 add("Hidden display" to (d.error?.let { "won't start: $it" } ?: "starts") + d.notes.joinToString("") { "; $it" })
             }
             run("cat ${host.rootfs}/etc/alpine-release").takeIf { it.code == 0 }?.let { add("Alpine" to it.out.trim()) }
-            for ((cmd, label) in listOf("claude" to Engine.CLAUDE.label) + s.others.keys.map { it.id to it.label }) {
+            for ((cmd, label) in (if (s.claude) listOf("claude" to Engine.CLAUDE.label) else emptyList()) + s.others.keys.map { it.id to it.label }) {
                 val r = run("${host.base}/enter.sh $cmd --version")
                 if (r.code == 0) add("$label version" to stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }.orEmpty().trim())
             }
@@ -666,7 +698,7 @@ class Setup(private val app: DroidApp) {
         state.update { it.copy(root = root, su = su, access = access, paired = app.adb.paired) }
         var helperError: String? = null
         val helper = access == Access.ADB && app.adb.paired && try {
-            app.adb.ensure(ask = ask); true
+            app.adb.ensure(update = true, ask = ask); true  // (one from before an app update is replaced once it's idle)
         } catch (e: Exception) {  // a damaged key or a revoked permission too: the helper is what's missing
             helperError = e.message ?: e.toString()
             HelperJob.schedule(app)  // tries again once there is Wi-Fi
@@ -684,17 +716,20 @@ class Setup(private val app: DroidApp) {
         }
         // Out of reach for now: what the last check found in the Linux stands (see [needed]).
         if (!connected) return state.update(reached)
-        val claude = probe("test -L ${host.rootfs}/root/.local/bin/claude")  // links into the rootfs's own /root
-        if (claude.code !in 0..1) return state.update(reached)  // gone out of reach after all (the helper stopped, say)
+        val fs = host.rootfs
+        // install.sh's mark that the Linux is all there, and Claude Code, a link into the rootfs's own /root
+        val found = probe("[ -e $fs/etc/droid-installed ] && [ -x $fs/bin/busybox ] && echo linux; [ -L $fs/root/.local/bin/claude ] && echo claude; true")
+        if (found.code != 0) return state.update(reached)  // gone out of reach after all (the helper stopped, say)
         // Some makers' phones (Xiaomi's, OPPO's) refuse input from adb until a switch in Developer options is on, which
         // would leave the agent able to see the hidden screen but not tap it. A key no app handles shows whether they do.
         val inputBlocked = inputRefused(probe("input keyevent 0").out)
-        val installed = claude.code == 0
+        val claude = "claude" in found.out.lines()
+        val installed = "linux" in found.out.lines() || claude  // (installs from before 0.13 have no mark, and always had Claude Code)
         val linux = installed || probe("test -e ${host.rootfs} -o -e ${host.rootfs}.new").code == 0
-        val status = if (!installed || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
+        val status = if (!claude || !full) null else authStatus(probe("${host.base}/enter.sh claude auth status --json").out)
         // No answer at all (the command itself failed): what the last check found stands, as when Android is out of reach.
         val last = state.value
-        val kept = installed && status == null
+        val kept = claude && status == null
         val signedIn = if (kept) last.signedIn else status?.optBoolean("loggedIn") == true
         // optString gives "null" for a JSON null, which `claude auth status` reports before it has the account's profile.
         fun field(name: String) = status?.takeIf { signedIn && !it.isNull(name) }?.optString(name)?.takeIf { it.isNotBlank() }
@@ -713,11 +748,11 @@ class Setup(private val app: DroidApp) {
             }
         }
         state.update {
-            reached(it).copy(installed = installed, linux = linux, signedIn = signedIn, screenshots = screenshots, email = email, plan = plan,
+            reached(it).copy(installed = installed, claude = claude, linux = linux, signedIn = signedIn, screenshots = screenshots, email = email, plan = plan,
                 others = others, inputBlocked = inputBlocked, displayError = displayError, linuxChecked = true)
         }
         prefs.edit {
-            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("signedIn", signedIn)
+            putBoolean("ready", state.value.ready); putBoolean("installed", installed); putBoolean("claude", claude); putBoolean("signedIn", signedIn)
             putString("email", email); putString("plan", plan)
             putOthers(others)
             if (full) putLong("fullCheckAt", System.currentTimeMillis())
@@ -802,8 +837,11 @@ class Setup(private val app: DroidApp) {
             else -> throw IOException(str(R.string.setup_err_cpu))
         }
         val (file, sha256) = minirootfs(fetch("$ALPINE/$arch/latest-releases.yaml", str(R.string.setup_busy_alpine)) { it.reader().readText() })
-        if (download("$ALPINE/$arch/$file", to, str(R.string.setup_busy_alpine)) != sha256) {
-            to.delete()
+        // Downloaded beside it and renamed over it: an install the app started before it was closed may still be
+        // unpacking the last one, and keeps reading that.
+        val part = File(to.path + ".part")
+        if (download("$ALPINE/$arch/$file", part, str(R.string.setup_busy_alpine)) != sha256 || !part.renameTo(to)) {
+            part.delete()
             throw IOException(str(R.string.setup_err_alpine_corrupt))
         }
     }
@@ -823,6 +861,10 @@ class Setup(private val app: DroidApp) {
         try {
             if (c.responseCode != 200) throw IOException(str(R.string.setup_err_download_http, c.responseCode, url))
             return Progress(c.inputStream, c.contentLengthLong, label).use(use)
+        } catch (e: IOException) {  // the Wi-Fi went, say: in plain words, with Java's under them for a bug report
+            if (e is SocketException || e is UnknownHostException || e is SocketTimeoutException || e is SSLException)
+                throw IOException(str(R.string.setup_err_download_failed) + "\n\n" + e, e)
+            throw e
         } finally {
             c.disconnect()
         }
@@ -935,26 +977,31 @@ os.replace(p + '.new', p)
 """.trimIndent().replace("'", "\"")
 
 /** curl's exit codes for a network that failed it (couldn't resolve or connect, timed out, TLS, nothing or a broken reply). */
-private val NETWORK_EXITS = setOf(6, 7, 28, 35, 52, 56)
-private val NETWORK_LOG = Regex("""curl: \((?:6|7|28|35|52|56)\)|Download failed|temporary error \(try again later\)|Could not resolve host""")
+private val NETWORK_EXITS = setOf(6, 7, 16, 18, 28, 35, 52, 55, 56, 92)
+private val NETWORK_LOG = Regex("""curl: \((?:6|7|16|18|28|35|52|55|56|92)\)|Download failed|(?:temporary|transient) error|Could not resolve host""")
 
 /**
  * An install that failed: when its log says a download did (the Wi-Fi went, say), the owner hears that in plain words;
  * else [said]. The log's end goes under it, for a bug report.
  */
 internal fun installFailed(said: String, code: Int, out: String): IOException {
-    val network = code in NETWORK_EXITS || NETWORK_LOG.containsMatchIn(out.takeLast(4000))
-    return IOException((if (network) str(R.string.setup_err_download_failed) else said) + "\n\n" + out.takeLast(1500))
+    val log = out.lines().filterNot { it.startsWith("step: ") || it.startsWith("progress: ") }.joinToString("\n").trim()
+    val why = when {
+        "step: stuck" in out -> str(R.string.setup_err_stuck)  // lock.sh gave up on an earlier setup
+        code in NETWORK_EXITS || NETWORK_LOG.containsMatchIn(log.takeLast(4000)) -> str(R.string.setup_err_download_failed)
+        else -> said
+    }
+    return IOException(why + "\n\n" + log.takeLast(1500))
 }
 
 /** install.sh's `step:` line ("update codex") as the owner reads it. */
 internal fun installStep(step: String): String {
     val engine = step.substringAfter(' ', "").let { id -> Engine.entries.firstOrNull { it.id == id }?.label ?: id }
     return when (step.substringBefore(' ')) {
+        "waiting" -> str(R.string.setup_step_waiting)
         "unpack" -> str(R.string.setup_step_unpacking)
         "packages" -> str(R.string.setup_step_packages)
-        "update-claude" -> str(R.string.setup_step_updating_claude)
-        "install-claude" -> str(R.string.setup_step_installing_claude)
+        "install" -> str(R.string.setup_busy_installing, engine)
         "update" -> str(R.string.setup_step_updating_engine, engine)
         "update-failed" -> str(R.string.setup_step_update_failed, engine)
         "background" -> str(R.string.setup_step_background)

@@ -193,6 +193,7 @@
     </plurals>
     <string name="chat_coming_reminder">Un rappel %1$s</string>
     <string name="chat_coming_check_back">Je reviens voir %1$s</string>
+    <string name="chat_coming_check_back_every">Je reviens voir %1$s</string>
     <string name="chat_later_today">aujourd\'hui à %1$s</string>
     <string name="chat_later_tomorrow">demain à %1$s</string>
     <string name="chat_later_weekday">%1$s à %2$s</string>
@@ -210,6 +211,20 @@
     <string name="chat_back_to_the_app">Retour à l\'appli</string>
     <string name="chat_step_notified">Notification envoyée : %1$s</string>
     <string name="chat_later_date">le %1$s à %2$s</string>
+    <string name="chat_later_every_day">tous les jours à %1$s</string>
+    <string name="chat_later_every_weekday">du lundi au vendredi à %1$s</string>
+    <string name="chat_later_every_days">chaque %1$s à %2$s</string>
+    <string name="chat_later_every_hour">toutes les heures</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">toutes les %1$d heure</item>
+        <item quantity="many">toutes les %1$d heures</item>
+        <item quantity="other">toutes les %1$d heures</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">toutes les %1$d minute</item>
+        <item quantity="many">toutes les %1$d minutes</item>
+        <item quantity="other">toutes les %1$d minutes</item>
+    </plurals>
     <string name="chat_cmd_compact">Résumer cette discussion pour faire de la place</string>
     <string name="chat_cmd_context">Ce qui remplit ma mémoire de cette discussion</string>
     <string name="chat_cmd_clear">Recommencer cette discussion à zéro, en l\'oubliant</string>

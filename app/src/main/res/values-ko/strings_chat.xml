@@ -188,6 +188,7 @@
     </plurals>
     <string name="chat_coming_reminder">%1$s 알림</string>
     <string name="chat_coming_check_back">%1$s에 다시 확인할게요</string>
+    <string name="chat_coming_check_back_every">%1$s 다시 확인할게요</string>
     <string name="chat_later_today">오늘 %1$s</string>
     <string name="chat_later_tomorrow">내일 %1$s</string>
     <string name="chat_later_weekday">%1$s요일 %2$s</string>
@@ -203,6 +204,16 @@
     <string name="chat_back_to_the_app">앱으로 돌아가기</string>
     <string name="chat_step_notified">알림을 보냈어요: %1$s</string>
     <string name="chat_later_date">%1$s %2$s</string>
+    <string name="chat_later_every_day">매일 %1$s에</string>
+    <string name="chat_later_every_weekday">평일 %1$s에</string>
+    <string name="chat_later_every_days">매주 %1$s요일 %2$s에</string>
+    <string name="chat_later_every_hour">1시간마다</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="other">%1$d시간마다</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="other">%1$d분마다</item>
+    </plurals>
 
     <string name="chat_cmd_compact">이 채팅을 요약해서 공간 확보</string>
     <string name="chat_cmd_context">이 채팅에서 제 기억을 차지하는 것</string>

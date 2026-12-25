@@ -64,7 +64,7 @@
 > [add Droid to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/AlexanderDetkov/droid)
 > instead, and it installs each new version for you.
 
-**You need** Android 13 or later and about 350 MB, plus about 600 MB for voice, which downloads on Wi-Fi (170 MB in
+**You need** Android 13 or later and about 200 MB with the free AI or ChatGPT (400 MB with Claude), plus about 600 MB for voice, which downloads on Wi-Fi (170 MB in
 Chinese, Japanese and Korean; 890 MB in Hindi and Indonesian). Without root, Developer options and USB debugging stay on.
 
 **To remove it,** tap Settings → Setup and updates → Remove Droid's Linux, then uninstall the app.

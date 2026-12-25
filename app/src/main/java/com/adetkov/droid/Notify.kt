@@ -79,7 +79,7 @@ object Notify {
         o.optJSONArray("buttons")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { b -> b.put("do", page(b.optString("do"))) } }
         o.optString("tap").takeIf { it.isNotEmpty() }?.let { o.put("tap", page(it)) }
         val at = o.optLong("at")
-        if (at > System.currentTimeMillis() + 1000) Later.schedule(ctx, Wake(conv, at, o.optString("title"), note = o.toString())) else post(ctx, conv, o)
+        if (at > System.currentTimeMillis() + 1000) Later.schedule(ctx, Wake(conv, at, o.optString("title"), note = o.toString(), repeat = o.optJSONObject("repeat"))) else post(ctx, conv, o)
     }
 
     private const val PROGRESS = "droid.progress"

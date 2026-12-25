@@ -431,7 +431,7 @@ private fun Root(request: Request?, modifier: Modifier) {
                 kotlin.concurrent.thread(isDaemon = true) {
                     // the agent hears it with the owner's next message in that chat, so it doesn't count on it
                     Later.cancel(ctx, p.id)?.let { app.runner.tell(p.conv, "The owner cancelled " +
-                        (if (p.note) "the notification you set for " else "the wake-up you set for ") + agentTime(p.at) + ": \u201c${p.text.take(200)}\u201d.") }
+                        (if (p.note) "the notification you set for " else "the wake-up you set for ") + p.forAgent() + ": \u201c${p.text.take(200)}\u201d.") }
                 }
                 snack = Snack(str(R.string.chat_coming_cancelled))
                 if (items.size <= 1) comingFor = null

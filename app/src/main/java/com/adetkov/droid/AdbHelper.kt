@@ -186,10 +186,11 @@ class AdbHelper(private val app: Context) {
             "$grantCommand 2>/dev/null; " +
             "settings put global adb_allowed_connection_time 0; " +
             "[ \"\$(settings get global ${Settings.Global.ADB_ENABLED})\" = 1 ] || { settings put global ${Settings.Global.ADB_ENABLED} 1; sleep 2; }; " +
-            "mkdir -p $SHELL_BASE && chmod 700 $SHELL_BASE && cd $SHELL_BASE && rm -f bridge.log || exit 1; " +
-            "DROID_TOKEN=$token CLASSPATH='$apk' setsid nohup app_process / com.adetkov.droid.Bridge > bridge.log 2>&1 < /dev/null & pid=\$!; " +
-            "for i in \$(seq 300); do grep -q '^port=' bridge.log && break; sleep 0.1; done; " +
-            "grep -q '^port=' bridge.log || kill \$pid; cat bridge.log"
+            // (from /: what it runs inherits its folder, and its own may be deleted under it by a Remove)
+            "L=$SHELL_BASE/bridge.log; mkdir -p $SHELL_BASE && chmod 700 $SHELL_BASE && rm -f \$L && cd / || exit 1; " +
+            "DROID_TOKEN=$token CLASSPATH='$apk' setsid nohup app_process / com.adetkov.droid.Bridge > \$L 2>&1 < /dev/null & pid=\$!; " +
+            "for i in \$(seq 300); do grep -q '^port=' \$L && break; sleep 0.1; done; " +
+            "grep -q '^port=' \$L || kill \$pid; cat \$L"
 
     private fun randomHex() = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 

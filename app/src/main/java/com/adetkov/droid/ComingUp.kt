@@ -51,9 +51,32 @@ fun whenText(at: Long, is24: Boolean, now: Long = System.currentTimeMillis()): S
 
 private fun year(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).year
 
-/** What one thing set for later is, in a few words: "I'll check back Mon 9:00 AM", "A reminder today 5:30 PM". */
+/**
+ * When [p] is: its time ([whenText]), or how it repeats: "every day at 9:00 AM", "every Mon, Thu at 18:00", "every 2
+ * hours · today 5:30 PM" (with no time of day of its own, when the next one is).
+ */
+fun whenText(p: Later.Pending, is24: Boolean, now: Long = System.currentTimeMillis()): String {
+    val r = p.repeat ?: return whenText(p.at, is24, now)
+    if (r.time == null) return when {
+        r.minutes == 60 -> str(R.string.chat_later_every_hour)
+        r.minutes % 60 == 0 -> (r.minutes / 60).let { plural(R.plurals.chat_later_every_hours, it, it) }
+        else -> plural(R.plurals.chat_later_every_minutes, r.minutes, r.minutes)
+    } + " · " + whenText(p.at, is24, now)
+    val zone = java.time.ZoneId.systemDefault()
+    fun on(d: java.time.LocalDate) = d.atTime(r.time).atZone(zone).toInstant().toEpochMilli()
+    val monday = java.time.LocalDate.of(2026, 1, 5)
+    val time = clock(on(monday), is24).replace(' ', '\u00a0')  // where the line wraps, "8:30 AM" stays whole
+    return when {
+        r.days.size == 7 -> str(R.string.chat_later_every_day, time)
+        r.days == Repeat.WEEKDAYS -> str(R.string.chat_later_every_weekday, time)
+        else -> str(R.string.chat_later_every_days, r.days.joinToString { dateText(on(monday.plusDays(it.value - 1L)), "EEE", "EEE") }, time)
+    }
+}
+
+/** What one thing set for later is, in a few words: "I'll check back Mon 9:00 AM", "A reminder every day at 5:30 PM". */
 fun comingText(p: Later.Pending, is24: Boolean, now: Long = System.currentTimeMillis()): String =
-    str(if (p.note) R.string.chat_coming_reminder else R.string.chat_coming_check_back, whenText(p.at, is24, now))
+    str(if (p.note) R.string.chat_coming_reminder else if (p.repeat != null) R.string.chat_coming_check_back_every
+        else R.string.chat_coming_check_back, whenText(p, is24, now))
 
 /** [at]'s time of day as the phone shows it, "5:30 PM" or "17:30". */
 fun clock(at: Long, is24: Boolean) = if (is24) dateText(at, "Hmm", "H:mm") else dateText(at, "hmm", "h:mm a")
@@ -81,7 +104,7 @@ fun ComingUpLine(items: List<Later.Pending>, onClick: () -> Unit, modifier: Modi
         Text(comingText(first, is24) +
             if (items.size > 1) "  ·  " + pluralStringResource(R.plurals.chat_coming_more, items.size - 1, items.size - 1) else "",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CallText,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+            maxLines = first.lines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -97,14 +120,14 @@ fun ComingUpSheet(items: List<Later.Pending>, onCancel: (Later.Pending) -> Unit,
         if (items.isEmpty()) Text(stringResource(R.string.chat_coming_nothing), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), color = P.muted)
         items.forEachIndexed { i, p ->
             Column(Modifier.padding(horizontal = 20.dp)) {
-                // when first (it's short, so the Cancel beside it never cuts it), then what, and on home which chat
-                KitRow(whenText(p.at, is24 = is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
+                // when first (it's short, or a repeat on two lines, so the Cancel beside it never cuts it), then what, and on home which chat
+                KitRow(whenText(p, is24 = is24).replaceFirstChar { it.uppercase() }, Modifier.testTag("coming_item"),
                     sub = listOfNotNull(p.text.trim().let { t ->
                         if (t.isEmpty()) stringResource(if (p.note) R.string.chat_coming_kind_reminder else R.string.chat_coming_kind_check_back)
                         else stringResource(if (p.note) R.string.chat_coming_kind_reminder_text else R.string.chat_coming_kind_check_back_text, t) },
                         chatName?.invoke(p.conv)).joinToString(" · "),
                     lead = { IconTile(R.drawable.ic_s_alarm) }, line = i > 0,
-                    onClick = onOpen?.let { go -> { close(); go(p.conv) } }) {
+                    onClick = onOpen?.let { go -> { close(); go(p.conv) } }, titleLines = p.lines) {
                     KitChip(stringResource(R.string.chat_coming_cancel), { onCancel(p) }, Modifier.padding(start = 8.dp), tag = "coming_cancel")
                 }
             }

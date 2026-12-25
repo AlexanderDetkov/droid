@@ -185,6 +185,71 @@ class Later(Command):
         self.assertEqual(events, [])
 
 
+class Repeat(Command):
+    def test_what_reads_as_a_repeat(self):
+        week = [1, 2, 3, 4, 5, 6, 7]
+        for text, want in {
+            'every day 9am': {'days': week, 'time': '09:00'},
+            'Every day at 9:00': {'days': week, 'time': '09:00'},
+            'every weekday 8:30': {'days': [1, 2, 3, 4, 5], 'time': '08:30'},
+            'every weekend at 10 am': {'days': [6, 7], 'time': '10:00'},
+            'every monday 18:00': {'days': [1], 'time': '18:00'},
+            'every thu,mon 6pm': {'days': [1, 4], 'time': '18:00'},
+            'every mon, wed and fri at 5:15 pm': {'days': [1, 3, 5], 'time': '17:15'},
+            'every tuesdays and thursdays 0:05': {'days': [2, 4], 'time': '00:05'},
+            'every fri-mon 12am': {'days': [1, 5, 6, 7], 'time': '00:00'},
+            'every hour': {'minutes': 60}, 'every 2h': {'minutes': 120}, 'every 1h30m': {'minutes': 90},
+            'every 15 minutes': {'minutes': 15}, 'every 2 days': {'minutes': 2880},
+        }.items():
+            self.assertEqual(d.repeat(text), want, text)
+
+    def test_what_does_not(self):
+        for text in ('every day', 'every day 9', 'every day at 12', 'every 5m', 'every 90s', 'every 0h', 'every in 2h',
+                     'every friends 9am', 'every other day 9am', 'every day 25:00', 'every', 'day 9am', 'every 99999999d'):
+            self.assertIsNone(d.repeat(text), text)
+
+    def test_the_first_is_the_next_one_to_come(self):
+        """From Thursday 10:00."""
+        with mock.patch.object(d, 'datetime', wraps=datetime) as clock:
+            clock.now.side_effect = lambda tz=None: NOW
+            for text, want in {'every day 9am': '2026-11-20 09:00', 'every day 10:01': '2026-11-19 10:01',
+                               'every day 10:00': '2026-11-20 10:00', 'every thu 9am': '2026-11-26 09:00',
+                               'every weekend 8am': '2026-11-21 08:00', 'every 2h': '2026-11-19 12:00'}.items():
+                wall, at = d.first_of(d.repeat(text))
+                self.assertEqual(f'{wall:%Y-%m-%d %H:%M}', want, text)
+                self.assertEqual(at, wall.replace(tzinfo=PST), text)
+
+    def test_later_repeats(self):
+        code, out, _, events = self.run_droid('later', 'every', 'day', 'at', '9am', 'Collect', 'the', 'AI', 'news')
+        self.assertEqual(code, 0)
+        e = events[0]
+        self.assertEqual((e['op'], e['text'], e['repeat']),
+                         ('later', 'Collect the AI news', {'days': [1, 2, 3, 4, 5, 6, 7], 'time': '09:00'}))
+        self.assertEqual(datetime.fromtimestamp(e['at'] / 1000, PST).strftime('%H:%M'), '09:00')
+        self.assertGreater(e['at'], datetime.now(PST).timestamp() * 1000)
+        self.assertIn('every day at 09:00, first on ', out)
+
+    def test_one_quoted_argument_and_an_interval(self):
+        code, out, _, events = self.run_droid('later', 'every 2h', '10 mins of yoga')
+        self.assertEqual((code, events[0]['repeat'], events[0]['text']), (0, {'minutes': 120}, '10 mins of yoga'))
+        self.assertIn('every 2h, first on ', out)
+
+    def test_a_notification_repeats(self):
+        code, out, _, events = self.run_droid('notify', '--at', 'every', 'mon,thu', '18:00', 'Bins', 'Blue one', '--urgent')
+        self.assertEqual(code, 0, out)
+        e = events[0]
+        self.assertEqual((e['title'], e['text'], e['level'], e['repeat']),
+                         ('Bins', 'Blue one', 'urgent', {'days': [1, 4], 'time': '18:00'}))
+        self.assertIn('every Mon, Thu at 18:00, first on ', out)
+
+    def test_an_unclear_repeat_says_how(self):
+        for args in (['every', 'day', 'Collect the news'], ['every', 'day', '9', 'Collect the news'], ['every 5m', 'x'], ['every']):
+            code, _, err, events = self.run_droid('later', *args, *([] if len(args) > 1 else ['x']))
+            self.assertEqual((code, events), (1, []), args)
+            self.assertIn('every weekday 8:30', err)
+        self.assertEqual(self.run_droid('later', 'every', 'day', '9am')[0], 1)  # no message
+
+
 class Notify(Command):
     def test_at_takes_a_time_of_several_words(self):
         code, out, _, events = self.run_droid('notify', '--at', 'tomorrow', '14:00', 'Standup', 'in room 3', '--quiet')

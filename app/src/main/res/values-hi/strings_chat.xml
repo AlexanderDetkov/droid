@@ -191,6 +191,7 @@
     </plurals>
     <string name="chat_coming_reminder">रिमाइंडर: %1$s</string>
     <string name="chat_coming_check_back">मैं %1$s फिर से देखूंगा</string>
+    <string name="chat_coming_check_back_every">मैं %1$s फिर से देखूंगा</string>
     <string name="chat_later_today">आज %1$s</string>
     <string name="chat_later_tomorrow">कल %1$s</string>
     <string name="chat_later_weekday">%1$s %2$s</string>
@@ -207,6 +208,18 @@
     <string name="chat_back_to_the_app">ऐप पर वापस जाएं</string>
     <string name="chat_step_notified">आपको सूचना भेजी: %1$s</string>
     <string name="chat_later_date">%1$s, %2$s</string>
+    <string name="chat_later_every_day">हर दिन %1$s</string>
+    <string name="chat_later_every_weekday">सोमवार से शुक्रवार %1$s</string>
+    <string name="chat_later_every_days">हर %1$s %2$s</string>
+    <string name="chat_later_every_hour">हर घंटे</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">हर %1$d घंटे में</item>
+        <item quantity="other">हर %1$d घंटे में</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">हर %1$d मिनट में</item>
+        <item quantity="other">हर %1$d मिनट में</item>
+    </plurals>
 
     <string name="chat_cmd_compact">जगह बनाने के लिए इस चैट का सार बनाएं</string>
     <string name="chat_cmd_context">इस चैट की मेरी मेमोरी में क्या भरा है</string>

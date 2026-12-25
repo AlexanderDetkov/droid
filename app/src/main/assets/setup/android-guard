@@ -25,6 +25,27 @@ case "$DROID_DISPLAY" in '' | *[!0-9]*) real "$me" "$@" ;; esac
 # Whether an argument is exactly $1 (not part of a longer one, or of a quoted string).
 has() { _w=$1; shift; for _a; do [ "$_a" = "$_w" ] && return 0; done; return 1; }
 
+# A window (Android's task) for `am start` with these arguments, when its app has one on another display (the owner's
+# screen, or another agent's) and none on this one: Android would move that one here, taking it from them. An id no
+# window has makes it open a new one. Else nothing: Android uses the app's window on this display, or opens one, as on
+# any phone.
+window() {
+  for _a; do shift; case "$_a" in -W | -S | -D | -N) ;; *) set -- "$@" "$_a" ;; esac; done  # am's own, not the intent's
+  # (0x10000, default activities only, as am start finds them: a link gets its app, not the "Open with" chooser)
+  _pkg=$(real cmd package resolve-activity --brief --query-flags 0x10000 "$@" 2>/dev/null | tail -n 1)
+  _pkg=${_pkg%%/*} _on= _there=
+  real cmd activity stack list 2>/dev/null | {
+    while read -r _l; do
+      case "$_l" in
+        RootTask*" displayId=$DROID_DISPLAY "*) _on=here ;;
+        RootTask*) _on=there ;;
+        taskId=*": $_pkg/"*) [ "$_on" = here ] && exit; _there=1 ;;
+      esac
+    done
+    [ -z "$_there" ] || echo 999999999
+  }
+}
+
 # `input` for the hidden display. On Android 13 its taps and keys would take the phone's focus, and the keyboard, from the
 # owner's screen, so there the display's helper makes the taps and swipes, and gives the focus back after keys, once
 # "keys" is gone (OwnerFocus.java in the app).
@@ -52,7 +73,11 @@ input_hidden() {
 case "$me" in
   am)
     case "$1" in start | start-activity)
-      has --display "$@" || { _s=$1; shift; set -- "$_s" --display "$DROID_DISPLAY" "$@"; } ;;
+      has --display "$@" || {
+        _s=$1; shift
+        has --task "$@" || { _w=$(window "$@"); [ -z "$_w" ] || set -- --task "$_w" "$@"; }
+        set -- "$_s" --display "$DROID_DISPLAY" "$@"
+      } ;;
     esac
     real am "$@" ;;
   input)

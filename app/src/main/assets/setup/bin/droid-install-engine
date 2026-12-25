@@ -1,10 +1,34 @@
 #!/bin/bash
-# Install or update an agent engine in the chroot: droid-install-engine codex|opencode
-# Downloads the engine's musl build from its GitHub release (Alpine is musl), checks it against the SHA-256 GitHub
-# lists for the asset, and puts the binary in /root/.local/bin. Does nothing if that version is already installed.
-# Claude Code has its own installer (see install.sh).
+# Install or update an agent engine in the chroot: droid-install-engine claude|codex|opencode
+# Setup installs only the engine the owner picks; Update runs this for each one already there.
+# Claude Code comes from its own installer, which keeps it up to date with `claude update`. Codex and OpenCode come as
+# musl builds (Alpine is musl) from their GitHub releases, checked against the SHA-256 GitHub lists for the asset, into
+# /root/.local/bin; nothing is downloaded if that version is already installed.
+# Prints "step: install|update ENGINE" and "progress: <MB>" lines while it downloads (lock.sh), and one engine install
+# at a time: a second waits for the first, then finds it done.
 set -euo pipefail
+. /usr/local/lib/droid/lock.sh
 ENGINE=$1
+DEST=/root/.local/bin
+case "$ENGINE" in claude|codex|opencode) ;; *) echo "Unknown engine $ENGINE" >&2; exit 1 ;; esac
+lock /tmp/droid-install-$ENGINE.lock
+T=$(mktemp -d /tmp/engine.XXXXXX); trap 'rm -rf "$T"' EXIT
+mkdir -p $DEST
+if [ -L $DEST/$ENGINE ] || [ -x $DEST/$ENGINE ]; then step update $ENGINE; else step install $ENGINE; fi
+
+if [ "$ENGINE" = claude ]; then
+  if [ -L $DEST/claude ]; then
+    $DEST/claude update
+  else
+    # Downloaded whole before it runs: piped into bash, a failed download would run as an empty script that succeeds.
+    curl -fsSL -o "$T/claude-install.sh" https://claude.ai/install.sh
+    mkdir -p /root/.claude/downloads
+    bash "$T/claude-install.sh" & watch /root/.claude/downloads $!; wait $!
+  fi
+  [ -L $DEST/claude ] || { echo "Claude Code didn't install: its installer left no ~/.local/bin/claude" >&2; exit 1; }
+  exit 0
+fi
+
 case "$(uname -m)" in
   aarch64|arm64) CPU=arm64 TRIPLE=aarch64 ;;
   x86_64) CPU=x64 TRIPLE=x86_64 ;;
@@ -15,10 +39,7 @@ case "$ENGINE" in
   # x64: the baseline build, which doesn't need AVX2 (emulators often lack it); phones are arm64
   opencode) REPO=anomalyco/opencode;  NAME=opencode; BIN=opencode
             if [ "$CPU" = x64 ]; then ASSET=opencode-linux-x64-baseline-musl.tar.gz; else ASSET=opencode-linux-arm64-musl.tar.gz; fi ;;
-  *) echo "Unknown engine $ENGINE" >&2; exit 1 ;;
 esac
-DEST=/root/.local/bin
-mkdir -p $DEST
 REL=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")
 TAG=$(echo "$REL" | jq -r .tag_name)
 VERSION=${TAG#rust-v}; VERSION=${VERSION#v}
@@ -28,8 +49,7 @@ SHA=$(echo "$REL" | jq -r --arg n "$ASSET" '.assets[] | select(.name==$n) | .dig
 if [ -x "$DEST/$NAME" ] && "$DEST/$NAME" --version 2>/dev/null | grep -qF "$VERSION"; then
   echo "$NAME $VERSION is up to date"; exit 0
 fi
-T=$(mktemp -d /tmp/engine.XXXXXX); trap 'rm -rf "$T"' EXIT
-curl -fsSL --retry 3 -o "$T/a.tgz" "$URL"
+curl -fsSL --retry 3 -o "$T/a.tgz" "$URL" & watch "$T/a.tgz" $!; wait $!
 [ "$(sha256sum "$T/a.tgz" | cut -d' ' -f1)" = "$SHA" ] || { echo "$ASSET is corrupt (checksum mismatch)" >&2; exit 1; }
 tar -xzf "$T/a.tgz" -C "$T"
 [ -f "$T/$BIN" ] || { echo "$BIN not in $ASSET" >&2; exit 1; }

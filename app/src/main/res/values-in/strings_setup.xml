@@ -2,7 +2,7 @@
 <resources>
     <string name="setup_wireless_title">Proses debug nirkabel</string>
 
-    <string name="setup_err_interrupted">Ponsel Anda menutup saya di tengah jalan. Coba lagi, dan saya akan melanjutkan dari situ.</string>
+    <string name="setup_err_interrupted">Saya terhenti di tengah jalan. Coba lagi, dan saya akan melanjutkan dari situ.</string>
     <string name="setup_err_free_limit">Model gratis OpenCode sudah habis untuk saat ini. Login ke Claude, atau beri OpenCode kunci penyedia, di Penyiapan.</string>
     <string name="setup_err_no_credit">Saldo akun Anthropic Console Anda habis. Tambahkan di platform.claude.com, atau login dengan paket Claude di Penyiapan.</string>
     <string name="setup_err_claude_signed_out">Claude Code sudah tidak login. Login lagi di Penyiapan.</string>
@@ -34,6 +34,8 @@
     <string name="setup_err_setup_failed">Penyiapan gagal (kode %1$d).</string>
     <string name="setup_err_install_failed">Tidak dapat menginstal %1$s (kode %2$d).</string>
     <string name="setup_err_download_failed">Saya tidak bisa mendownload yang saya perlukan. Periksa koneksi internet Anda, lalu coba lagi.</string>
+    <string name="setup_err_stuck">Penyiapan sebelumnya macet. Mulai ulang ponsel Anda, lalu coba lagi.</string>
+    <string name="setup_err_engine_missing">%1$s belum terinstal di ponsel ini. Tambahkan di Penyiapan.</string>
     <string name="setup_err_code_refused">Kode itu tidak berhasil. Ketuk Buka Claude untuk mendapatkan kode baru.</string>
     <string name="setup_err_sign_in_failed">Login gagal</string>
     <string name="setup_err_key_not_saved">Tidak dapat menyimpan kunci</string>
@@ -74,10 +76,9 @@
     <string name="setup_progress_voice_match">Pencocokan suara</string>
     <string name="setup_progress_of_total">%1$s: %2$d / %3$d MB</string>
     <string name="setup_progress_so_far">%1$s: %2$d MB</string>
+    <string name="setup_step_waiting">Menyelesaikan penyiapan yang sudah berjalan</string>
     <string name="setup_step_unpacking">Mengekstrak Alpine Linux</string>
     <string name="setup_step_packages">Menginstal paket</string>
-    <string name="setup_step_updating_claude">Mengupdate Claude Code</string>
-    <string name="setup_step_installing_claude">Menginstal Claude Code</string>
     <string name="setup_step_background">Mengizinkan Droid berjalan di latar belakang</string>
     <string name="setup_step_done">Selesai</string>
     <string name="setup_step_updating_engine">Mengupdate %1$s</string>
@@ -147,9 +148,9 @@
     <string name="setup_action_pair">Sambungkan</string>
     <string name="setup_action_start">Mulai</string>
     <string name="setup_action_pair_again">Sambungkan lagi</string>
-    <string name="setup_linux_title">Linux dan Claude Code</string>
+    <string name="setup_linux_title">Linux</string>
     <string name="setup_installed">Terinstal</string>
-    <string name="setup_linux_detail">Alpine Linux dengan Claude Code, sekitar 350 MB</string>
+    <string name="setup_linux_detail">Alpine Linux, sekitar 90 MB</string>
     <string name="setup_action_update">Update</string>
     <string name="setup_action_install">Instal</string>
     <string name="setup_claude_title">Akun Claude</string>

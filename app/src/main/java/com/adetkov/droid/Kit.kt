@@ -397,7 +397,7 @@ fun LetterTile(name: String, bg: Color = P.surface) {
 @Composable
 fun KitRow(
     title: String, modifier: Modifier = Modifier, sub: String? = null, lead: (@Composable () -> Unit)? = null, busy: Boolean = false,
-    titleColor: Color = P.text, line: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null,
+    titleColor: Color = P.text, line: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, titleLines: Int = 1,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -408,7 +408,7 @@ fun KitRow(
             if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-                    color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = titleColor, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                 if (sub != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (busy) Busy(Modifier.padding(end = 6.dp), size = 13.dp)
                     Text(sub, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp), color = P.muted,

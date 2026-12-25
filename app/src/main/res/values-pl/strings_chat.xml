@@ -197,6 +197,7 @@
     </plurals>
     <string name="chat_coming_reminder">Przypomnienie %1$s</string>
     <string name="chat_coming_check_back">Wrócę do tego %1$s</string>
+    <string name="chat_coming_check_back_every">Wrócę do tego %1$s</string>
     <string name="chat_later_today">dziś o %1$s</string>
     <string name="chat_later_tomorrow">jutro o %1$s</string>
     <string name="chat_later_weekday">%1$s o %2$s</string>
@@ -215,6 +216,22 @@
     <string name="chat_back_to_the_app">Wróć do aplikacji</string>
     <string name="chat_step_notified">Wysłałem ci powiadomienie: %1$s</string>
     <string name="chat_later_date">%1$s o %2$s</string>
+    <string name="chat_later_every_day">codziennie o %1$s</string>
+    <string name="chat_later_every_weekday">od poniedziałku do piątku o %1$s</string>
+    <string name="chat_later_every_days">co tydzień (%1$s) o %2$s</string>
+    <string name="chat_later_every_hour">co godzinę</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">co %1$d godzinę</item>
+        <item quantity="few">co %1$d godziny</item>
+        <item quantity="many">co %1$d godzin</item>
+        <item quantity="other">co %1$d godziny</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">co %1$d minutę</item>
+        <item quantity="few">co %1$d minuty</item>
+        <item quantity="many">co %1$d minut</item>
+        <item quantity="other">co %1$d minuty</item>
+    </plurals>
 
     <string name="chat_cmd_compact">Podsumuj ten czat, by zrobić miejsce</string>
     <string name="chat_cmd_context">Co zajmuje moją pamięć tego czatu</string>

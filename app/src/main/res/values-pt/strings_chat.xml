@@ -194,6 +194,7 @@
     </plurals>
     <string name="chat_coming_reminder">Um lembrete %1$s</string>
     <string name="chat_coming_check_back">Volto para conferir %1$s</string>
+    <string name="chat_coming_check_back_every">Volto para conferir %1$s</string>
     <string name="chat_later_today">hoje às %1$s</string>
     <string name="chat_later_tomorrow">amanhã às %1$s</string>
     <string name="chat_later_weekday">%1$s às %2$s</string>
@@ -211,6 +212,20 @@
     <string name="chat_back_to_the_app">Voltar para o app</string>
     <string name="chat_step_notified">Notifiquei você: %1$s</string>
     <string name="chat_later_date">em %1$s às %2$s</string>
+    <string name="chat_later_every_day">todos os dias às %1$s</string>
+    <string name="chat_later_every_weekday">de segunda a sexta às %1$s</string>
+    <string name="chat_later_every_days">toda semana (%1$s) às %2$s</string>
+    <string name="chat_later_every_hour">a cada hora</string>
+    <plurals name="chat_later_every_hours">
+        <item quantity="one">a cada %1$d hora</item>
+        <item quantity="many">a cada %1$d horas</item>
+        <item quantity="other">a cada %1$d horas</item>
+    </plurals>
+    <plurals name="chat_later_every_minutes">
+        <item quantity="one">a cada %1$d minuto</item>
+        <item quantity="many">a cada %1$d minutos</item>
+        <item quantity="other">a cada %1$d minutos</item>
+    </plurals>
 
     <string name="chat_cmd_compact">Resumir esta conversa para liberar espaço</string>
     <string name="chat_cmd_context">O que ocupa minha memória desta conversa</string>

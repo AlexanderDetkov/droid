@@ -4,13 +4,14 @@
 #   PACKAGE:        the app's package name, exempted from battery limits so long tasks keep running
 #   APK:            the app's APK, which carries proot for phones without root
 #   ROOTFS_TARBALL: an Alpine minirootfs (checked by the app), needed only for the first install
-# Installs or updates Claude Code, and updates the other engines already installed (the app adds those with
-# droid-install-engine).
+# The agent engines (Claude Code, Codex, OpenCode) aren't part of it: the app adds the one the owner picks with
+# droid-install-engine, and this updates those already there.
 # As root it sets up a chroot in /data/local/droid; as the shell user (phones without root, through Droid's helper)
 # a proot in /data/local/tmp/droid, where the shell user may run programs.
-# Safe to re-run: keeps the rootfs, the sign-in, chats and the agent's instructions; refreshes the scripts,
-# upgrades the packages and updates Claude Code. Prints "step: <key> [engine]" lines (unpack, packages, update-claude, install-claude, update, update-failed,
-# background, done), which the app shows in the owner's language.
+# Safe to re-run: keeps the rootfs, the sign-ins, chats and the agent's instructions; refreshes the scripts, upgrades
+# the packages and updates the engines. Prints "step: <key> [engine]" lines (waiting, unpack, packages, update,
+# update-failed, background, done) and "progress: <MB>" lines (lock.sh), which the app shows in the owner's language.
+# One install at a time (lock.sh): a second one waits for the first, then runs through itself.
 set -e
 SRC=$1 PKG=$2 APK=$3 TARBALL=$4
 if [ "$(id -u)" = 0 ]; then
@@ -26,18 +27,8 @@ put() { cp "$1" "$2.new" && { [ -z "$OWNER" ] || chown $OWNER "$2.new"; } && chm
 mkdir -p $BASE
 chmod $MODE $BASE
 
-# One install at a time: without root, Droid's helper carries on with an install after the app that started it is gone.
-LOCK=$BASE/install.lock
-if ! mkdir $LOCK 2>/dev/null; then
-  pid=$(cat $LOCK/pid 2>/dev/null)
-  if [ -n "$pid" ] && tr '\0' ' ' 2>/dev/null < /proc/$pid/cmdline | grep -q install.sh; then
-    echo "An earlier install is still running; try again once it's done" >&2
-    exit 1
-  fi
-  rm -rf $LOCK && mkdir $LOCK  # left by an install that was killed
-fi
-echo $$ > $LOCK/pid
-trap 'rm -rf $LOCK' EXIT
+. "$SRC/lock.sh"
+lock $BASE/install.lock
 
 if [ -z "$OWNER" ]; then
   # proot, from the APK (built by tools/proot/build.sh), for this phone's CPU.
@@ -49,7 +40,7 @@ if [ -z "$OWNER" ]; then
 fi
 
 if [ ! -x $R/bin/busybox ]; then
-  echo "step: unpack"
+  step unpack
   [ -f "$TARBALL" ] || { echo "No Alpine tarball given" >&2; exit 1; }
   if [ -d $R ]; then
     # Damaged (by an interrupted Remove, say): unpack over it, keeping what is left in its /root.
@@ -63,6 +54,8 @@ fi
 put "$SRC/enter.sh" $BASE/enter.sh 755
 for f in vd-start.sh vd-stop.sh; do put "$SRC/$f" $BASE/$f 755; done
 for f in phone-agent android shot tap fill droid droid-bridge droid-browser droid-engine droid-install-engine; do put "$SRC/bin/$f" $R/usr/local/bin/$f 755; done
+mkdir -p $R/usr/local/lib/droid
+put "$SRC/lock.sh" $R/usr/local/lib/droid/lock.sh 644
 # `android`'s am, input, monkey and cmd for a task, which keep its taps and apps on its hidden display (see android-guard)
 mkdir -p $R/usr/local/lib/droid/guard
 for c in am input monkey cmd; do put "$SRC/android-guard" $R/usr/local/lib/droid/guard/$c 755; done
@@ -79,27 +72,19 @@ for l in .codex/AGENTS.md .config/opencode/AGENTS.md; do
   ln -s "$(echo $l | sed 's|[^/]*$||; s|[^/]*/|../|g').claude/CLAUDE.md" "$R/root/$l"
 done
 
-echo "step: packages"
-$BASE/enter.sh sh -c 'apk update -q && apk upgrade -q && apk add -q bash ca-certificates curl git jq libgcc libstdc++ python3 ripgrep sqlite'
+step packages
+$BASE/enter.sh sh -c 'apk update -q && apk upgrade -q && apk add -q bash ca-certificates curl git jq libgcc libstdc++ python3 ripgrep sqlite tzdata'
 
-if [ -L $R/root/.local/bin/claude ]; then  # a link into the rootfs's own /root, so test the link
-  echo "step: update-claude"
-  $BASE/enter.sh claude update
-else
-  echo "step: install-claude"
-  # Downloaded whole before it runs: piped into bash, a failed download would run as an empty script that succeeds.
-  $BASE/enter.sh sh -c 'curl -fsSL -o /tmp/claude-install.sh https://claude.ai/install.sh && bash /tmp/claude-install.sh; s=$?; rm -f /tmp/claude-install.sh; exit $s'
-fi
-[ -L $R/root/.local/bin/claude ] || { echo "Claude Code didn't install: its installer left no ~/.local/bin/claude" >&2; exit 1; }
-
-for e in codex opencode; do
-  if [ -x $R/root/.local/bin/$e ]; then
-    echo "step: update $e"
-    $BASE/enter.sh droid-install-engine $e || echo "step: update-failed $e"
+for e in claude codex opencode; do
+  f=$R/root/.local/bin/$e
+  if [ -L $f ] || [ -x $f ]; then  # Claude's is a link into the rootfs's own /root
+    step update $e
+    $BASE/enter.sh droid-install-engine $e || step update-failed $e
   fi
 done
 
-echo "step: background"
+step background
 cmd deviceidle whitelist "+$PKG" >/dev/null
 appops set "$PKG" SYSTEM_EXEMPT_FROM_DISMISSIBLE_NOTIFICATIONS allow 2>/dev/null || true  # Android 14+: running tasks' notifications stay put
-echo "step: done"
+touch $R/etc/droid-installed  # what the app checks: the Linux is all there
+step done
