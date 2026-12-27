@@ -34,7 +34,7 @@
 
 - **Uses your apps.** It taps and types the way you do, on a screen of its own, so it works with almost any app.
 - **Does the whole job.** It finds what it needs across your apps and acts in them.
-- **Top benchmark scores.** 92% on [MobileWorld](https://github.com/Tongyi-MAI/MobileWorld/issues/89) and 72% on [KnowU-Bench](https://github.com/ZJU-REAL/KnowU-Bench/pull/6), higher than every agent on their leaderboards.
+- **State of the art.** 92% on [MobileWorld](https://github.com/Tongyi-MAI/MobileWorld/issues/89) and 72% on [KnowU-Bench](https://github.com/ZJU-REAL/KnowU-Bench/pull/6), higher than every agent on their leaderboards.
 - **Answers you can use.** Not a wall of text, but a small app made for the task, with the next step a tap away.
 - **Several tasks at once,** while you keep using your phone or put it away.
 - **Ask in a second.** Hold the power button and talk.
