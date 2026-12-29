@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Android 13 or later · Free and open source ·
+  Android 13 or later · No root, no PC · Free and open source ·
   <a href="https://getdroid.app/">Website</a> ·
   <a href="docs/how-it-works.md">How it works</a>
 </p>
@@ -37,8 +37,9 @@
 - **State of the art.** 92% on [MobileWorld](https://github.com/Tongyi-MAI/MobileWorld/issues/89) and 72% on [KnowU-Bench](https://github.com/ZJU-REAL/KnowU-Bench/pull/6), higher than every agent on their leaderboards.
 - **Answers you can use.** Not a wall of text, but a small app made for the task, with the next step a tap away.
 - **Several tasks at once,** while you keep using your phone or put it away.
+- **Scheduled and repeating tasks.** Set routines like "every weekday 8:30" or "every 2h", and Droid wakes up and runs them.
 - **Ask in a second.** Hold the power button and talk.
-- **Your choice of AI.** Free models with no account, your ChatGPT account, or a Claude plan.
+- **Your choice of AI.** Free OpenCode models with no account or API key, your ChatGPT account (Codex), or a Claude plan (Claude Code).
 - **Speaks your language.** English, Spanish, French, German, Portuguese, Italian, Russian, Ukrainian, Polish, Dutch,
   Chinese, Japanese, Korean, Hindi and Indonesian: the screens, Dash and voice input.
 - **No Droid servers.** Your logins stay on your phone, and the code is open.
