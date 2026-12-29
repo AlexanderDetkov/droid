@@ -27,10 +27,13 @@ data class AgyModel(val id: String, val name: String, val level: String?) {
         /** [models] as `agy models` prints them, for [parse]. */
         fun text(models: List<AgyModel>) = models.joinToString("\n") { "${it.id}\t${it.name}${if (it.level == null) "" else " (${it.level})"}" }
 
-        /** The models to pick from: each once, at the level of the one picked now ([id]) where it has that, or at high. */
+        /**
+         * The models to pick from: each once, at the level of the one picked now ([id]) where it has that, or at high.
+         * Not the Claude models Antigravity has too: a Google plan has very little use of them, and Claude is an AI of its own here.
+         */
         fun choices(all: List<AgyModel>, id: String): List<Model> {
             val level = all.firstOrNull { it.id == id }?.level
-            return all.groupBy { it.name }.map { (name, m) ->
+            return all.filterNot { it.id.startsWith("claude-") }.groupBy { it.name }.map { (name, m) ->
                 Model((m.firstOrNull { it.level == level } ?: m.firstOrNull { it.level == "high" } ?: m[0]).id, name = name)
             }
         }

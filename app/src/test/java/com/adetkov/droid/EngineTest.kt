@@ -117,11 +117,11 @@ class EngineTest {
         assertEquals(6, all.size)
         assertEquals(all.map { it.id to it.name }, AgyModel.parse(AgyModel.text(all)).map { it.id to it.name })  // as kept between checks
         assertTrue(all.all { Engine.AGY.validModel(it.id) })
-        // each model once, at the level picked now, or high
+        // each Gemini model once, at the level picked now, or high
         fun choices(id: String) = AgyModel.choices(all, id).map { it.label to it.alias }
-        assertEquals(listOf("Gemini Neon" to "gemini-4-neon-high", "Orchestrator (Neon)" to "gemini-pro-orchestrator-neon", "Claude Opus 5.5" to "claude-opus-5-5-high"), choices(""))
-        assertEquals(listOf("gemini-4-neon-low", "gemini-pro-orchestrator-neon", "claude-opus-5-5-low"), choices("gemini-4-neon-low").map { it.second })
-        assertEquals("claude-opus-5-5-high", choices("gemini-4-neon-xhigh").last().second)  // it has no such level
+        assertEquals(listOf("Gemini Neon" to "gemini-4-neon-high", "Orchestrator (Neon)" to "gemini-pro-orchestrator-neon"), choices(""))
+        assertEquals(listOf("gemini-4-neon-low", "gemini-pro-orchestrator-neon"), choices("gemini-4-neon-low").map { it.second })
+        assertEquals("gemini-4-neon-high", choices("claude-opus-5-5-medium").first().second)  // no such level: high
         assertEquals(listOf("low", "high", "xhigh"), AgyModel.levels(all, "gemini-4-neon-high").map { it.level })
         assertEquals(emptyList<AgyModel>(), AgyModel.levels(all, "gemini-pro-orchestrator-neon"))
         assertEquals(emptyList<AgyModel>(), AgyModel.levels(all, ""))
