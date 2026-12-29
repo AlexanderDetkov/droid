@@ -125,8 +125,6 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
     override val apps = "/root/apps"
     private val apk = app.applicationInfo.sourceDir
     private fun asset(name: String) = app.assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
-    /** The Linux whose owner's instructions this process checked (see [migrate]). */
-    @Volatile private var migrated: String? = null
     /** The Linux this process wrote its scripts to (see [start]). */
     @Volatile private var scripts: String? = null
 
@@ -134,35 +132,33 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         val h = host()
         try {
             // The app's instructions for the agent, as they are for this phone, where phone-agent gives them to every
-            // engine. Written at each start (one quick call), so a Linux reinstalled meanwhile has them too.
-            put(h, "root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current(app))))
-            put(h, "etc/resolv.conf", resolvConf(networkDns(app), asset("setup/resolv.conf")))  // this network's DNS first
-            if (migrated != h.base) { migrate(h); migrated = h.base }
+            // engine, and this network's DNS first. Written at each start, so a Linux reinstalled meanwhile has them too.
+            val each = listOf(
+                Put("root/.droid/system.md", systemInstructions(asset("setup/system.md"), root = h === RootHost, language = Language.englishName(Language.current(app)))),
+                Put("etc/resolv.conf", resolvConf(networkDns(app), asset("setup/resolv.conf"))))
             // The scripts the agent's side of the app lives in, as this app has them (Setup's Update installs them
             // too), once per process: a newer app's `droid` command and runs work without an Update.
-            if (scripts != h.base) synchronized(this) { if (scripts != h.base) {
+            val first = scripts != h.base && synchronized(this) { (scripts != h.base).also { if (it) {
                 // This process's first run: any phone-agent up is one a Droid that's gone left (it crashed, or Android
                 // closed it, mid-task), still working on a chat now marked Interrupted, and its screen still up. It's
                 // ended first (its TERM cleanup takes the screen down), so Try again doesn't do the task twice.
                 // (Under the lock: a second start waits, and its run isn't taken for one of those.)
-                try { run("pkill -TERM -f '/usr/local/bin/phone-agen[t]'", 10) } catch (e: Exception) { Log.w("Droid", "left-over runs: $e") }
-                SCRIPTS.forEach { put(h, "usr/local/bin/$it", asset("setup/bin/$it"), "755") }
-                BASE_SCRIPTS.forEach { put(h, "${h.base}/$it", asset("setup/$it"), "755") }
-                GUARDED.forEach { put(h, "$GUARD/$it", asset("setup/android-guard"), "755") }
+                val all = each + SCRIPTS.map { Put("usr/local/bin/$it", asset("setup/bin/$it"), "755") } +
+                    BASE_SCRIPTS.map { Put("${h.base}/$it", asset("setup/$it"), "755") } +
+                    GUARDED.map { Put("$GUARD/$it", asset("setup/android-guard"), "755") }
+                feed(h, "${h.base}/enter.sh timeout 10 pkill -TERM -f '/usr/local/bin/phone-agen[t]' </dev/null; sh -s", putScript(h.rootfs, all), "Droid's scripts")
                 scripts = h.base
-            } }
+                migrate()
+            } } }
+            if (!first) feed(h, "sh -s", putScript(h.rootfs, each), "system instructions")
         } catch (e: IOException) { Log.w("Droid", "system instructions: ${e.message}") }
         val devWritable = h === RootHost && (app.applicationContext as? DroidApp)?.prefs?.protectDev?.value == false
         return HostProc(h.exec(startCommand(apk, sessionId, model, engine, h.base, devWritable), mergeStderr = false), h)
     }
 
-    /**
-     * Replaces the owner's instructions if they are still the old default, which held what system.md now says. Only
-     * once phone-agent passes system.md on (it comes with Setup's Update): until then the old default is all it has.
-     */
-    private fun migrate(h: Host) {
-        val passesThemOn = h.exec("grep -q droid/system.md ${h.rootfs}/usr/local/bin/phone-agent").run { outputStream.close(); waitFor() } == 0
-        if (passesThemOn && isOldDefaultInstructions(read(Doc.INSTRUCTIONS))) write(Doc.INSTRUCTIONS, asset("setup/CLAUDE.md"))
+    /** Replaces the owner's instructions if they are still the old default, which held what system.md now says. */
+    private fun migrate() {
+        if (isOldDefaultInstructions(read(Doc.INSTRUCTIONS))) write(Doc.INSTRUCTIONS, asset("setup/CLAUDE.md"))
     }
 
     override fun forget(sessionId: String, engine: Engine) {
@@ -203,16 +199,17 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
         if (p.waitFor() != 0) throw IOException(str(R.string.settings_doc_delete_failed, note.label))
     }
 
-    /**
-     * Replaced by rename (from a name of this call's own), so a run starting meanwhile never reads a half-written file.
-     * Only into an installed Linux: a folder made in a missing one would break the next install.
-     */
-    /** Writes [path] in the Linux (or, absolute, beside it), if the Linux is installed. */
-    private fun put(h: Host, path: String, text: String, mode: String = "644") {
-        val f = if (path.startsWith("/")) path else "${h.rootfs}/$path"
-        val p = h.exec("[ -d ${h.rootfs}/root ] && mkdir -p ${f.substringBeforeLast('/')} && cat > $f.$$ && chmod $mode $f.$$ && mv $f.$$ $f")
-        p.outputStream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-        if (p.waitFor() != 0) throw IOException("Could not write $path")
+    /** Writes [text], however long, to [path] in the Linux, the way [putScript] does. */
+    private fun put(h: Host, path: String, text: String) {
+        val f = "${h.rootfs}/$path"
+        feed(h, "[ -d ${h.rootfs}/root ] && mkdir -p ${f.substringBeforeLast('/')} && cat > $f.$$ && chmod 644 $f.$$ && mv $f.$$ $f", text, path)
+    }
+
+    /** Runs [cmd] with [stdin]; throws, naming [what] it was to write, if it fails. */
+    private fun feed(h: Host, cmd: String, stdin: String, what: String) {
+        val p = h.exec(cmd)
+        p.outputStream.use { it.write(stdin.toByteArray(Charsets.UTF_8)) }
+        if (p.waitFor() != 0) throw IOException("Could not write $what")
     }
 
     /**
@@ -254,6 +251,20 @@ class HostBackend(private val app: Context, private val host: () -> Host) : Back
     override fun reply(pageId: String, json: String) {
         if (PAGE_ID.matches(pageId)) put(host(), "root/.droid/replies/$pageId.json", json)
     }
+}
+
+/** A file for [putScript]: [path] in the Linux, or beside it if absolute. */
+internal class Put(val path: String, val text: String, val mode: String = "644")
+
+/**
+ * The shell script that writes [files], for `sh -s`: all in one command, as with root each command is another `su`, and
+ * Magisk tells the owner of every one. Each is replaced by rename (from a name of this script's own), so a run starting
+ * meanwhile never reads a half-written file. Only into an installed Linux: a folder made in a missing one would break
+ * the next install. For files under 128 KB: Android's printf is a program, and that is the most one argument holds.
+ */
+internal fun putScript(rootfs: String, files: List<Put>): String = "[ -d $rootfs/root ] || exit 1\n" + files.joinToString("") {
+    val f = if (it.path.startsWith("/")) it.path else "$rootfs/${it.path}"
+    "mkdir -p ${f.substringBeforeLast('/')} && printf %s ${shellQuote(it.text)} > $f.$$ && chmod ${it.mode} $f.$$ && mv $f.$$ $f || exit 1\n"
 }
 
 /** The scripts in assets/setup/bin that runs depend on, which [HostBackend.start] keeps up to date. */

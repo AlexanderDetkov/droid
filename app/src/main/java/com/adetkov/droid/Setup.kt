@@ -677,8 +677,11 @@ class Setup(private val app: DroidApp) {
         val bin = "${host.rootfs}/root/.local/bin"
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
-        for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
-            0 -> out[e] = if (e != Engine.OPENCODE) {
+        // Which are there, in one command (each is another `su` with root, and Magisk tells the owner of every one)
+        val there = probe("cd $bin && for e in ${OTHERS.joinToString(" ") { it.id }}; do [ -x \$e ] && echo \$e; done; true")
+        if (there.code != 0) return last  // no answer (the helper, say): what the last check found stands
+        for (e in OTHERS) if (e.id in there.out.lines()) {
+            out[e] = if (e != Engine.OPENCODE) {
                 // (with no network `agy models` would wait: the models it last gave stand)
                 val r = probe("${host.base}/enter.sh " + if (e == Engine.AGY) "sh -c 'agy login --status && { timeout 5 agy models || true; }'" else "codex login status")
                 val said = stripAnsi(r.out)
@@ -691,8 +694,6 @@ class Setup(private val app: DroidApp) {
                 val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 EngineStatus(true, true, keys = n)
             }
-            1 -> {}  // not installed
-            else -> last[e]?.let { out[e] = it }  // no answer (the helper, say): what the last check found stands
         }
         return out
     }

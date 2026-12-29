@@ -51,6 +51,33 @@ class EngineTest {
         assertEquals("$SHELL_BASE/enter.sh opencode session delete $ses", forgetCommand(ses, Engine.OPENCODE, SHELL_BASE))
     }
 
+    @Test fun aRunsFilesAreWrittenExactlyInOneCommand() {
+        assumeTrue(File("/bin/sh").canExecute())
+        val dir = java.nio.file.Files.createTempDirectory("droid-put").toFile()
+        try {
+            val fs = File(dir, "rootfs")
+            fun write(files: List<Put>): Int = ProcessBuilder("/bin/sh", "-s").redirectErrorStream(true).start().run {
+                outputStream.use { it.write(putScript(fs.path, files).toByteArray()) }
+                waitFor()
+            }
+            assertTrue(write(listOf(Put("root/x", "x"))) != 0)  // not into a Linux that isn't there
+            assertFalse(fs.exists())
+            File(fs, "root").mkdirs()
+            val odd = "it's 100% \\n \$HOME `id` \"q\" – 日本語 🤖\n\nno newline at the end"
+            val scripts = File("src/main/assets/setup/bin").listFiles()!!.map { Put("usr/local/bin/${it.name}", it.readText(), "755") }
+            assertEquals(0, write(scripts + Put("root/.droid/odd", odd) + Put("root/empty", "") + Put("$dir/enter.sh", odd, "755")))
+            scripts.forEach {
+                assertEquals(it.text, File(fs, it.path).readText())
+                assertTrue(File(fs, it.path).canExecute())
+                assertTrue("${it.path} is too long for one argument", it.text.toByteArray().size < 128 * 1024)
+            }
+            assertEquals(odd, File(fs, "root/.droid/odd").readText())
+            assertEquals("", File(fs, "root/empty").readText())
+            assertEquals(odd, File(dir, "enter.sh").readText())
+            assertTrue(dir.walk().none { Regex("\\.\\d+$").containsMatchIn(it.name) })  // nothing half-written left
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun forgetFindsEachEnginesSession() {
         assertTrue(forgetCommand(uuid, Engine.CLAUDE)!!.contains("/root/.claude/projects/-root/$uuid.jsonl"))
         assertTrue(forgetCommand(uuid, Engine.CODEX)!!.contains("/root/.codex/sessions"))
