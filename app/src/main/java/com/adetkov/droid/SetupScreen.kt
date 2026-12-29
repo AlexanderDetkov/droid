@@ -153,7 +153,7 @@ fun SetupScreen(setup: Setup, firstRun: Boolean, onClose: () -> Unit) {
                     Modifier.padding(start = 54.dp).testTag("setup_console"), enabled = idle) {
                     Text(stringResource(R.string.setup_use_console), color = P.muted, style = MaterialTheme.typography.bodySmall)
                 }
-                AnimatedVisibility(s.signInUrl != null && s.deviceCode == null) { s.signInUrl?.let { SignIn(it, setup) } }
+                AnimatedVisibility(s.signInEngine == Engine.CLAUDE) { s.signInUrl?.let { SignIn(it, "Claude", setup, pastes = true) } }
                 Line()
                 Step(4, stringResource(R.string.setup_voice_title), when {
                     !s.voice -> stringResource(R.string.setup_voice_detail, Speech.downloadMb())
@@ -234,10 +234,13 @@ private fun rememberWithPermissions(): (() -> Unit) -> Unit {
     }
 }
 
-/** What a first run offers to think with: free models (OpenCode, no account), ChatGPT (Codex) or Claude (Claude Code). */
-private enum class Brain(val engine: Engine) { FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), CLAUDE(Engine.CLAUDE) }
+/**
+ * What a first run offers to think with: free models (OpenCode, no account), ChatGPT (Codex), Gemini (Antigravity) or
+ * Claude (Claude Code).
+ */
+private enum class Brain(val engine: Engine) { FREE(Engine.OPENCODE), CHATGPT(Engine.CODEX), GEMINI(Engine.AGY), CLAUDE(Engine.CLAUDE) }
 
-private enum class Page { HELLO, CONNECT, PICK, WAIT, CHATGPT, CLAUDE, FIX, SCREEN, TROUBLE, READY }
+private enum class Page { HELLO, CONNECT, PICK, WAIT, CHATGPT, GEMINI, CLAUDE, FIX, SCREEN, TROUBLE, READY }
 
 /** What a first-run page says: a few words, maybe one more line, a code to type, and whether something is under way. */
 private data class Words(val headline: String, val line: String? = null, val code: String? = null, val progress: Boolean = false)
@@ -271,7 +274,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         if (!autoInstalled && s.connected && !s.installed && idle && s.error == null && (setup.autoInstall || started)) { autoInstalled = true; setup.install() }
     }
     // Then the brain picked gets what it needs: OpenCode or Codex installed, and Codex's sign-in, whose code shows here.
-    // Claude's sign-in opens the browser, so it waits for its button.
+    // Claude's and Gemini's open the browser, so they wait for their button.
     LaunchedEffect(brain, s.installed, s.claude, idle, s.error, s.others) {
         val e = brain?.engine ?: return@LaunchedEffect
         if (!s.installed || !idle || s.error != null || s.usable(e)) return@LaunchedEffect
@@ -306,6 +309,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         done -> when { s.displayError != null && !skipScreen -> Page.SCREEN; fix -> Page.FIX; else -> Page.READY }
         brain == null -> Page.PICK
         brain == Brain.CHATGPT && s.deviceCode != null -> Page.CHATGPT
+        brain == Brain.GEMINI -> if (s.has(Engine.AGY)) Page.GEMINI else Page.WAIT
         brain == Brain.CLAUDE -> if (s.claude) Page.CLAUDE else Page.WAIT
         else -> Page.WAIT
     }
@@ -326,7 +330,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         Page.PICK -> Words(stringResource(R.string.setup_pick_headline), progress = s.busy != null)
         Page.WAIT -> Words(stringResource(R.string.setup_getting_ready), s.busy, progress = true)  // what's downloading, and how far
         Page.CHATGPT -> Words(stringResource(R.string.setup_enter_code_headline), stringResource(R.string.setup_enter_code_line), code = s.deviceCode)
-        Page.CLAUDE -> if (paste) Words(stringResource(R.string.setup_paste_code_headline), progress = s.busy != null) else Words(stringResource(R.string.setup_sign_in_claude_headline), progress = s.busy != null)
+        Page.CLAUDE -> if (paste) Words(stringResource(R.string.setup_paste_code_headline), progress = s.busy != null) else Words(stringResource(R.string.setup_sign_in_headline, "Claude"), progress = s.busy != null)
+        Page.GEMINI -> Words(stringResource(R.string.setup_sign_in_headline, "Google"), progress = s.busy != null)
         Page.FIX -> Words(stringResource(R.string.setup_fix_headline), makerFix())
         Page.SCREEN -> Words(stringResource(R.string.setup_screen_headline), stringResource(R.string.setup_screen_failed))
         Page.TROUBLE -> Words(stringResource(R.string.setup_error_title), s.error?.trim()?.lineSequence()?.firstOrNull())
@@ -340,7 +345,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
         Page.READY -> Feel.CELEBRATE
         else -> if (words.progress) Feel.WORKING else Feel.NEEDS_YOU
     }
-    val dot = when (page) { Page.CONNECT -> 0; Page.PICK, Page.WAIT -> 1; Page.CHATGPT, Page.CLAUDE -> 2; else -> -1 }
+    val dot = when (page) { Page.CONNECT -> 0; Page.PICK, Page.WAIT -> 1; Page.CHATGPT, Page.GEMINI, Page.CLAUDE -> 2; else -> -1 }
 
     // Droid's four rows, as everywhere: Dash's words are the headline, a line or a code under them, and the next step
     // at the bottom, always in the same place (there's no talking to him yet, so it sits where the bar will be).
@@ -388,10 +393,14 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                             Page.PICK -> {
                                 Choice(stringResource(R.string.setup_choice_free), stringResource(R.string.setup_choice_free_detail), "setup_free", primary = true) { pick(Brain.FREE) }
                                 Choice("ChatGPT", stringResource(R.string.setup_choice_chatgpt_detail), "setup_chatgpt") { pick(Brain.CHATGPT) }
+                                if (Engine.AGY in Engine.offered) Choice("Gemini", stringResource(R.string.setup_choice_gemini_detail), "setup_gemini") { pick(Brain.GEMINI) }
                                 Choice("Claude", stringResource(R.string.setup_choice_claude_detail), "setup_claude") { pick(Brain.CLAUDE) }
                             }
                             Page.WAIT -> Big("", "setup_wait", enabled = false, hidden = true) {}
-                            Page.CHATGPT -> Big(stringResource(R.string.setup_action_open_chatgpt), "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
+                            Page.CHATGPT -> Big(stringResource(R.string.setup_action_open_site, "ChatGPT"), "setup_open_chatgpt") { s.deviceCode?.let(copy); open(s.signInUrl) }
+                            Page.GEMINI -> Big(stringResource(R.string.setup_action_open_site, "Google"), "setup_sign_in", enabled = s.signInUrl != null || idle) {
+                                if (s.signInUrl == null) setup.signInAgy() else open(s.signInUrl)
+                            }
                             Page.CLAUDE -> if (paste && s.signInUrl != null) {
                                 Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).border(1.5.dp, P.hairline, RoundedCornerShape(28.dp))
                                     .padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
@@ -400,7 +409,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = P.text), cursorBrush = SolidColor(P.text))
                                 }
                                 Big(stringResource(R.string.setup_action_continue), "setup_submit", enabled = code.isNotBlank() && s.busy == null) { setup.submitCode(code) }
-                            } else Big(stringResource(R.string.setup_action_open_claude), "setup_sign_in", enabled = s.signInUrl != null || idle) {
+                            } else Big(stringResource(R.string.setup_action_open_site, "Claude"), "setup_sign_in", enabled = s.signInUrl != null || idle) {
                                 if (s.signInUrl == null) setup.signIn(console = false) else open(s.signInUrl)
                             }
                             Page.FIX -> Big(stringResource(R.string.setup_first_open_settings), "setup_fix") { openDeveloperOptions(ctx) }
@@ -418,7 +427,7 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
                                     s.paired -> Small(stringResource(R.string.setup_action_pair_again), "setup_pair_again", enabled = idle) { withPermissions { pair(setup, ctx) } }
                                     s.su -> Small(stringResource(R.string.setup_use_root_instead), "setup_access", enabled = idle) { setup.setAccess(Access.ROOT) }
                                 }
-                                Page.CHATGPT -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
+                                Page.CHATGPT, Page.GEMINI -> Small(stringResource(R.string.setup_pick_another), "setup_another") { another() }
                                 Page.CLAUDE -> when {
                                     paste && s.signInUrl != null -> Small(stringResource(R.string.setup_back), "setup_back") { paste = false }
                                     s.signInUrl != null -> {
@@ -446,8 +455,8 @@ private fun FirstRun(setup: Setup, onClose: () -> Unit) {
     }
 }
 
-/** The first run's button space: room for the three AIs to pick from and a quiet link under them. */
-private val BUTTONS = (64 * 3 + 10 * 3 + 44).dp
+/** The first run's button space: room for the four AIs to pick from and a quiet link under them. */
+private val BUTTONS = (64 * 4 + 10 * 4 + 44).dp
 
 /** Where the first run is: Connect, Pick, Sign in ([at], or none). */
 @Composable
@@ -516,7 +525,7 @@ private fun AccessSwitch(setup: Setup, s: SetupState, idle: Boolean) {
     }
 }
 
-/** Codex and OpenCode in Settings → Setup (a first run offers them as brains to pick). */
+/** The agents besides Claude Code, in Settings → Setup (a first run offers them as brains to pick). */
 @Composable
 private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
     Text(stringResource(R.string.setup_other_agents), Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.labelLarge, color = P.muted)
@@ -542,6 +551,18 @@ private fun OtherAgents(setup: Setup, s: SetupState, idle: Boolean) {
         }
         if (oc != null) KeyEntry(stringResource(R.string.setup_add_provider_key), "setup_opencode_key", idle, stringResource(R.string.setup_provider_hint)) { provider, key ->
             setup.openCodeKey(provider.orEmpty(), key)
+        }
+        if (Engine.AGY in Engine.offered) {
+            Line()
+            val agy = s.others[Engine.AGY]
+            Step(3, Engine.AGY.label, agy?.detail ?: stringResource(R.string.setup_agy_detail), agy?.signedIn == true, optional = true) {
+                if (agy == null) Action(stringResource(R.string.setup_action_install), "setup_install", idle) { setup.installEngine(Engine.AGY) }
+                else if (s.signInUrl == null) {
+                    Action(stringResource(if (agy.signedIn) R.string.setup_action_switch else R.string.setup_action_sign_in), if (agy.signedIn) "setup_switch" else "setup_sign_in",
+                        idle, primary = !agy.signedIn, onClick = setup::signInAgy)
+                }
+            }
+            AnimatedVisibility(s.signInEngine == Engine.AGY) { s.signInUrl?.let { SignIn(it, "Google", setup, pastes = false) } }
         }
     }
     Text(stringResource(R.string.setup_pick_agent_note), Modifier.padding(start = 4.dp, top = 8.dp),
@@ -688,12 +709,12 @@ private fun Pairing(s: SetupState, setup: Setup) {
 }
 
 /**
- * While `claude auth login` waits. Its page opened in the browser by itself (see [Setup.signIn]), and signing in there
- * finishes on its own and brings Droid back. Signing in elsewhere (another device, a browser that didn't open) goes by
- * the printed [url] instead, whose page shows a code to paste here.
+ * While a sign-in to [site] waits. Its page opened in the browser by itself (see [Setup.browserSignIn]), and signing in
+ * there finishes on its own and brings Droid back. With [pastes], signing in elsewhere (another device, a browser that
+ * didn't open) goes by the printed [url] instead, whose page shows a code to paste here; without, [url] is the same page.
  */
 @Composable
-private fun SignIn(url: String, setup: Setup) {
+private fun SignIn(url: String, site: String, setup: Setup, pastes: Boolean) {
     val uri = LocalUriHandler.current
     val copy = rememberCopy()
     var code by rememberSaveable { mutableStateOf("") }
@@ -701,10 +722,11 @@ private fun SignIn(url: String, setup: Setup) {
     fun open() = try { uri.openUri(url) } catch (_: Exception) {}  // no app handles web links
     Column(Modifier.fillMaxWidth().padding(start = 54.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!paste) {
-            Text(stringResource(R.string.setup_signin_wait),
+            Text(stringResource(R.string.setup_signin_wait, site),
                 Modifier.testTag("setup_signin_wait"), style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ paste = true }, Modifier.testTag("setup_paste")) { Text(stringResource(R.string.setup_paste_instead), color = P.muted) }
+                if (pastes) TextButton({ paste = true }, Modifier.testTag("setup_paste")) { Text(stringResource(R.string.setup_paste_instead), color = P.muted) }
+                else TextButton(::open) { Text(stringResource(R.string.setup_open), color = P.text) }
                 TextButton(setup::cancelSignIn) { Text(stringResource(R.string.setup_cancel), color = P.muted) }
             }
             return@Column

@@ -75,7 +75,7 @@ done
 step packages
 $BASE/enter.sh sh -c 'apk update -q && apk upgrade -q && apk add -q bash ca-certificates curl git jq libgcc libstdc++ python3 ripgrep sqlite tzdata'
 
-for e in claude codex opencode; do
+for e in claude codex opencode agy; do
   f=$R/root/.local/bin/$e
   if [ -L $f ] || [ -x $f ]; then  # Claude's is a link into the rootfs's own /root
     step update $e

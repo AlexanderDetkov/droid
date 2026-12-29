@@ -48,9 +48,13 @@
     <string name="settings_ai_claude_account">Il tuo account Claude</string>
     <string name="settings_ai_not_set_up">Non ancora configurato</string>
     <string name="settings_ai_ready">Pronto</string>
-    <string name="settings_ai_chatgpt_not_set_up">Non ancora configurato: il tuo account ChatGPT, gratuito o a pagamento</string>
+    <string name="settings_ai_account_not_set_up">Non ancora configurato: il tuo account %1$s, gratuito o a pagamento</string>
     <string name="settings_ai_free_not_set_up">Non ancora configurato: senza account, solo lavori semplici</string>
     <string name="settings_how_hard">Quanto ragiona</string>
+    <string name="settings_level_low">Basso</string>
+    <string name="settings_level_medium">Medio</string>
+    <string name="settings_level_high">Alto</string>
+    <string name="settings_level_xhigh">Extra</string>
     <string name="settings_model_next_message">%1$s. Ogni chat lo usa dal prossimo messaggio.</string>
     <string name="settings_other_sign_in">Altri modi per accedere</string>
     <string name="settings_other_sign_in_detail">Chiavi API, un account Console</string>

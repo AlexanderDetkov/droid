@@ -21,6 +21,8 @@ class EngineTest {
 
     @Test fun otherEnginesPassTheirName() {
         assertEquals("DROID_APK='/a.apk' ${RootHost.base}/enter.sh phone-agent --engine codex --resume $uuid", startCommand("/a.apk", uuid, "", Engine.CODEX))
+        assertEquals("DROID_APK='/a.apk' ${RootHost.base}/enter.sh phone-agent --engine agy --resume $uuid --model gemini-4-neon-high",
+            startCommand("/a.apk", uuid, "gemini-4-neon-high", Engine.AGY))
         assertEquals("DROID_APK='/a.apk' ${RootHost.base}/enter.sh phone-agent --engine opencode --resume $ses --model anthropic/claude-sonnet-4-5",
             startCommand("/a.apk", ses, "anthropic/claude-sonnet-4-5", Engine.OPENCODE))
     }
@@ -52,20 +54,57 @@ class EngineTest {
     @Test fun forgetFindsEachEnginesSession() {
         assertTrue(forgetCommand(uuid, Engine.CLAUDE)!!.contains("/root/.claude/projects/-root/$uuid.jsonl"))
         assertTrue(forgetCommand(uuid, Engine.CODEX)!!.contains("/root/.codex/sessions"))
+        assertTrue(forgetCommand(uuid, Engine.AGY)!!.endsWith("agy conversations clean --yes $uuid"))
         assertTrue(forgetCommand(ses, Engine.OPENCODE)!!.endsWith("opencode session delete $ses"))
         assertNull(forgetCommand("../../x", Engine.CLAUDE))
         assertNull(forgetCommand("$ses; reboot", Engine.OPENCODE))
         assertNull(forgetCommand(ses, Engine.CODEX))
+        assertNull(forgetCommand(ses, Engine.AGY))
     }
 
     @Test fun modelNames() {
         assertTrue(Engine.OPENCODE.validModel("anthropic/claude-sonnet-4-5"))
         assertTrue(Engine.OPENCODE.validModel("ollama/qwen3:30b"))
+        assertTrue(Engine.AGY.validModel("gemini-4-neon-high"))
+        assertTrue(Engine.AGY.validModel("gemini-helium-high"))
+        assertFalse(Engine.AGY.validModel("neon; reboot"))
         assertFalse(Engine.OPENCODE.validModel("a b"))
         assertFalse(Engine.CLAUDE.validModel("gpt-5"))
         assertTrue(Engine.CLAUDE.validModel("opus"))
         assertEquals("openai/gpt-5", Engine.OPENCODE.model("openai/gpt-5").label)
         assertEquals("Default", Engine.CLAUDE.model("gone").label)
+        assertEquals("gemini-9-new", Engine.AGY.model("gemini-9-new").label)
+    }
+
+    @Test fun googleAccountOutput() {
+        val log = "ERROR: logging before google.Init: I1229 08:49:54.452721       1 server_zerog.go:64] Initialized Android local timezone\n"
+        assertEquals("alex@gmail.com", googleAccount(log + "Signed in as alex@gmail.com (Google OAuth).\n"))
+        assertNull(googleAccount(log + "Error: not signed in; run 'agy login' to sign in\n"))
+    }
+
+    @Test fun geminisModelsAreTheOnesAgyLists() {
+        val said = "Signed in as alex@gmail.com (Google OAuth).\nFetching available models...\n" +
+            "gemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-xhigh\tGemini Neon (XHigh)\ngemini-4-neon-low\tGemini Neon (Low)\n" +
+            "gemini-pro-orchestrator-neon\tOrchestrator (Neon)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n"
+        val all = AgyModel.parse(said)
+        assertEquals(6, all.size)
+        assertEquals(all.map { it.id to it.name }, AgyModel.parse(AgyModel.text(all)).map { it.id to it.name })  // as kept between checks
+        assertTrue(all.all { Engine.AGY.validModel(it.id) })
+        // each model once, at the level picked now, or high
+        fun choices(id: String) = AgyModel.choices(all, id).map { it.label to it.alias }
+        assertEquals(listOf("Gemini Neon" to "gemini-4-neon-high", "Orchestrator (Neon)" to "gemini-pro-orchestrator-neon", "Claude Opus 5.5" to "claude-opus-5-5-high"), choices(""))
+        assertEquals(listOf("gemini-4-neon-low", "gemini-pro-orchestrator-neon", "claude-opus-5-5-low"), choices("gemini-4-neon-low").map { it.second })
+        assertEquals("claude-opus-5-5-high", choices("gemini-4-neon-xhigh").last().second)  // it has no such level
+        assertEquals(listOf("low", "high", "xhigh"), AgyModel.levels(all, "gemini-4-neon-high").map { it.level })
+        assertEquals(emptyList<AgyModel>(), AgyModel.levels(all, "gemini-pro-orchestrator-neon"))
+        assertEquals(emptyList<AgyModel>(), AgyModel.levels(all, ""))
+        assertEquals(emptyList<AgyModel>(), AgyModel.parse("Error: timed out waiting for available models\n"))
+    }
+
+    @Test fun geminiIsOfferedOnlyWhereItRuns() {
+        // (these tests run on a computer: Google makes Antigravity for ARM phones)
+        assertEquals(System.getProperty("os.arch") == "aarch64", Engine.AGY in Engine.offered)
+        assertTrue(Engine.offered.containsAll(Engine.entries - Engine.AGY))
     }
 
     @Test fun deviceAuthOutput() {
@@ -132,6 +171,20 @@ class AdapterTest {
     @Test fun openCodeFailure() {
         val c = replay("opencode", "opencode-error.jsonl")
         assertEquals("Error: Model not found: opencode/nonexistent-model.", c.messages.last().text)
+    }
+
+    @Test fun agyRun() {
+        val c = replay("agy", "agy-new.jsonl")
+        assertEquals("135fcc8f-43ec-4751-9e6c-be641b6ff2cf", c.sessionId)
+        assertEquals(listOf("Checking files", "Looking at the screen"), c.messages.filter { it.kind == Kind.STEP }.map { it.text })
+        assertEquals(Kind.AGENT, c.messages.last().kind)
+        assertTrue(c.messages.last().text.contains("PINEAPPLE-7319"))
+    }
+
+    @Test fun agyFailure() {
+        val c = replay("agy", "agy-error.jsonl")
+        assertEquals(Kind.STATUS, c.messages.last().kind)
+        assertEquals("Error: authentication failed or timed out", c.messages.last().text)
     }
 
     @Test fun adapterScriptTests() {

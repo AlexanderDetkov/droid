@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">我中途被停下了。请再试一次，我会接着做下去。</string>
     <string name="setup_err_free_limit">OpenCode 的免费模型暂时用完了。请在“配置”中登录 Claude，或为 OpenCode 添加服务商密钥。</string>
     <string name="setup_err_no_credit">您的 Anthropic Console 账号余额不足。请在 platform.claude.com 充值，或在“配置”中用 Claude 套餐登录。</string>
-    <string name="setup_err_claude_signed_out">Claude Code 已退出登录。请在“配置”中重新登录。</string>
+    <string name="setup_err_signed_out">%1$s 已退出登录。请在“配置”中重新登录。</string>
     <string name="setup_err_display_wont_open">这部手机打不开我自己的屏幕，所以我没法开始。原因请看“配置”。</string>
-    <string name="setup_err_claude_limit">您已达到 Claude 的用量上限。</string>
-    <string name="setup_err_claude_limit_today">您已达到 Claude 的用量上限，将于 %1$s 重置。</string>
-    <string name="setup_err_claude_limit_day">您已达到 Claude 的用量上限，将于%1$s %2$s 重置。</string>
+    <string name="setup_err_limit">您已达到 %1$s 的用量上限。</string>
+    <string name="setup_err_limit_today">您已达到 %1$s 的用量上限，将于 %2$s 重置。</string>
+    <string name="setup_err_limit_day">您已达到 %1$s 的用量上限，将于%2$s %3$s 重置。</string>
     <string name="setup_err_failed_silently">没有成功，我也不知道原因。要再试一次吗？</string>
     <string name="setup_err_busy">%1$s 现在太忙了。请一分钟后再试。</string>
     <string name="setup_err_offline">中途断网了。请联网后再试。</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">我没能下载需要的内容。请检查网络连接，然后重试。</string>
     <string name="setup_err_stuck">之前的配置卡住了。请重启手机，然后重试。</string>
     <string name="setup_err_engine_missing">这台手机上还没有安装 %1$s。请在“配置”中添加。</string>
+    <string name="setup_err_engine_incomplete">%1$s 需要更新后才能使用您的手机。请在“配置”中点按“更新”。</string>
     <string name="setup_err_code_refused">这个代码无效。请点按“打开 Claude”获取新代码。</string>
     <string name="setup_err_sign_in_failed">登录失败</string>
     <string name="setup_err_key_not_saved">无法保存密钥</string>
@@ -180,9 +181,9 @@
     <string name="setup_use_adb_instead">改用无线调试，不用 root</string>
     <string name="setup_use_root_instead">改用 root</string>
     <string name="setup_other_agents">其他智能体</string>
-    <string name="setup_codex_detail">OpenAI 的编程智能体，约 120 MB。可用 ChatGPT 或 API 密钥登录。</string>
+    <string name="setup_codex_detail">OpenAI 的编程智能体，约 150 MB。可用 ChatGPT 或 API 密钥登录。</string>
     <string name="setup_use_openai_key">改用 OpenAI API 密钥</string>
-    <string name="setup_opencode_detail">开源智能体，约 80 MB。无需账号即可使用免费模型，也可添加 Anthropic、OpenAI、Google、OpenRouter 或本地模型的密钥。</string>
+    <string name="setup_opencode_detail">开源智能体，约 130 MB。无需账号即可使用免费模型，也可添加 Anthropic、OpenAI、Google、OpenRouter 或本地模型的密钥。</string>
     <string name="setup_add_provider_key">添加服务商 API 密钥</string>
     <string name="setup_provider_hint">服务商（anthropic、openai、google、openrouter）</string>
     <string name="setup_pick_agent_note">请在“设置”中选择新对话使用的智能体。对话会一直使用开始时的智能体。</string>
@@ -197,7 +198,7 @@
     <string name="setup_diagnostics_collecting">正在收集诊断信息…</string>
     <string name="setup_diagnostics_copied">已复制诊断信息</string>
     <string name="setup_diagnostics_copy">复制诊断信息，用于报告问题</string>
-    <string name="setup_signin_wait">请在浏览器中的 Claude 页面上登录。完成后，Droid 会自动回来。</string>
+    <string name="setup_signin_wait">请在浏览器中的 %1$s 页面上登录。完成后，Droid 会自动回来。</string>
     <string name="setup_paste_instead">改为粘贴代码</string>
     <string name="setup_signin_paste_prompt">打开此页面并登录，然后粘贴页面上显示的代码。</string>
     <string name="setup_copy">复制</string>
@@ -223,7 +224,7 @@
     <string name="setup_enter_code_headline">请输入这个代码</string>
     <string name="setup_enter_code_line">已经帮您复制好了。</string>
     <string name="setup_paste_code_headline">粘贴代码</string>
-    <string name="setup_sign_in_claude_headline">登录 Claude</string>
+    <string name="setup_sign_in_headline">登录 %1$s</string>
     <string name="setup_fix_headline">还差一个开关</string>
     <string name="setup_screen_headline">我自己的屏幕打不开</string>
     <string name="setup_screen_failed">我在自己的屏幕上工作，但这部手机打不开它。请复制诊断信息来报告问题。</string>
@@ -235,9 +236,8 @@
     <string name="setup_choice_free_detail">适合简单任务。无需账号。</string>
     <string name="setup_choice_chatgpt_detail">更聪明。免费账号也行。</string>
     <string name="setup_choice_claude_detail">和我配合得最好。需付费套餐。</string>
-    <string name="setup_action_open_chatgpt">打开 ChatGPT</string>
     <string name="setup_code_hint">代码</string>
-    <string name="setup_action_open_claude">打开 Claude</string>
+    <string name="setup_action_open_site">打开 %1$s</string>
     <string name="setup_lets_go">开始吧</string>
     <string name="setup_use_without_root">不用 root</string>
     <string name="setup_pick_another">换一个</string>
@@ -246,4 +246,7 @@
     <string name="setup_fix_xiaomi">请在“开发者选项”中开启“USB调试（安全设置）”，然后重启手机。小米会要求您先登录小米账号。</string>
     <string name="setup_fix_oppo">请在“开发者选项”中开启“禁止权限监控”。</string>
     <string name="setup_fix_other">请在“开发者选项”中找一个能让 USB 调试控制手机的开关。</string>
+    <string name="setup_model_agy_default">Google 为您的账号选择的模型</string>
+    <string name="setup_agy_detail">Google 的智能体，约 90 MB。可用 Google 账号登录。</string>
+    <string name="setup_choice_gemini_detail">您的 Google 账号，免费或付费均可。</string>
 </resources>

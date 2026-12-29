@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">Saya terhenti di tengah jalan. Coba lagi, dan saya akan melanjutkan dari situ.</string>
     <string name="setup_err_free_limit">Model gratis OpenCode sudah habis untuk saat ini. Login ke Claude, atau beri OpenCode kunci penyedia, di Penyiapan.</string>
     <string name="setup_err_no_credit">Saldo akun Anthropic Console Anda habis. Tambahkan di platform.claude.com, atau login dengan paket Claude di Penyiapan.</string>
-    <string name="setup_err_claude_signed_out">Claude Code sudah tidak login. Login lagi di Penyiapan.</string>
+    <string name="setup_err_signed_out">%1$s sudah tidak login. Login lagi di Penyiapan.</string>
     <string name="setup_err_display_wont_open">Ponsel ini tidak mau membuka layar saya sendiri, jadi saya tidak bisa mulai. Alasannya ada di Penyiapan.</string>
-    <string name="setup_err_claude_limit">Anda telah mencapai batas penggunaan Claude.</string>
-    <string name="setup_err_claude_limit_today">Anda telah mencapai batas penggunaan Claude. Batasnya direset pukul %1$s.</string>
-    <string name="setup_err_claude_limit_day">Anda telah mencapai batas penggunaan Claude. Batasnya direset %1$s pukul %2$s.</string>
+    <string name="setup_err_limit">Anda telah mencapai batas penggunaan %1$s.</string>
+    <string name="setup_err_limit_today">Anda telah mencapai batas penggunaan %1$s. Batasnya direset pukul %2$s.</string>
+    <string name="setup_err_limit_day">Anda telah mencapai batas penggunaan %1$s. Batasnya direset %2$s pukul %3$s.</string>
     <string name="setup_err_failed_silently">Itu tidak berhasil, dan saya tidak tahu sebabnya. Coba lagi?</string>
     <string name="setup_err_busy">%1$s sedang terlalu sibuk. Coba lagi dalam satu menit.</string>
     <string name="setup_err_offline">Koneksi internet saya terputus di tengah jalan. Coba lagi setelah Anda online.</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">Saya tidak bisa mendownload yang saya perlukan. Periksa koneksi internet Anda, lalu coba lagi.</string>
     <string name="setup_err_stuck">Penyiapan sebelumnya macet. Mulai ulang ponsel Anda, lalu coba lagi.</string>
     <string name="setup_err_engine_missing">%1$s belum terinstal di ponsel ini. Tambahkan di Penyiapan.</string>
+    <string name="setup_err_engine_incomplete">%1$s perlu diperbarui agar bisa memakai ponsel Anda. Ketuk Update di Penyiapan.</string>
     <string name="setup_err_code_refused">Kode itu tidak berhasil. Ketuk Buka Claude untuk mendapatkan kode baru.</string>
     <string name="setup_err_sign_in_failed">Login gagal</string>
     <string name="setup_err_key_not_saved">Tidak dapat menyimpan kunci</string>
@@ -180,9 +181,9 @@
     <string name="setup_use_adb_instead">Gunakan Proses debug nirkabel, bukan root</string>
     <string name="setup_use_root_instead">Gunakan root</string>
     <string name="setup_other_agents">Agen lainnya</string>
-    <string name="setup_codex_detail">Agen coding dari OpenAI, sekitar 120 MB. Login dengan ChatGPT atau kunci API.</string>
+    <string name="setup_codex_detail">Agen coding dari OpenAI, sekitar 150 MB. Login dengan ChatGPT atau kunci API.</string>
     <string name="setup_use_openai_key">Gunakan kunci API OpenAI</string>
-    <string name="setup_opencode_detail">Agen open source, sekitar 80 MB. Model gratis tanpa akun, atau kunci untuk Anthropic, OpenAI, Google, OpenRouter, atau model lokal.</string>
+    <string name="setup_opencode_detail">Agen open source, sekitar 130 MB. Model gratis tanpa akun, atau kunci untuk Anthropic, OpenAI, Google, OpenRouter, atau model lokal.</string>
     <string name="setup_add_provider_key">Tambahkan kunci API penyedia</string>
     <string name="setup_provider_hint">Penyedia (anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">Pilih agen untuk chat baru di Setelan. Setiap chat tetap memakai agen yang dipakai saat dimulai.</string>
@@ -197,7 +198,7 @@
     <string name="setup_diagnostics_collecting">Mengumpulkan diagnostik…</string>
     <string name="setup_diagnostics_copied">Diagnostik disalin</string>
     <string name="setup_diagnostics_copy">Salin diagnostik untuk laporan bug</string>
-    <string name="setup_signin_wait">Login di halaman Claude di browser Anda. Droid akan kembali sendiri setelah Anda selesai.</string>
+    <string name="setup_signin_wait">Login di halaman %1$s di browser Anda. Droid akan kembali sendiri setelah Anda selesai.</string>
     <string name="setup_paste_instead">Atau tempel kode</string>
     <string name="setup_signin_paste_prompt">Buka halaman ini, login, lalu tempel kode yang ditampilkan.</string>
     <string name="setup_copy">Salin</string>
@@ -223,7 +224,7 @@
     <string name="setup_enter_code_headline">Masukkan kode ini</string>
     <string name="setup_enter_code_line">Sudah saya salin untuk Anda.</string>
     <string name="setup_paste_code_headline">Tempel kodenya</string>
-    <string name="setup_sign_in_claude_headline">Login ke Claude</string>
+    <string name="setup_sign_in_headline">Login ke %1$s</string>
     <string name="setup_fix_headline">Satu tombol lagi</string>
     <string name="setup_screen_headline">Layar saya tidak mau terbuka</string>
     <string name="setup_screen_failed">Saya bekerja di layar saya sendiri, dan ponsel ini tidak mau membukanya. Salin diagnostik untuk laporan bug.</string>
@@ -235,9 +236,8 @@
     <string name="setup_choice_free_detail">Untuk tugas sederhana. Tanpa akun.</string>
     <string name="setup_choice_chatgpt_detail">Lebih pintar. Akun gratis pun bisa.</string>
     <string name="setup_choice_claude_detail">Paling cocok dengan saya. Paket berbayar.</string>
-    <string name="setup_action_open_chatgpt">Buka ChatGPT</string>
     <string name="setup_code_hint">Kode</string>
-    <string name="setup_action_open_claude">Buka Claude</string>
+    <string name="setup_action_open_site">Buka %1$s</string>
     <string name="setup_lets_go">Ayo mulai</string>
     <string name="setup_use_without_root">Gunakan tanpa root</string>
     <string name="setup_pick_another">Pilih yang lain</string>
@@ -246,4 +246,7 @@
     <string name="setup_fix_xiaomi">Di Opsi developer, aktifkan Debug USB (Setelan keamanan), lalu mulai ulang ponsel. Xiaomi akan meminta Anda login ke akun Xiaomi terlebih dahulu.</string>
     <string name="setup_fix_oppo">Di Opsi developer, aktifkan “Nonaktifkan pemantauan izin”.</string>
     <string name="setup_fix_other">Cari tombol di Opsi developer yang mengizinkan Proses debug USB mengontrol ponsel.</string>
+    <string name="setup_model_agy_default">Model yang dipilih Google untuk akun Anda</string>
+    <string name="setup_agy_detail">Agen dari Google, sekitar 90 MB. Login dengan akun Google Anda.</string>
+    <string name="setup_choice_gemini_detail">Akun Google Anda, gratis atau berbayar.</string>
 </resources>

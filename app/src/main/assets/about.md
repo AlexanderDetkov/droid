@@ -1,4 +1,4 @@
-Droid runs an AI agent on your phone: Claude Code, Codex or OpenCode. It's free and open source, under the GNU General Public License 3.0. It's an independent project, not affiliated with or endorsed by Anthropic or OpenAI.
+Droid runs an AI agent on your phone: Claude Code, Antigravity, Codex or OpenCode. It's free and open source, under the GNU General Public License 3.0. It's an independent project, not affiliated with or endorsed by Anthropic, Google or OpenAI.
 
 Source, releases and issues: https://github.com/AlexanderDetkov/droid
 
@@ -13,6 +13,7 @@ Source, releases and issues: https://github.com/AlexanderDetkov/droid
 ## Downloaded at setup
 
 - **Claude Code** by Anthropic, under Anthropic's terms, from claude.ai. https://claude.com/claude-code
+- **Antigravity** by Google, under Google's terms, if you set it up. https://antigravity.google
 - **Alpine Linux** and its packages, each under its own license. https://alpinelinux.org
 - **Codex** (Apache-2.0) and **OpenCode** (MIT), if you set them up.
 

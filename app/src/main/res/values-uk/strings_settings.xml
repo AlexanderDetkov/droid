@@ -56,9 +56,13 @@
     <string name="settings_ai_claude_account">Ваш обліковий запис Claude</string>
     <string name="settings_ai_not_set_up">Ще не налаштовано</string>
     <string name="settings_ai_ready">Готово до роботи</string>
-    <string name="settings_ai_chatgpt_not_set_up">Ще не налаштовано: ваш обліковий запис ChatGPT, безкоштовний чи платний</string>
+    <string name="settings_ai_account_not_set_up">Ще не налаштовано: ваш обліковий запис %1$s, безкоштовний чи платний</string>
     <string name="settings_ai_free_not_set_up">Ще не налаштовано: без облікового запису, лише прості завдання</string>
     <string name="settings_how_hard">Глибина міркувань</string>
+    <string name="settings_level_low">Низький</string>
+    <string name="settings_level_medium">Середній</string>
+    <string name="settings_level_high">Високий</string>
+    <string name="settings_level_xhigh">Максимум</string>
     <string name="settings_model_next_message">%1$s. Кожен чат переходить на неї з наступного повідомлення.</string>
     <string name="settings_other_sign_in">Інші способи входу</string>
     <string name="settings_other_sign_in_detail">Ключі API, обліковий запис Console</string>

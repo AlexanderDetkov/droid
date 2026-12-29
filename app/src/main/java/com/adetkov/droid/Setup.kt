@@ -46,13 +46,15 @@ private const val SCREEN_TEXT = "assist_structure_enabled"
 /** Remove's exit code when something is mounted under the Linux (rm and su exit with others). */
 private const val MOUNTED = 3
 /** The agents besides Claude Code, whose checks fill [SetupState.others]. */
-private val OTHERS = listOf(Engine.CODEX, Engine.OPENCODE)
+private val OTHERS = Engine.entries - Engine.CLAUDE
 
 /**
  * An engine besides Claude Code: installed in the chroot, usable (signed in, or needing no sign-in), and what its check
- * said: Codex's own [line] ("Logged in using ChatGPT"), or how many provider [keys] OpenCode has.
+ * said: Codex's own [line] ("Logged in using ChatGPT"), the Google account Antigravity is signed in to, or how many
+ * provider [keys] OpenCode has. [models]: those Antigravity offers that account.
  */
-data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null) {
+data class EngineStatus(val installed: Boolean = false, val signedIn: Boolean = false, val line: String? = null, val keys: Int? = null,
+                        val models: List<AgyModel> = emptyList()) {
     /** What the UI says of it, in the owner's language. */
     val detail: String get() = when {
         !installed -> str(R.string.setup_engine_not_installed)
@@ -125,6 +127,8 @@ data class SetupState(
     val busy: String? = null,
     /** The sign-in page while a sign-in waits for its code. */
     val signInUrl: String? = null,
+    /** The agent that sign-in is for, when it's one that opens the browser (see [Setup.browserSignIn]). */
+    val signInEngine: Engine? = null,
     /** The last failure, with the end of its output. */
     val error: String? = null,
     /** The signed-in Claude account and its plan (e.g. "max"), when known. */
@@ -132,7 +136,7 @@ data class SetupState(
     val plan: String? = null,
     /** The engine new chats use (from Settings), whose sign-in decides [ready]. */
     val engine: Engine = Engine.CLAUDE,
-    /** Codex and OpenCode, once checked. */
+    /** The agents besides Claude Code, once checked. */
     val others: Map<Engine, EngineStatus> = emptyMap(),
     /** A check in this process reached the Linux: [installed], [signedIn] and [others] are what it found there. */
     val linuxChecked: Boolean = false,
@@ -147,6 +151,8 @@ data class SetupState(
     fun has(e: Engine) = if (e == Engine.CLAUDE) claude else others[e]?.installed == true
     /** Whether agent [e] can take a chat: installed and signed in (or, OpenCode, needing no sign-in). */
     fun usable(e: Engine) = has(e) && if (e == Engine.CLAUDE) signedIn else others[e]?.signedIn == true
+    /** The email of the account agent [e] is signed in to, when known. */
+    fun email(e: Engine) = if (e == Engine.CLAUDE) email else others[e]?.line?.takeIf { '@' in it }
     /** The agent for new chats: the one picked in Settings, or else the first that can take one (say OpenCode's free
      *  models, for someone without a Claude account). */
     val readyEngine: Engine? get() = engine.takeIf(::usable) ?: Engine.entries.firstOrNull(::usable)
@@ -182,7 +188,8 @@ class Setup(private val app: DroidApp) {
         email = prefs.getString("email", null), plan = prefs.getString("plan", null), engine = app.prefs.engine.value, voice = app.speech.installed,
         others = OTHERS.filter { prefs.contains("${it.id}.installed") }.associateWith {
             EngineStatus(prefs.getBoolean("${it.id}.installed", false), prefs.getBoolean("${it.id}.signedIn", false),
-                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 })
+                prefs.getString("${it.id}.line", null), prefs.getInt("${it.id}.keys", -1).takeIf { k -> k >= 0 },
+                AgyModel.parse(prefs.getString("${it.id}.models", null).orEmpty()))
         },
     ))
     private val host get() = app.host
@@ -286,19 +293,28 @@ class Setup(private val app: DroidApp) {
             tarball?.delete()
         }
         prefs.edit { remove("removed"); putBoolean("installed", true) }
-        state.update { it.copy(installed = true, linux = true) }  // so far as it goes even if the check after it can't tell
+        inPlace { it.copy(installed = true, linux = true) }
         check()
     }
 
+    /** Claude's sign-in. The page it prints is for signing in elsewhere: it shows a code, which [submitCode] passes on. */
+    fun signIn(console: Boolean) = browserSignIn(Engine.CLAUDE, "claude auth login${if (console) " --console" else ""}")
+
     /**
-     * Starts `claude auth login`. It opens its sign-in page in the phone's browser through droid-browser (its
-     * `$BROWSER`), and signing in there comes back to it on localhost by itself. It also prints a page for signing in
-     * elsewhere, which goes to [SetupState.signInUrl]; that one shows a code, which [submitCode] passes on.
+     * Gemini's sign-in, with a Google account. The page it prints is the one it opened, for opening again. Google's build
+     * for Android opens it with Termux's command for that, not with `$BROWSER`.
      */
-    fun signIn(console: Boolean) = step(R.string.setup_busy_sign_in) {
-        if (!state.value.claude) { addEngine(Engine.CLAUDE); check(full = false); busy(R.string.setup_busy_sign_in) }  // added when it's wanted
+    fun signInAgy() = browserSignIn(Engine.AGY, "sh -c 'ln -sf droid-browser /usr/local/bin/termux-open-url && exec agy login'")
+
+    /**
+     * Starts [login], agent [e]'s own sign-in. It opens its page in the phone's browser through droid-browser, and
+     * signing in there comes back to it on localhost by itself. It also prints a page, which goes to
+     * [SetupState.signInUrl].
+     */
+    private fun browserSignIn(e: Engine, login: String) = step(R.string.setup_busy_sign_in) {
+        if (!state.value.has(e)) { addEngine(e); check(full = false); busy(R.string.setup_busy_sign_in) }  // added when it's wanted
         putBin(unpackAssets(), "droid-browser")  // an install from before it had one gets it now
-        val p = host.exec("${host.base}/enter.sh BROWSER=/usr/local/bin/droid-browser claude auth login${if (console) " --console" else ""}")
+        val p = host.exec("${host.base}/enter.sh BROWSER=/usr/local/bin/droid-browser $login")
         signIn = p
         signInCancelled = false
         val out = StringBuilder()
@@ -306,7 +322,7 @@ class Setup(private val app: DroidApp) {
             // The page's URL comes first; the process then waits for the code on stdin.
             p.inputStream.bufferedReader().forEachLine { line ->
                 out.appendLine(line)
-                Regex("https://\\S+").find(line)?.let { m -> state.update { it.copy(signInUrl = m.value, busy = null) } }
+                Regex("https://\\S+").find(line)?.let { m -> state.update { it.copy(signInUrl = m.value, signInEngine = e, busy = null) } }
             }
             p.waitFor()
         } catch (e: IOException) {
@@ -314,12 +330,12 @@ class Setup(private val app: DroidApp) {
         } finally {
             p.destroy()
             signIn = null
-            state.update { it.copy(signInUrl = null) }
+            state.update { it.copy(signInUrl = null, signInEngine = null) }
         }
         if (codeRefused) { codeRefused = false; throw IOException(str(R.string.setup_err_code_refused)) }
-        if (code != 0 && !signInCancelled) throw out.lines().lastOrNull { it.isNotBlank() }?.substringAfter("> ")?.let(::IOException) ?: IOException(str(R.string.setup_err_sign_in_failed))
+        if (code != 0 && !signInCancelled) throw out.lines().lastOrNull { it.isNotBlank() }?.substringAfter("> ")?.removePrefix("Error: ")?.let(::IOException) ?: IOException(str(R.string.setup_err_sign_in_failed))
         check()
-        if (code == 0 && state.value.signedIn) comeBack()  // from the browser, where signing in finished
+        if (code == 0 && state.value.usable(e)) comeBack()  // from the browser, where signing in finished
     }
 
     /**
@@ -372,25 +388,24 @@ class Setup(private val app: DroidApp) {
     fun installEngine(e: Engine) = step(R.string.setup_busy_installing, e.label) { addEngine(e); check() }
 
     /**
-     * Claude Code by its own installer, Codex or OpenCode as their musl build from GitHub, checked against GitHub's
-     * SHA-256 (droid-install-engine). Its installer goes in first, as this app has it, by rename as install.sh puts it.
+     * Adds or updates agent [e], from its maker (droid-install-engine). That script goes in first, as this app has it.
      */
     private fun addEngine(e: Engine) {
         val first = str(R.string.setup_busy_installing, e.label)
         busy(first)
         val src = unpackAssets()
+        putBin(src, "enter.sh", host.base, from = "")  // an older one can't run Antigravity
         putBin(src, "droid-install-engine")
-        putBin(src, "lock.sh", "lib/droid", from = "", mode = "644")
+        putBin(src, "lock.sh", "${host.rootfs}/usr/local/lib/droid", from = "", mode = "644")
         val r = run("${host.base}/enter.sh droid-install-engine ${e.id}", onLine = follow(first))
         if (r.code != 0) throw installFailed(str(R.string.setup_err_install_failed, e.label, r.code), r.code, r.out)
-        state.update {  // so far as it goes even if the check after it can't tell
+        inPlace {
             if (e == Engine.CLAUDE) it.copy(claude = true) else it.copy(others = it.others + (e to (it.others[e] ?: EngineStatus()).copy(installed = true)))
         }
     }
 
-    /** Puts this app's [from]/[name] from [src] into the Linux's /usr/local/[to], by rename as install.sh does, for a step that needs it before the next Update. */
-    private fun putBin(src: File, name: String, to: String = "bin", from: String = "bin/", mode: String = "755") {
-        val dir = "${host.rootfs}/usr/local/$to"
+    /** Puts this app's [from]/[name] from [src] into [dir], by rename as install.sh does, for a step that needs it before the next Update. */
+    private fun putBin(src: File, name: String, dir: String = "${host.rootfs}/usr/local/bin", from: String = "bin/", mode: String = "755") {
         val r = run("mkdir -p $dir && cp ${src.path}/$from$name $dir/$name.new && chmod $mode $dir/$name.new && mv $dir/$name.new $dir/$name")
         if (r.code != 0) throw IOException(str(R.string.setup_err_update_failed, name, r.code) + "\n\n" + r.out.takeLast(1500))
     }
@@ -424,8 +439,8 @@ class Setup(private val app: DroidApp) {
         scope.launch {
             p?.destroy()
             // Destroying the local `su` client (or the helper's shell) leaves the login running: Codex keeps polling for
-            // its code, and Claude Code keeps waiting for the browser on localhost.
-            run("pkill -f '[c]odex login --device-auth'; pkill -f '[c]laude auth login'")
+            // its code, and Claude Code and Antigravity keep waiting for the browser on localhost.
+            run("pkill -f '[c]odex login --device-auth'; pkill -f '[c]laude auth login'; pkill -f '[a]gy login'")
         }
     }
 
@@ -617,7 +632,7 @@ class Setup(private val app: DroidApp) {
             }
             run("cat ${host.rootfs}/etc/alpine-release").takeIf { it.code == 0 }?.let { add("Alpine" to it.out.trim()) }
             for ((cmd, label) in (if (s.claude) listOf("claude" to Engine.CLAUDE.label) else emptyList()) + s.others.keys.map { it.id to it.label }) {
-                val r = run("${host.base}/enter.sh $cmd --version")
+                val r = run("${host.base}/enter.sh sh -c '$cmd --version 2>/dev/null'")
                 if (r.code == 0) add("$label version" to stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }.orEmpty().trim())
             }
         }
@@ -663,12 +678,14 @@ class Setup(private val app: DroidApp) {
         val last = state.value.others
         val out = HashMap<Engine, EngineStatus>()
         for (e in OTHERS) when (probe("test -x $bin/${e.id}").code) {
-            0 -> out[e] = if (e == Engine.CODEX) {
-                val r = probe("${host.base}/enter.sh codex login status")
-                val ok = r.code == 0
-                // Only Codex saying so is a sign-out; a check that failed otherwise keeps what the last one found.
-                last[e]?.takeIf { !ok && "not logged in" !in stripAnsi(r.out).lowercase() }
-                    ?: EngineStatus(true, ok, if (ok) stripAnsi(r.out).lines().firstOrNull { it.isNotBlank() }?.trim() else null)
+            0 -> out[e] = if (e != Engine.OPENCODE) {
+                // (with no network `agy models` would wait: the models it last gave stand)
+                val r = probe("${host.base}/enter.sh " + if (e == Engine.AGY) "sh -c 'agy login --status && { timeout 5 agy models || true; }'" else "codex login status")
+                val said = stripAnsi(r.out)
+                // Only the agent saying so is a sign-out; a check that failed otherwise keeps what the last one found.
+                if (r.code == 0 && e == Engine.AGY) EngineStatus(true, true, googleAccount(said), models = AgyModel.parse(said).ifEmpty { last[e]?.models.orEmpty() })
+                else if (r.code == 0) EngineStatus(true, true, said.lines().firstOrNull { it.isNotBlank() }?.trim())
+                else last[e]?.takeIf { !Regex("not (logged|signed) in", RegexOption.IGNORE_CASE).containsMatchIn(said) } ?: EngineStatus(true)
             } else {
                 // OpenCode runs on its free models with no key, so it's usable either way; keys add providers.
                 val n = Regex("(\\d+) credential").find(stripAnsi(probe("${host.base}/enter.sh opencode auth list").out))?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -682,6 +699,12 @@ class Setup(private val app: DroidApp) {
 
     /** One check at a time, so an older one never overwrites a newer answer. */
     private val checking = Any()
+
+    /**
+     * What a step has just put in place, known even if the check after it can't tell. Once a check under way is over: it
+     * may have looked before this was there, and would say it isn't.
+     */
+    private fun inPlace(change: (SetupState) -> SetupState) = synchronized(checking) { state.update(change) }
 
     /**
      * Reads what is in place. [ask]: the owner tapped Start, so starting the helper may ask them (see [AdbHelper.ensure]).
@@ -762,10 +785,11 @@ class Setup(private val app: DroidApp) {
     /** Keeps what a check found of the other agents for the next process, which needs it before its first check. */
     private fun SharedPreferences.Editor.putOthers(others: Map<Engine, EngineStatus>) = OTHERS.forEach { e ->
         val s = others[e]
-        listOf("installed", "signedIn", "line", "keys", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
+        listOf("installed", "signedIn", "line", "keys", "models", "detail").forEach { remove("${e.id}.$it") }  // ("detail": English, from before)
         if (s != null) {
             putBoolean("${e.id}.installed", s.installed); putBoolean("${e.id}.signedIn", s.signedIn)
             s.line?.let { putString("${e.id}.line", it) }; s.keys?.let { putInt("${e.id}.keys", it) }
+            if (s.models.isNotEmpty()) putString("${e.id}.models", AgyModel.text(s.models))
         }
     }
 
@@ -947,6 +971,9 @@ fun networkDns(ctx: Context): List<InetAddress> {
 
 private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
 internal fun stripAnsi(s: String) = ANSI.replace(s, "")
+
+/** The account in `agy login --status`'s output: "Signed in as you@gmail.com (Google OAuth)." */
+internal fun googleAccount(output: String) = Regex("""Signed in as (\S+@\S+)""").find(output)?.groupValues?.get(1)
 
 /** The page and one-time code from `codex login --device-auth`'s output (either may still be missing while it prints). */
 internal fun parseDeviceAuth(output: String): Pair<String?, String?> {

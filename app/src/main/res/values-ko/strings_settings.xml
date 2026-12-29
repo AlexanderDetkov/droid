@@ -53,9 +53,13 @@
     <string name="settings_ai_claude_account">Claude 계정</string>
     <string name="settings_ai_not_set_up">아직 설정 안 됨</string>
     <string name="settings_ai_ready">준비됨</string>
-    <string name="settings_ai_chatgpt_not_set_up">아직 설정 안 됨: 무료 또는 유료 ChatGPT 계정</string>
+    <string name="settings_ai_account_not_set_up">아직 설정 안 됨: 무료 또는 유료 %1$s 계정</string>
     <string name="settings_ai_free_not_set_up">아직 설정 안 됨: 계정 없이 간단한 일만 가능</string>
     <string name="settings_how_hard">생각의 깊이</string>
+    <string name="settings_level_low">낮음</string>
+    <string name="settings_level_medium">보통</string>
+    <string name="settings_level_high">높음</string>
+    <string name="settings_level_xhigh">매우 높음</string>
     <string name="settings_model_next_message">%1$s. 모든 채팅이 다음 메시지부터 이 모델을 사용해요.</string>
     <string name="settings_other_sign_in">다른 로그인 방법</string>
     <string name="settings_other_sign_in_detail">API 키, Console 계정</string>

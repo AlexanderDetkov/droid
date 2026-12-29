@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings, Account, About, Licenses, Voice match, notes (What I know about you), notifications, voice errors.
-     Names (Droid, Dash, Claude, ChatGPT, Codex, OpenCode) stay as they are. Droid and Dash speak as "I" to the owner as "you". -->
+     Names (Droid, Dash, Claude, ChatGPT, Codex, Gemini, OpenCode) stay as they are. Droid and Dash speak as "I" to the owner as "you". -->
 <resources>
 
     <!-- Content description of the back arrow on every Droid screen -->
@@ -82,10 +82,16 @@
     <string name="settings_ai_claude_account">Your Claude account</string>
     <string name="settings_ai_not_set_up">Not set up yet</string>
     <string name="settings_ai_ready">Ready</string>
-    <string name="settings_ai_chatgpt_not_set_up">Not set up yet: your ChatGPT account, free or paid</string>
+    <!-- %1$s: ChatGPT or Google -->
+    <string name="settings_ai_account_not_set_up">Not set up yet: your %1$s account, free or paid</string>
     <string name="settings_ai_free_not_set_up">Not set up yet: no account, simple jobs only</string>
     <!-- Section label above the model choice (Smartest / Balanced / Fastest) -->
     <string name="settings_how_hard">How hard it thinks</string>
+    <!-- How hard a model thinks, from least to most: four options side by side, so short -->
+    <string name="settings_level_low">Low</string>
+    <string name="settings_level_medium">Medium</string>
+    <string name="settings_level_high">High</string>
+    <string name="settings_level_xhigh">Extra</string>
     <!-- %1$s: the picked model's description, e.g. "Opus, for hard tasks" (no final full stop). Every chat, old or new, uses the picked model from its next message on. -->
     <string name="settings_model_next_message">%1$s. Every chat uses it from its next message.</string>
     <string name="settings_other_sign_in">Other ways to sign in</string>

@@ -40,11 +40,22 @@ picture() {
 case "$1" in
 --hook)
   IN=$(cat)
-  case "$IN" in *'"/tmp/screen.png"'*) ;; *) exit 0 ;; esac
-  # The answer for Claude Code: read this shot instead, or don't, saying why (it sees the reason as the Read's error)
+  case "$IN" in *'"toolCall"'*) AGY=1 ;; *) AGY= ;; esac
+  case "$IN" in
+    *'"/tmp/screen.png"'*) ;;
+    *) [ -n "$AGY" ] && printf '{}\n'; exit 0 ;;
+  esac
+  # The answer for Claude Code or Antigravity: read this shot instead, or don't, saying why
   if [ -z "$AGENT_DISPLAY" ]; then WHY="no hidden display in this run"
   else WHY=$(picture) && WHY=; fi
-  if [ -n "$WHY" ]; then
+  if [ -n "$AGY" ]; then
+    if [ -n "$WHY" ]; then
+      printf '{"decision":"deny","reason":"%s"}\n' "$WHY"
+    else
+      NOTE=; grep -q changing "$D/shot.done" 2>/dev/null && NOTE=',"reason":"The screen was still changing as it was taken (loading, or moving): read it again for a later look."'
+      printf '{"decision":"auto_approve","overwrite":{"Path":"%s"}%s}\n' "$OUT" "$NOTE"
+    fi
+  elif [ -n "$WHY" ]; then
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$WHY"
   else
     NOTE=; grep -q changing "$D/shot.done" 2>/dev/null && NOTE=',"additionalContext":"The screen was still changing as it was taken (loading, or moving): read it again for a later look."'

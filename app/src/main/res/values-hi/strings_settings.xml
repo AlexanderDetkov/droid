@@ -54,9 +54,13 @@
     <string name="settings_ai_claude_account">आपका Claude खाता</string>
     <string name="settings_ai_not_set_up">अभी सेट अप नहीं है</string>
     <string name="settings_ai_ready">तैयार है</string>
-    <string name="settings_ai_chatgpt_not_set_up">अभी सेट अप नहीं है: आपका ChatGPT खाता, फ़्री या पेड</string>
+    <string name="settings_ai_account_not_set_up">अभी सेट अप नहीं है: आपका %1$s खाता, फ़्री या पेड</string>
     <string name="settings_ai_free_not_set_up">अभी सेट अप नहीं है: खाते की ज़रूरत नहीं, सिर्फ़ आसान काम</string>
     <string name="settings_how_hard">कितनी गहराई से सोचे</string>
+    <string name="settings_level_low">कम</string>
+    <string name="settings_level_medium">मध्यम</string>
+    <string name="settings_level_high">ज़्यादा</string>
+    <string name="settings_level_xhigh">सबसे ज़्यादा</string>
     <string name="settings_model_next_message">%1$s. हर चैट अपने अगले मैसेज से इसे इस्तेमाल करती है.</string>
     <string name="settings_other_sign_in">साइन इन करने के दूसरे तरीके</string>
     <string name="settings_other_sign_in_detail">API कुंजियां, Console खाता</string>

@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">Ik ben halverwege gestopt. Probeer het opnieuw, dan ga ik verder waar ik was.</string>
     <string name="setup_err_free_limit">De gratis modellen van OpenCode zijn voorlopig op. Log in bij Claude of geef OpenCode een providersleutel, via Installatie.</string>
     <string name="setup_err_no_credit">Je Anthropic Console-account heeft geen tegoed meer. Vul het aan op platform.claude.com, of log via Installatie in met een Claude-abonnement.</string>
-    <string name="setup_err_claude_signed_out">Claude Code is niet meer ingelogd. Log opnieuw in via Installatie.</string>
+    <string name="setup_err_signed_out">%1$s is niet meer ingelogd. Log opnieuw in via Installatie.</string>
     <string name="setup_err_display_wont_open">Deze telefoon wilde mijn eigen scherm niet openen, dus ik kon niet beginnen. Installatie laat zien waarom.</string>
-    <string name="setup_err_claude_limit">Je hebt je gebruikslimiet van Claude bereikt.</string>
-    <string name="setup_err_claude_limit_today">Je hebt je gebruikslimiet van Claude bereikt. Die wordt om %1$s gereset.</string>
-    <string name="setup_err_claude_limit_day">Je hebt je gebruikslimiet van Claude bereikt. Die wordt op %1$s om %2$s gereset.</string>
+    <string name="setup_err_limit">Je hebt je gebruikslimiet van %1$s bereikt.</string>
+    <string name="setup_err_limit_today">Je hebt je gebruikslimiet van %1$s bereikt. Die wordt om %2$s gereset.</string>
+    <string name="setup_err_limit_day">Je hebt je gebruikslimiet van %1$s bereikt. Die wordt op %2$s om %3$s gereset.</string>
     <string name="setup_err_failed_silently">Dat lukte niet, en ik kon niet zien waarom. Opnieuw proberen?</string>
     <string name="setup_err_busy">%1$s heeft het nu te druk. Probeer het over een minuut opnieuw.</string>
     <string name="setup_err_offline">Ik verloor halverwege de internetverbinding. Probeer het opnieuw zodra je online bent.</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">Ik kon niet downloaden wat ik nodig heb. Controleer je internetverbinding en probeer het opnieuw.</string>
     <string name="setup_err_stuck">Een eerdere installatie is vastgelopen. Start je telefoon opnieuw op en probeer het dan opnieuw.</string>
     <string name="setup_err_engine_missing">%1$s is nog niet geïnstalleerd op deze telefoon. Voeg het toe via Installatie.</string>
+    <string name="setup_err_engine_incomplete">%1$s heeft een update nodig om je telefoon te kunnen gebruiken. Tik op Updaten in Installatie.</string>
     <string name="setup_err_code_refused">Die code werkte niet. Tik op Claude openen voor een nieuwe.</string>
     <string name="setup_err_sign_in_failed">Inloggen mislukt</string>
     <string name="setup_err_key_not_saved">Kan de sleutel niet opslaan</string>
@@ -181,9 +182,9 @@
     <string name="setup_use_adb_instead">Draadloze foutopsporing gebruiken in plaats van root</string>
     <string name="setup_use_root_instead">Liever root gebruiken</string>
     <string name="setup_other_agents">Andere agents</string>
-    <string name="setup_codex_detail">De codeeragent van OpenAI, ongeveer 120 MB. Log in met ChatGPT of een API-sleutel.</string>
+    <string name="setup_codex_detail">De codeeragent van OpenAI, ongeveer 150 MB. Log in met ChatGPT of een API-sleutel.</string>
     <string name="setup_use_openai_key">Liever een OpenAI API-sleutel gebruiken</string>
-    <string name="setup_opencode_detail">Opensource-agent, ongeveer 80 MB. Gratis modellen zonder account, of een sleutel voor Anthropic, OpenAI, Google, OpenRouter of een lokaal model.</string>
+    <string name="setup_opencode_detail">Opensource-agent, ongeveer 130 MB. Gratis modellen zonder account, of een sleutel voor Anthropic, OpenAI, Google, OpenRouter of een lokaal model.</string>
     <string name="setup_add_provider_key">API-sleutel van een provider toevoegen</string>
     <string name="setup_provider_hint">Provider (anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">Kies de agent voor nieuwe chats in Instellingen. Een chat houdt de agent waarmee hij begon.</string>
@@ -198,7 +199,7 @@
     <string name="setup_diagnostics_collecting">Diagnose verzamelen…</string>
     <string name="setup_diagnostics_copied">Diagnose gekopieerd</string>
     <string name="setup_diagnostics_copy">Diagnose kopiëren voor een bugrapport</string>
-    <string name="setup_signin_wait">Log in op de Claude-pagina in je browser. Droid komt vanzelf terug als je klaar bent.</string>
+    <string name="setup_signin_wait">Log in op de %1$s-pagina in je browser. Droid komt vanzelf terug als je klaar bent.</string>
     <string name="setup_paste_instead">Liever een code plakken</string>
     <string name="setup_signin_paste_prompt">Open deze pagina, log in en plak dan de code die je ziet.</string>
     <string name="setup_copy">Kopiëren</string>
@@ -224,7 +225,7 @@
     <string name="setup_enter_code_headline">Voer deze code in</string>
     <string name="setup_enter_code_line">Hij is al voor je gekopieerd.</string>
     <string name="setup_paste_code_headline">Plak de code</string>
-    <string name="setup_sign_in_claude_headline">Log in bij Claude</string>
+    <string name="setup_sign_in_headline">Log in bij %1$s</string>
     <string name="setup_fix_headline">Nog één schakelaar</string>
     <string name="setup_screen_headline">Mijn eigen scherm gaat niet open</string>
     <string name="setup_screen_failed">Ik werk op een eigen scherm, en deze telefoon wil het niet openen. Kopieer de diagnose voor een bugrapport.</string>
@@ -236,9 +237,8 @@
     <string name="setup_choice_free_detail">Voor simpele taken. Geen account.</string>
     <string name="setup_choice_chatgpt_detail">Slimmer. Een gratis account werkt.</string>
     <string name="setup_choice_claude_detail">Werkt het best met mij. Betaald abonnement.</string>
-    <string name="setup_action_open_chatgpt">ChatGPT openen</string>
     <string name="setup_code_hint">Code</string>
-    <string name="setup_action_open_claude">Claude openen</string>
+    <string name="setup_action_open_site">%1$s openen</string>
     <string name="setup_lets_go">Aan de slag</string>
     <string name="setup_use_without_root">Zonder root gebruiken</string>
     <string name="setup_pick_another">Iets anders kiezen</string>
@@ -247,4 +247,7 @@
     <string name="setup_fix_xiaomi">Zet in Ontwikkelaarsopties USB-foutopsporing (beveiligingsinstellingen) aan en start de telefoon daarna opnieuw op. Xiaomi vraagt je eerst in te loggen met een Xiaomi-account.</string>
     <string name="setup_fix_oppo">Zet in Ontwikkelaarsopties “Rechtenbewaking uitschakelen” aan.</string>
     <string name="setup_fix_other">Zoek in Ontwikkelaarsopties naar een schakelaar waarmee USB-foutopsporing de telefoon mag bedienen.</string>
+    <string name="setup_model_agy_default">Het model dat Google voor je account kiest</string>
+    <string name="setup_agy_detail">De agent van Google, ongeveer 90 MB. Log in met je Google-account.</string>
+    <string name="setup_choice_gemini_detail">Je Google-account, gratis of betaald.</string>
 </resources>

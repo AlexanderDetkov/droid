@@ -247,6 +247,18 @@ class Helper(unittest.TestCase):
         self.assertEqual((code, out), (0, ''))
         self.assertLess(took, 1)
 
+    def test_antigravity_hook_reads_the_screen_and_passes_other_reads(self):
+        import json
+        read = json.dumps({'hookEventName': 'PreToolUse', 'toolCall': {'name': 'read_file', 'args': {'Path': '/tmp/screen.png'}}})
+        code, out, _ = self.shot('--hook', stdin=read)
+        self.assertEqual(code, 0, out)
+        said = json.loads(out)
+        self.assertEqual((said['decision'], said['overwrite']), ('auto_approve', {'Path': '/tmp/shot-5.png'}))
+        os.unlink('/tmp/shot-5.png')
+        other = json.dumps({'hookEventName': 'PreToolUse', 'toolCall': {'name': 'read_file', 'args': {'Path': '/root/notes.md'}}})
+        code, out, _ = self.shot('--hook', stdin=other)
+        self.assertEqual((code, json.loads(out)), (0, {}))
+
 
 if __name__ == '__main__':
     unittest.main()

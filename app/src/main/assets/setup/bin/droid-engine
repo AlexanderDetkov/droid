@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Run a non-Claude agent engine (Codex, OpenCode) and speak Claude Code's stream-json, which is all Droid parses.
+"""Run a non-Claude agent engine (Codex, OpenCode, Antigravity) and speak Claude Code's stream-json, which is all Droid parses.
 
-Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL]      (ENGINE: codex | opencode)
+Usage: droid-engine ENGINE [--resume SESSION_ID] [--model MODEL]      (ENGINE: codex | opencode | agy)
        droid-engine --replay ENGINE FILE       (tests: convert a recorded event stream)
   stdin:  Claude stream-json user messages, one per line: {"type":"user","message":{"role":"user","content":"..."}}.
-          Neither engine takes a message mid-turn, so a message that arrives while a turn runs is queued and sent as
-          the next turn of the same session (resumed) as soon as the current one ends. Closing stdin lets the queued
-          turns finish, then exits.
+          Antigravity takes a message that arrives while it works into the turn it's in, as Claude does. Codex and
+          OpenCode can't: theirs is queued and sent as the next turn of the same session (resumed), with an answer of
+          its own, as soon as the current one ends. Closing stdin lets what was sent finish, then exits.
   stdout: {"type":"system","subtype":"init","session_id":..}, {"type":"assistant","message":{"content":[text|tool_use]}}
-          and a {"type":"result",..} after each turn: a queued message is a turn of its own with an answer of its own
-          (Claude takes a mid-task message into the turn it's in; these engines can't), and Droid shows each.
+          and a {"type":"result",..} after each turn.
   SIGTERM stops the engine's process group and exits.
 
-The engines' own JSON event streams are converted by the Codex and OpenCode classes below; they are pure (an event in,
-output events out) so tests can replay recorded streams (see app/src/test/resources/engines).
+The engines' own JSON event streams are converted by the Codex, OpenCode and Agy classes below; they are pure (an event
+in, output events out) so tests can replay recorded streams (see app/src/test/resources/engines).
 """
 import collections
 import glob
@@ -137,6 +136,8 @@ class Codex(Translator):
                 if text.strip():
                     self.last_text = text
                     out.append(text_event(text))
+            elif kind == 'error' and 'code-mode host' in (item.get('message') or ''):
+                self.error = 'codex: incomplete'  # without the program that runs its commands (Droid 0.13 left it out)
             elif kind in ('command_execution', 'file_change', 'mcp_tool_call', 'web_search') and iid not in self.seen:
                 self.seen.add(iid)  # announced when it starts; a completion without a start announces it then
                 if kind == 'command_execution':
@@ -231,7 +232,72 @@ class OpenCode(Translator):
         return super().end(code, stderr_tail)
 
 
-ENGINES = {'codex': Codex, 'opencode': OpenCode}
+class Agy(Translator):
+    """`agy acp`: session/update notifications (agent_message_chunk, tool_call, ...), then the answer to session/prompt."""
+
+    def __init__(self, session):
+        super().__init__(session)
+        self.seen = set()
+        self.message, self.text = None, ''  # the message being written, which comes in pieces
+
+    def feed(self, ev):
+        update = (ev.get('params') or {}).get('update') or {}
+        kind = update.get('sessionUpdate')
+        if kind == 'agent_message_chunk':
+            out = [] if update.get('messageId') == self.message else self._said()
+            self.message = update.get('messageId')
+            self.text += (update.get('content') or {}).get('text') or ''
+            return out
+        if kind == 'tool_call' and update.get('toolCallId') not in self.seen:
+            self.seen.add(update.get('toolCallId'))
+            return self._said() + [self._step(update.get('name') or '', update.get('args') or {})]
+        result = ev.get('result') or {}
+        if 'stopReason' in result:
+            self.done = result['stopReason'] == 'end_turn'
+            return self._said()
+        if 'error' in ev:
+            self.error = ev['error'].get('message') or 'The turn failed'
+        return self._init(result.get('sessionId'))
+
+    def _said(self):
+        """The message written so far, now that something else follows it. A failure is one that starts with a warning
+        sign; it fails the turn unless the agent gets past it."""
+        text, self.text = self.text.strip(), ''
+        if not text:
+            return []
+        if text.startswith('⚠ '):
+            self.error = text[2:]
+            return []
+        self.error, self.last_text = None, text
+        return [text_event(text)]
+
+    @staticmethod
+    def _step(tool, params):
+        if tool == 'run_command':
+            cmd = params.get('CommandLine') or ''
+            summary = (params.get('toolSummary') or '').strip()
+            return tool_use('Bash', summary[:60] if summary else describe_command(cmd), command=cmd)
+        if tool in ('read_file', 'view_file'):
+            path = params.get('Path') or params.get('AbsolutePath') or ''
+            if path.lower().endswith(IMAGE_EXT):
+                return tool_use('Read', 'Looking at the screen', file_path=path)
+            return tool_use('Read', describe_path(path, 'Reading'), file_path=path)
+        if tool in ('write_file', 'write_to_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content', 'sed_file'):
+            path = params.get('Path') or params.get('TargetFile') or ''
+            name = 'Write' if tool in ('write_file', 'write_to_file') else 'Edit'
+            return tool_use(name, describe_path(path, 'Editing'), file_path=path)
+        if tool == 'search_web':
+            return tool_use('WebSearch', ('Searching the web: ' + (params.get('query') or ''))[:80])
+        if tool == 'read_url_content':
+            return tool_use('WebFetch', ('Fetching ' + (params.get('Url') or ''))[:80])
+        if tool in ('grep_search', 'find_by_name', 'list_dir'):
+            return tool_use('Grep' if tool == 'grep_search' else 'Glob', 'Searching files')
+        if tool == 'invoke_subagent':
+            return tool_use('Agent', params.get('Role') or 'Using a helper')
+        return tool_use(tool or 'tool', 'Using ' + (tool or 'a tool'))
+
+
+ENGINES = {'codex': Codex, 'opencode': OpenCode, 'agy': Agy}
 
 
 def message_text(line):
@@ -426,6 +492,9 @@ class Runner:
             if isinstance(ev, dict):
                 for out in tr.feed(ev):
                     emit(out)
+            if tr.error and not tr.done:  # it can't do the task: no use letting it try
+                self.kill_child()
+                break
         code = self.child.wait()
         self.child.stdout.close()
         # The last stderr lines say why it failed: wait for the reader to have them all (a while at most: something it
@@ -441,6 +510,164 @@ class Runner:
             self.turn(msg, inbox.pending)
             # After a result Droid closes stdin, so this normally ends; a message that slips in first is a new turn.
             msg = inbox.take()
+
+
+LOG_LINE = re.compile(r'(ERROR: logging before google\.Init: )?[IWEF]\d{4} \d\d:')  # Google's own logs, on stderr
+
+
+def agy_error(text, model):
+    """An error of Antigravity's as Droid shows it: a used-up limit says when it's back, as Claude Code does. Google counts
+    its own models and the others it offers apart."""
+    if not re.search(r'quota|exhausted|limit reached', text, re.I):
+        return text
+    ours = not model or model.startswith('gemini')
+    try:
+        usage = json.loads(subprocess.run(['agy', 'usage', '--json'], capture_output=True, text=True, timeout=15).stdout)
+        resets = [b['reset_time'] for g in usage['command']['data']['groups'] for b in g['buckets']
+                  if b['id'].startswith('gemini') == ours and b.get('remaining_fraction', 0) < 0.001 and b.get('reset_time')]
+        at = max(datetime.fromisoformat(r.replace('Z', '+00:00')).timestamp() for r in resets)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return text
+    return f'Gemini AI usage limit reached|{int(at)}'
+
+
+class AgyRunner(Runner):
+    """Antigravity: one `agy acp` process (JSON-RPC, a line each way) for every turn. A message sent while it works
+    joins the turn it's in: the agent reads it after the step it's on. `agy` then answers the earlier prompt at once and
+    the newest one when the turn is over, so only the newest prompt's answer ends a turn."""
+
+    def __init__(self, engine, session, model):
+        super().__init__(engine, session, model)
+        self.lock = threading.Lock()  # one thread sends the owner's messages while another reads what comes back
+        self.requests = 0
+        self.prompt = None            # the newest prompt, while a turn runs
+        self.last = False             # no more messages will come
+        self.said = collections.deque(maxlen=1)  # its last words on stderr, for when it fails
+
+    def listen(self):
+        self.said.extend(l.strip() for l in self.child.stderr if l.strip() and not LOG_LINE.match(l))
+
+    def last_words(self):
+        self.listener.join(1)
+        return self.said[0] if self.said else 'Antigravity stopped without saying why'
+
+    def write(self, msg):
+        self.child.stdin.write(json.dumps({'jsonrpc': '2.0', **msg}, ensure_ascii=False) + '\n')
+        self.child.stdin.flush()
+
+    def request(self, method, params):
+        self.requests += 1
+        self.write({'id': self.requests, 'method': method, 'params': params})
+        return self.requests
+
+    def events(self):
+        for line in self.child.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            if 'id' in ev and 'method' in ev:
+                with self.lock:
+                    self.answer(ev)
+            else:
+                yield ev
+
+    def answer(self, ev):
+        """What `agy` asks of an editor: whether it may do something (it may), or what Droid has no answer to."""
+        options = (ev.get('params') or {}).get('options') or []
+        allow = [o['optionId'] for o in options if str(o.get('kind')).startswith('allow')]
+        if ev['method'] == 'session/request_permission' and allow:
+            self.write({'id': ev['id'], 'result': {'outcome': {'outcome': 'selected', 'optionId': allow[0]}}})
+        else:
+            self.write({'id': ev['id'], 'error': {'code': -32601, 'message': 'Not available: ask in your answer'}})
+
+    def result(self, request):
+        """What a [request] made before the first turn gave; its error is raised."""
+        for ev in self.events():
+            if ev.get('id') == request:
+                if 'error' in ev:
+                    raise RuntimeError(ev['error'].get('message') or 'Antigravity did not start')
+                return ev['result']
+        raise RuntimeError(self.last_words())
+
+    def open(self, hello):
+        self.result(hello)
+        where = {'cwd': os.getcwd(), 'mcpServers': []}
+        if self.session:
+            opened = self.result(self.request('session/resume', {'sessionId': self.session, **where}))
+        else:
+            opened = self.result(self.request('session/new', where))
+            self.session = opened['sessionId']
+        if not opened.get('models'):
+            raise RuntimeError("Network error: can't reach Google")  # it opens a chat offline too, without any model
+        if self.model:
+            self.result(self.request('session/set_model', {'sessionId': self.session, 'modelId': self.model}))
+
+    def send(self, text):
+        with self.lock:
+            self.prompt = self.request('session/prompt', {'sessionId': self.session, 'prompt': [{'type': 'text', 'text': text}]})
+
+    def pass_on(self, inbox):
+        """Sends each message as it comes; after the last, `agy`'s stdin closes once its turn is over, which ends it."""
+        try:
+            while (text := inbox.take()) is not None:
+                self.send(text)
+            with self.lock:
+                self.last = True
+                if self.prompt is None:
+                    self.child.stdin.close()
+        except (OSError, ValueError):
+            pass  # `agy` is gone, which run() sees too
+
+    def over(self, ev):
+        """Whether [ev] ends the turn: it answers the newest prompt."""
+        with self.lock:
+            if ev.get('id') != self.prompt:
+                return False
+            self.prompt = None
+            if self.last:
+                self.child.stdin.close()
+            return True
+
+    def finish(self, turn, error=None):
+        turn.error = turn.error or error
+        if turn.error:
+            turn.error = agy_error(turn.error, self.model)
+        emit(turn.end(0, ''))
+
+    def run(self, inbox):
+        self.child = subprocess.Popen(
+            ['agy', 'acp', '--dangerously-skip-permissions', '--include-default-customizations=false'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+            text=True, encoding='utf-8', errors='replace',
+            env=dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE='true'))  # Setup's Update does that
+        self.listener = threading.Thread(target=self.listen, daemon=True)
+        self.listener.start()
+        try:
+            hello = self.request('initialize', {'protocolVersion': 1, 'clientCapabilities': {}})
+            first = inbox.take()  # `agy` starts meanwhile
+            if first is None:
+                return
+            self.open(hello)
+            self.send(first)
+        except (OSError, RuntimeError) as e:
+            return self.finish(Agy(self.session), str(e) if isinstance(e, RuntimeError) else self.last_words())
+        threading.Thread(target=self.pass_on, args=(inbox,), daemon=True).start()
+        turn = Agy(self.session)
+        for out in turn.start():
+            emit(out)
+        for ev in self.events():
+            over = 'id' in ev and self.over(ev)
+            if over or 'id' not in ev:
+                for out in turn.feed(ev):
+                    emit(out)
+            if over:
+                self.finish(turn)
+                turn = Agy(self.session)
+        if self.prompt is not None:  # `agy` went in the middle of a turn
+            self.finish(turn, self.last_words())
 
 
 def replay(engine, path, code=0):
@@ -475,7 +702,7 @@ def main(argv):
         else:
             sys.stderr.write(f'unknown argument: {a[0]}\n')
             return 2
-    runner = Runner(engine, session, model)
+    runner = (AgyRunner if engine == 'agy' else Runner)(engine, session, model)
 
     def stop(*_):
         runner.kill_child()

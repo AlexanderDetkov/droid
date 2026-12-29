@@ -1,8 +1,8 @@
 #!/bin/sh
 # Run one agent session on the phone, on its own hidden display; several can run at once.
-# Usage: phone-agent [--engine claude|codex|opencode] [--resume SESSION_ID] [--model MODEL]
-#   --engine picks the agent (default claude). Codex and OpenCode run through droid-engine, which speaks the same
-#   stream-json as Claude Code, so everything below holds for every engine.
+# Usage: phone-agent [--engine claude|codex|opencode|agy] [--resume SESSION_ID] [--model MODEL]
+#   --engine picks the agent (default claude). Codex, OpenCode and Antigravity run through droid-engine, which speaks
+#   the same stream-json as Claude Code, so everything below holds for every engine.
 #   stdin:  Claude Code stream-json user messages; write more at any time to talk to it mid-task,
 #           close it to let the session finish. No first message within FIRST_WAIT (3 min) ends the run, and so does
 #           its lease running out: {"type":"lease","until":EPOCH_SECONDS} lines (not passed on) keep it up until then.
@@ -14,7 +14,7 @@
 exec 3<&0 </dev/null
 ENGINE=claude
 case "$1" in --engine) ENGINE=$2; shift 2 ;; esac
-case "$ENGINE" in claude|codex|opencode) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
+case "$ENGINE" in claude|codex|opencode|agy) ;; *) printf '{"type":"result","subtype":"error","is_error":true,"result":"Unknown engine %s."}\n' "$ENGINE"; exit 1 ;; esac
 # Setup adds only the agent the owner picked: an older chat may be on one that isn't here (the app says so, see Errors.kt)
 command -v "$ENGINE" >/dev/null || { printf '{"type":"result","subtype":"error","is_error":true,"result":"%s: not installed"}\n' "$ENGINE"; exit 1; }
 
@@ -29,6 +29,7 @@ has_session() {
     # (no database yet, as in a Linux where OpenCode hasn't run: no session either)
     opencode) [ -f /root/.local/share/opencode/opencode.db ] &&
       [ "$(sqlite3 /root/.local/share/opencode/opencode.db "SELECT count(*) FROM session WHERE id = '$1'" 2>/dev/null)" != 0 ] ;;
+    agy) [ -f "/root/.gemini/antigravity-cli/conversations/$1.db" ] ;;
   esac
 }
 NEW_SESSION=false
@@ -130,22 +131,36 @@ feed() {
 # them as the owner types "/", from the init line.
 cd /root
 # Besides the chat, every engine gets the app's instructions for this phone (system.md, which the app writes: it knows
-# how Droid runs here) and the owner's instructions (CLAUDE.md). Claude reads CLAUDE.md by itself, and keeps its own
-# memory; Codex and OpenCode read their AGENTS.md, which install.sh links to CLAUDE.md, so that link becomes both.
+# how Droid runs here), the owner's instructions (CLAUDE.md), and what agents have noted about the owner, in one place
+# for all of them: Claude Code's own memory. Claude reads the last two by itself; the others get all three in one file.
 SYSTEM=/root/.droid/system.md
-# Reading /tmp/screen.png shows the hidden display as it is now, in one step: a hook takes the shot just before Claude
-# reads it (see shot). The other engines have no such hook: their brief leaves that line out.
+MEMORY=/root/.claude/projects/-root/memory
+brief() {  # brief FILE < the app's instructions
+  mkdir -p "${1%/*}" $MEMORY
+  {
+    cat
+    printf "\n\n# The owner's instructions\n\n"; cat /root/.claude/CLAUDE.md 2>/dev/null
+    printf '\n\n# What you know about the owner\n\nYour notes from earlier chats are in %s: one file each, listed in MEMORY.md (- [Title](file.md) — what it says). Read those that help. When you learn something lasting about the owner, note it there and list it; correct or delete what no longer holds.\n\n' $MEMORY
+    head -n 200 $MEMORY/MEMORY.md 2>/dev/null
+  } > "$1.$$"
+  mv -f "$1.$$" "$1"
+}
+# Reading /tmp/screen.png shows the hidden display as it is now, in one step: a hook takes the shot just before the
+# agent reads it (see shot). Codex and OpenCode have no such hook: their brief leaves that line out.
 SCREEN_HOOK='{"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","command":"shot --hook"}]}]}}'
 if [ "$ENGINE" = claude ]; then
   [ -s $SYSTEM ] && set -- "$@" --append-system-prompt-file $SYSTEM
   feed | claude -p "$@" --settings "$SCREEN_HOOK" --tools Bash,Read,Write,Edit,Grep,Glob,WebSearch,WebFetch \
     --strict-mcp-config \
     --input-format stream-json --output-format stream-json --verbose &
+elif [ "$ENGINE" = agy ]; then
+  brief /root/GEMINI.md < $SYSTEM
+  mkdir -p .agents
+  echo '{"droid":{"PreToolUse":[{"matcher":"read_file","hooks":[{"type":"command","command":"shot --hook","timeout":30}]}]}}' > .agents/hooks.json
+  feed | python3 -I /usr/local/bin/droid-engine agy "$@" &
 else
   case "$ENGINE" in codex) AG=/root/.codex/AGENTS.md ;; *) AG=/root/.config/opencode/AGENTS.md ;; esac
-  mkdir -p "${AG%/*}"
-  { grep -v /tmp/screen.png $SYSTEM 2>/dev/null; printf "\n\n# The owner's instructions\n\n"; cat /root/.claude/CLAUDE.md 2>/dev/null; } > "$AG.$$"
-  mv -f "$AG.$$" "$AG"
+  grep -v /tmp/screen.png $SYSTEM | brief $AG
   feed | python3 -I /usr/local/bin/droid-engine "$ENGINE" "$@" &
 fi
 CLAUDE=$!

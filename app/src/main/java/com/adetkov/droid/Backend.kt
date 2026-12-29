@@ -47,8 +47,9 @@ data class Doc(val path: String, val title: String? = null) {
 }
 
 /**
- * Claude Code's own memory for Droid's tasks (they all run in /root): one note per file and an index, MEMORY.md, all
- * written and kept by Claude Code itself. Droid only shows them to the owner, to read, change or delete.
+ * What agents have noted about the owner: Claude Code's own memory for Droid's tasks (they all run in /root), one note
+ * per file and an index, MEMORY.md. Every other agent is told of it (see phone-agent), so they all share it. Droid only
+ * shows the notes to the owner, to read, change or delete.
  */
 const val MEMORY_DIR = "root/.claude/projects/-root/memory"
 
@@ -325,6 +326,7 @@ internal fun forgetCommand(sessionId: String, engine: Engine, base: String = Roo
         Engine.CLAUDE -> "rm -rf $project/$sessionId.jsonl $project/$sessionId"
         // Codex's own delete (it keeps threads in SQLite too), then any rollout file left, compressed or in segments
         Engine.CODEX -> "$base/enter.sh codex delete $sessionId >/dev/null 2>&1; find $base/rootfs/root/.codex/sessions -name '*$sessionId*.jsonl*' -delete"
+        Engine.AGY -> "$base/enter.sh agy conversations clean --yes $sessionId"
         Engine.OPENCODE -> "$base/enter.sh opencode session delete $sessionId"
     }
 }

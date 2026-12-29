@@ -10,16 +10,16 @@
     <string name="setup_err_free_limit">OpenCode\'s free models are used up for now. Sign in to Claude, or give OpenCode a provider key, in Setup.</string>
     <!-- Shown in a chat. Keep the address platform.claude.com as it is. -->
     <string name="setup_err_no_credit">Your Anthropic Console account is out of credit. Add some at platform.claude.com, or sign in with a Claude plan in Setup.</string>
-    <!-- Shown in a chat. -->
-    <string name="setup_err_claude_signed_out">Claude Code isn\'t signed in anymore. Sign in again in Setup.</string>
+    <!-- Shown in a chat. %1$s: Claude or Gemini, kept as it is. -->
+    <string name="setup_err_signed_out">%1$s isn\'t signed in anymore. Sign in again in Setup.</string>
     <!-- Shown in a chat. Dash speaks; "my own screen" is the hidden second screen Dash works on. -->
     <string name="setup_err_display_wont_open">This phone wouldn\'t open my own screen, so I couldn\'t start. Setup shows why.</string>
-    <!-- Shown in a chat when the agent gave no time for the reset. -->
-    <string name="setup_err_claude_limit">You\'ve reached your Claude usage limit.</string>
-    <!-- Shown in a chat. %1$s: the time of day in the phone's own format, e.g. "3:20 PM" or "15:20". -->
-    <string name="setup_err_claude_limit_today">You\'ve reached your Claude usage limit. It resets at %1$s.</string>
-    <!-- Shown in a chat, when the reset is not today. %1$s: the short weekday, e.g. "Sat". %2$s: the time of day, e.g. "9:00 AM". -->
-    <string name="setup_err_claude_limit_day">You\'ve reached your Claude usage limit. It resets on %1$s at %2$s.</string>
+    <!-- Shown in a chat when the agent gave no time for the reset. %1$s, here and in the next two: Claude or Gemini, kept as it is. -->
+    <string name="setup_err_limit">You\'ve reached your %1$s usage limit.</string>
+    <!-- Shown in a chat. %2$s: the time of day in the phone's own format, e.g. "3:20 PM" or "15:20". -->
+    <string name="setup_err_limit_today">You\'ve reached your %1$s usage limit. It resets at %2$s.</string>
+    <!-- Shown in a chat, when the reset is not today. %2$s: the short weekday, e.g. "Sat". %3$s: the time of day, e.g. "9:00 AM". -->
+    <string name="setup_err_limit_day">You\'ve reached your %1$s usage limit. It resets on %2$s at %3$s.</string>
     <!-- Shown in a chat when the agent stopped without saying why. Dash speaks. -->
     <string name="setup_err_failed_silently">That didn\'t work, and I couldn\'t tell why. Try again?</string>
     <!-- Shown in a chat. %1$s: the AI service, a name kept as it is: Claude, ChatGPT or OpenCode. -->
@@ -63,14 +63,16 @@
     <string name="setup_err_stop_chats">Stop the running chats first</string>
     <!-- %1$d: the exit code, e.g. 1. -->
     <string name="setup_err_setup_failed">Setup failed (exit %1$d).</string>
-    <!-- %1$s: an agent's name (Claude Code, Codex or OpenCode). %2$d: the exit code. -->
+    <!-- %1$s: an agent's name (Claude Code, Codex, Gemini or OpenCode). %2$d: the exit code. -->
     <string name="setup_err_install_failed">Could not install %1$s (exit %2$d).</string>
     <!-- Dash speaks. -->
     <string name="setup_err_download_failed">I couldn\'t download what I need. Check your internet connection, then try again.</string>
     <string name="setup_err_stuck">An earlier setup got stuck. Restart your phone, then try again.</string>
-    <!-- %1$s: an agent's name (Claude Code, Codex or OpenCode). Dash speaks, in a chat whose agent is gone. -->
+    <!-- %1$s: an agent's name (Claude Code, Codex, Gemini or OpenCode). Dash speaks, in a chat whose agent is gone. -->
     <string name="setup_err_engine_missing">%1$s isn\'t installed on this phone yet. Add it in Setup.</string>
-    <!-- Open Claude is the button on Droid's first-run Claude sign-in page (setup_action_open_claude). -->
+    <!-- %1$s: an agent's name (Codex). Shown in a chat. Update is a button in Setup (setup_action_update). -->
+    <string name="setup_err_engine_incomplete">%1$s needs an update before it can use your phone. Tap Update in Setup.</string>
+    <!-- Open Claude is the button on Droid's first-run Claude sign-in page (setup_action_open_site). -->
     <string name="setup_err_code_refused">That code didn\'t work. Tap Open Claude for a new one.</string>
     <string name="setup_err_sign_in_failed">Sign-in failed</string>
     <!-- An API key. -->
@@ -115,7 +117,7 @@
     <string name="setup_busy_sign_in">Starting sign-in</string>
     <!-- An API key. -->
     <string name="setup_busy_saving_key">Saving the key</string>
-    <!-- %1$s: an agent's name: Claude Code, Codex or OpenCode. -->
+    <!-- %1$s: an agent's name: Claude Code, Codex, Gemini or OpenCode. -->
     <string name="setup_busy_installing">Installing %1$s</string>
     <string name="setup_busy_signing_in">Signing in</string>
     <!-- Making Droid the phone's digital assistant. -->
@@ -149,7 +151,7 @@
     <!-- Install progress line. %1$s: an agent's name as typed in a command, "codex" or "opencode". -->
     <string name="setup_step_update_failed">Couldn\'t update %1$s this time</string>
 
-    <!-- ===== What a check found of Codex and OpenCode (a line under their names in Setup and Settings) ===== -->
+    <!-- ===== What a check found of the agents besides Claude Code (a line under their names in Setup and Settings) ===== -->
     <string name="setup_engine_not_installed">Not installed</string>
     <string name="setup_engine_sign_in_needed">Installed, sign-in needed</string>
     <string name="setup_engine_signed_in">Signed in</string>
@@ -179,6 +181,7 @@
     <!-- Haiku is the name of a Claude model. -->
     <string name="setup_model_haiku">Haiku, for simple tasks</string>
     <string name="setup_model_codex_default">The model Codex picks for your account</string>
+    <string name="setup_model_agy_default">The model Google picks for your account</string>
     <!-- Other… is a button in Settings that lets the owner type a model name. -->
     <string name="setup_model_opencode_default">A free model that sees images, or with a key OpenCode\'s choice; pick your own with Other…</string>
     <!-- A model name the owner typed in. -->
@@ -329,14 +332,16 @@
     <string name="setup_use_adb_instead">Use Wireless debugging instead of root</string>
     <!-- Small text button. -->
     <string name="setup_use_root_instead">Use root instead</string>
-    <!-- Heading: Codex and OpenCode. -->
+    <!-- Heading: Codex, OpenCode and Gemini. -->
     <string name="setup_other_agents">Other agents</string>
+    <!-- Under Gemini. Keep "MB". -->
+    <string name="setup_agy_detail">Google\'s agent, about 90 MB. Sign in with your Google account.</string>
     <!-- Under Codex. Keep "MB". -->
-    <string name="setup_codex_detail">OpenAI\'s coding agent, about 120 MB. Sign in with ChatGPT or an API key.</string>
+    <string name="setup_codex_detail">OpenAI\'s coding agent, about 150 MB. Sign in with ChatGPT or an API key.</string>
     <!-- Small text button. -->
     <string name="setup_use_openai_key">Use an OpenAI API key instead</string>
     <!-- Under OpenCode. Keep "MB". -->
-    <string name="setup_opencode_detail">Open-source agent, about 80 MB. Free models with no account, or a key for Anthropic, OpenAI, Google, OpenRouter or a local model.</string>
+    <string name="setup_opencode_detail">Open-source agent, about 130 MB. Free models with no account, or a key for Anthropic, OpenAI, Google, OpenRouter or a local model.</string>
     <!-- Small text button. -->
     <string name="setup_add_provider_key">Add a provider API key</string>
     <!-- Hint in an empty text field. Keep the four provider ids. -->
@@ -364,7 +369,8 @@
     <string name="setup_diagnostics_copied">Diagnostics copied</string>
     <!-- Small text button. -->
     <string name="setup_diagnostics_copy">Copy diagnostics for a bug report</string>
-    <string name="setup_signin_wait">Sign in on the Claude page in your browser. Droid comes back by itself when you\'re done.</string>
+    <!-- %1$s: Claude or Google. -->
+    <string name="setup_signin_wait">Sign in on the %1$s page in your browser. Droid comes back by itself when you\'re done.</string>
     <!-- Text button. -->
     <string name="setup_paste_instead">Paste a code instead</string>
     <string name="setup_signin_paste_prompt">Open this page, sign in, then paste the code it shows.</string>
@@ -404,7 +410,8 @@
     <!-- Under the code. -->
     <string name="setup_enter_code_line">It\'s copied for you.</string>
     <string name="setup_paste_code_headline">Paste the code</string>
-    <string name="setup_sign_in_claude_headline">Sign in to Claude</string>
+    <!-- %1$s: Claude or Google. -->
+    <string name="setup_sign_in_headline">Sign in to %1$s</string>
     <string name="setup_fix_headline">One more switch</string>
     <string name="setup_screen_headline">My own screen won\'t open</string>
     <!-- Under the headline on first run, and above the reason on Setup. -->
@@ -419,16 +426,16 @@
     <string name="setup_choice_free">Free</string>
     <!-- Under the Free button. -->
     <string name="setup_choice_free_detail">For simple jobs. No account.</string>
+    <!-- Under the Gemini button. -->
+    <string name="setup_choice_gemini_detail">Your Google account, free or paid.</string>
     <!-- Under the ChatGPT button. -->
     <string name="setup_choice_chatgpt_detail">Smarter. A free account works.</string>
     <!-- Under the Claude button. Dash speaks. -->
     <string name="setup_choice_claude_detail">Works best with me. Paid plan.</string>
-    <!-- Big button. -->
-    <string name="setup_action_open_chatgpt">Open ChatGPT</string>
     <!-- Hint in an empty text field. -->
     <string name="setup_code_hint">Code</string>
-    <!-- Big button on the first-run Claude sign-in page. -->
-    <string name="setup_action_open_claude">Open Claude</string>
+    <!-- Big button on a first-run sign-in page: it opens that site. %1$s: ChatGPT, Claude or Google. -->
+    <string name="setup_action_open_site">Open %1$s</string>
     <!-- Big button, the last of the first run. -->
     <string name="setup_lets_go">Let\'s go</string>
     <!-- Small text button under the main one. -->

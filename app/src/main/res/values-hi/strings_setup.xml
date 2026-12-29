@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">मुझे बीच में ही रोक दिया गया. फिर से कोशिश करें, मैं वहीं से आगे बढ़ूंगा.</string>
     <string name="setup_err_free_limit">OpenCode के फ़्री मॉडल अभी इस्तेमाल नहीं हो सकते, उनकी सीमा पूरी हो गई है. सेटअप में Claude में साइन इन करें या OpenCode को किसी प्रोवाइडर की API कुंजी दें.</string>
     <string name="setup_err_no_credit">आपके Anthropic Console खाते का क्रेडिट खत्म हो गया है. platform.claude.com पर क्रेडिट जोड़ें या सेटअप में Claude प्लान से साइन इन करें.</string>
-    <string name="setup_err_claude_signed_out">Claude Code से साइन आउट हो गया है. सेटअप में फिर से साइन इन करें.</string>
+    <string name="setup_err_signed_out">%1$s से साइन आउट हो गया है. सेटअप में फिर से साइन इन करें.</string>
     <string name="setup_err_display_wont_open">इस फ़ोन पर मेरी अपनी स्क्रीन नहीं खुली, इसलिए मैं शुरू नहीं कर पाया. वजह सेटअप में दिखेगी.</string>
-    <string name="setup_err_claude_limit">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है.</string>
-    <string name="setup_err_claude_limit_today">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %1$s पर रीसेट होगी.</string>
-    <string name="setup_err_claude_limit_day">Claude के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %1$s, %2$s पर रीसेट होगी.</string>
+    <string name="setup_err_limit">%1$s के इस्तेमाल की आपकी सीमा पूरी हो गई है.</string>
+    <string name="setup_err_limit_today">%1$s के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %2$s पर रीसेट होगी.</string>
+    <string name="setup_err_limit_day">%1$s के इस्तेमाल की आपकी सीमा पूरी हो गई है. यह %2$s, %3$s पर रीसेट होगी.</string>
     <string name="setup_err_failed_silently">यह नहीं हो पाया, और मैं समझ नहीं पाया कि क्यों. फिर से कोशिश करें?</string>
     <string name="setup_err_busy">%1$s अभी बहुत व्यस्त है. एक मिनट बाद फिर से कोशिश करें.</string>
     <string name="setup_err_offline">बीच में इंटरनेट चला गया. ऑनलाइन होने पर फिर से कोशिश करें.</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">मुझे जो चाहिए, वह डाउनलोड नहीं कर पाया. अपना इंटरनेट कनेक्शन देखें, फिर से कोशिश करें.</string>
     <string name="setup_err_stuck">पिछला सेटअप अटक गया है. अपना फ़ोन रीस्टार्ट करें, फिर से कोशिश करें.</string>
     <string name="setup_err_engine_missing">%1$s इस फ़ोन पर अभी इंस्टॉल नहीं है. इसे सेटअप में जोड़ें.</string>
+    <string name="setup_err_engine_incomplete">आपका फ़ोन इस्तेमाल करने के लिए %1$s को अपडेट करना ज़रूरी है. सेटअप में ‘अपडेट करें’ पर टैप करें.</string>
     <string name="setup_err_code_refused">यह कोड काम नहीं आया. नया कोड पाने के लिए ‘Claude खोलें’ पर टैप करें.</string>
     <string name="setup_err_sign_in_failed">साइन इन नहीं हो पाया</string>
     <string name="setup_err_key_not_saved">कुंजी सेव नहीं हो पाई</string>
@@ -181,9 +182,9 @@
     <string name="setup_use_adb_instead">रूट के बजाय ‘वायरलेस डीबगिंग’ इस्तेमाल करें</string>
     <string name="setup_use_root_instead">इसके बजाय रूट इस्तेमाल करें</string>
     <string name="setup_other_agents">दूसरे एजेंट</string>
-    <string name="setup_codex_detail">OpenAI का कोडिंग एजेंट, करीब 120 MB. ChatGPT या API कुंजी से साइन इन करें.</string>
+    <string name="setup_codex_detail">OpenAI का कोडिंग एजेंट, करीब 150 MB. ChatGPT या API कुंजी से साइन इन करें.</string>
     <string name="setup_use_openai_key">इसके बजाय OpenAI API कुंजी इस्तेमाल करें</string>
-    <string name="setup_opencode_detail">ओपन-सोर्स एजेंट, करीब 80 MB. बिना खाते के फ़्री मॉडल, या Anthropic, OpenAI, Google, OpenRouter या किसी लोकल मॉडल की कुंजी.</string>
+    <string name="setup_opencode_detail">ओपन-सोर्स एजेंट, करीब 130 MB. बिना खाते के फ़्री मॉडल, या Anthropic, OpenAI, Google, OpenRouter या किसी लोकल मॉडल की कुंजी.</string>
     <string name="setup_add_provider_key">प्रोवाइडर की API कुंजी जोड़ें</string>
     <string name="setup_provider_hint">प्रोवाइडर (anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">नई चैट के लिए एजेंट सेटिंग में चुनें. हर चैट उसी एजेंट के साथ चलती है जिससे वह शुरू हुई थी.</string>
@@ -198,7 +199,7 @@
     <string name="setup_diagnostics_collecting">डायग्नोस्टिक जानकारी इकट्ठा हो रही है…</string>
     <string name="setup_diagnostics_copied">डायग्नोस्टिक जानकारी कॉपी हो गई</string>
     <string name="setup_diagnostics_copy">गड़बड़ी की रिपोर्ट के लिए डायग्नोस्टिक जानकारी कॉपी करें</string>
-    <string name="setup_signin_wait">अपने ब्राउज़र में Claude के पेज पर साइन इन करें. साइन इन पूरा होते ही Droid अपने-आप वापस आ जाएगा.</string>
+    <string name="setup_signin_wait">अपने ब्राउज़र में %1$s के पेज पर साइन इन करें. साइन इन पूरा होते ही Droid अपने-आप वापस आ जाएगा.</string>
     <string name="setup_paste_instead">इसके बजाय कोड पेस्ट करें</string>
     <string name="setup_signin_paste_prompt">यह पेज खोलें, साइन इन करें, फिर वहां दिखने वाला कोड पेस्ट करें.</string>
     <string name="setup_copy">कॉपी करें</string>
@@ -224,7 +225,7 @@
     <string name="setup_enter_code_headline">यह कोड डालें</string>
     <string name="setup_enter_code_line">मैंने इसे आपके लिए कॉपी कर दिया है.</string>
     <string name="setup_paste_code_headline">कोड पेस्ट करें</string>
-    <string name="setup_sign_in_claude_headline">Claude में साइन इन करें</string>
+    <string name="setup_sign_in_headline">%1$s में साइन इन करें</string>
     <string name="setup_fix_headline">बस एक स्विच और</string>
     <string name="setup_screen_headline">मेरी अपनी स्क्रीन नहीं खुल रही</string>
     <string name="setup_screen_failed">मैं अपनी एक अलग स्क्रीन पर काम करता हूं, और यह फ़ोन उसे नहीं खोल रहा. गड़बड़ी की रिपोर्ट के लिए डायग्नोस्टिक जानकारी कॉपी करें.</string>
@@ -236,9 +237,8 @@
     <string name="setup_choice_free_detail">आसान कामों के लिए. खाते की ज़रूरत नहीं.</string>
     <string name="setup_choice_chatgpt_detail">ज़्यादा स्मार्ट. फ़्री खाता भी चलेगा.</string>
     <string name="setup_choice_claude_detail">मेरे साथ सबसे अच्छा चलता है. पेड प्लान.</string>
-    <string name="setup_action_open_chatgpt">ChatGPT खोलें</string>
     <string name="setup_code_hint">कोड</string>
-    <string name="setup_action_open_claude">Claude खोलें</string>
+    <string name="setup_action_open_site">%1$s खोलें</string>
     <string name="setup_lets_go">चलिए शुरू करें</string>
     <string name="setup_use_without_root">रूट के बिना इस्तेमाल करें</string>
     <string name="setup_pick_another">कोई दूसरा चुनें</string>
@@ -247,4 +247,7 @@
     <string name="setup_fix_xiaomi">‘डेवलपर के लिए सेटिंग और टूल’ में ‘USB डीबगिंग (सुरक्षा सेटिंग)’ चालू करें, फिर फ़ोन रीस्टार्ट करें. Xiaomi पहले Xiaomi खाते में साइन इन करने को कहता है.</string>
     <string name="setup_fix_oppo">‘डेवलपर के लिए सेटिंग और टूल’ में ‘अनुमति की निगरानी बंद करें’ चालू करें.</string>
     <string name="setup_fix_other">‘डेवलपर के लिए सेटिंग और टूल’ में ऐसा स्विच ढूंढें जिससे ‘यूएसबी डीबग करना’ फ़ोन को कंट्रोल कर सके.</string>
+    <string name="setup_model_agy_default">वह मॉडल जो Google आपके खाते के लिए चुनता है</string>
+    <string name="setup_agy_detail">Google का एजेंट, करीब 90 MB. अपने Google खाते से साइन इन करें.</string>
+    <string name="setup_choice_gemini_detail">आपका Google खाता, फ़्री या पेड.</string>
 </resources>

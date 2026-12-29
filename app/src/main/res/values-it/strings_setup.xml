@@ -4,11 +4,11 @@
     <string name="setup_err_interrupted">Mi sono fermato a metà lavoro. Riprova e ripartirò da lì.</string>
     <string name="setup_err_free_limit">Per ora i modelli gratuiti di OpenCode sono esauriti. In Configurazione, accedi a Claude o dai a OpenCode la chiave di un provider.</string>
     <string name="setup_err_no_credit">Il tuo account Anthropic Console ha esaurito il credito. Aggiungine su platform.claude.com, oppure accedi con un piano Claude in Configurazione.</string>
-    <string name="setup_err_claude_signed_out">L\'accesso a Claude Code è scaduto. Accedi di nuovo in Configurazione.</string>
+    <string name="setup_err_signed_out">L\'accesso a %1$s è scaduto. Accedi di nuovo in Configurazione.</string>
     <string name="setup_err_display_wont_open">Questo telefono non ha aperto il mio schermo, quindi non ho potuto iniziare. In Configurazione trovi il motivo.</string>
-    <string name="setup_err_claude_limit">Hai raggiunto il limite di utilizzo di Claude.</string>
-    <string name="setup_err_claude_limit_today">Hai raggiunto il limite di utilizzo di Claude. Si azzera alle %1$s.</string>
-    <string name="setup_err_claude_limit_day">Hai raggiunto il limite di utilizzo di Claude. Si azzera %1$s alle %2$s.</string>
+    <string name="setup_err_limit">Hai raggiunto il limite di utilizzo di %1$s.</string>
+    <string name="setup_err_limit_today">Hai raggiunto il limite di utilizzo di %1$s. Si azzera alle %2$s.</string>
+    <string name="setup_err_limit_day">Hai raggiunto il limite di utilizzo di %1$s. Si azzera %2$s alle %3$s.</string>
     <string name="setup_err_failed_silently">Non ha funzionato e non sono riuscito a capire perché. Vuoi riprovare?</string>
     <string name="setup_err_busy">%1$s è troppo occupato in questo momento. Riprova tra un minuto.</string>
     <string name="setup_err_offline">Ho perso la connessione a internet a metà. Riprova quando sei online.</string>
@@ -33,6 +33,7 @@
     <string name="setup_err_download_failed">Non sono riuscito a scaricare quello che mi serve. Controlla la connessione a Internet, poi riprova.</string>
     <string name="setup_err_stuck">Una configurazione precedente si è bloccata. Riavvia il telefono, poi riprova.</string>
     <string name="setup_err_engine_missing">%1$s non è ancora installato su questo telefono. Aggiungilo in Configurazione.</string>
+    <string name="setup_err_engine_incomplete">%1$s ha bisogno di un aggiornamento per poter usare il telefono. Tocca Aggiorna in Configurazione.</string>
     <string name="setup_err_code_refused">Quel codice non ha funzionato. Tocca Apri Claude per averne uno nuovo.</string>
     <string name="setup_err_sign_in_failed">Accesso non riuscito</string>
     <string name="setup_err_key_not_saved">Impossibile salvare la chiave</string>
@@ -174,9 +175,9 @@
     <string name="setup_use_adb_instead">Usa Debug wireless invece del root</string>
     <string name="setup_use_root_instead">Usa invece il root</string>
     <string name="setup_other_agents">Altri agenti</string>
-    <string name="setup_codex_detail">L\'agente di programmazione di OpenAI, circa 120 MB. Accedi con ChatGPT o una chiave API.</string>
+    <string name="setup_codex_detail">L\'agente di programmazione di OpenAI, circa 150 MB. Accedi con ChatGPT o una chiave API.</string>
     <string name="setup_use_openai_key">Usa invece una chiave API OpenAI</string>
-    <string name="setup_opencode_detail">Agente open source, circa 80 MB. Modelli gratuiti senza account, o una chiave per Anthropic, OpenAI, Google, OpenRouter o un modello locale.</string>
+    <string name="setup_opencode_detail">Agente open source, circa 130 MB. Modelli gratuiti senza account, o una chiave per Anthropic, OpenAI, Google, OpenRouter o un modello locale.</string>
     <string name="setup_add_provider_key">Aggiungi la chiave API di un provider</string>
     <string name="setup_provider_hint">Provider (anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">Scegli l\'agente per le nuove chat in Impostazioni. Una chat mantiene l\'agente con cui è iniziata.</string>
@@ -191,7 +192,7 @@
     <string name="setup_diagnostics_collecting">Raccolta della diagnostica…</string>
     <string name="setup_diagnostics_copied">Diagnostica copiata</string>
     <string name="setup_diagnostics_copy">Copia la diagnostica per una segnalazione di bug</string>
-    <string name="setup_signin_wait">Accedi nella pagina di Claude nel browser. Droid torna da solo quando hai finito.</string>
+    <string name="setup_signin_wait">Accedi nella pagina di %1$s nel browser. Droid torna da solo quando hai finito.</string>
     <string name="setup_paste_instead">Incolla invece un codice</string>
     <string name="setup_signin_paste_prompt">Apri questa pagina, accedi, poi incolla il codice che mostra.</string>
     <string name="setup_copy">Copia</string>
@@ -216,7 +217,7 @@
     <string name="setup_enter_code_headline">Inserisci questo codice</string>
     <string name="setup_enter_code_line">L\'ho già copiato per te.</string>
     <string name="setup_paste_code_headline">Incolla il codice</string>
-    <string name="setup_sign_in_claude_headline">Accedi a Claude</string>
+    <string name="setup_sign_in_headline">Accedi a %1$s</string>
     <string name="setup_fix_headline">Ancora un\'opzione</string>
     <string name="setup_screen_headline">Il mio schermo non si apre</string>
     <string name="setup_screen_failed">Lavoro su uno schermo tutto mio, e questo telefono non lo apre. Copia la diagnostica per una segnalazione di bug.</string>
@@ -228,9 +229,8 @@
     <string name="setup_choice_free_detail">Per lavori semplici. Senza account.</string>
     <string name="setup_choice_chatgpt_detail">Più intelligente. Basta un account gratuito.</string>
     <string name="setup_choice_claude_detail">Con me funziona al meglio. Piano a pagamento.</string>
-    <string name="setup_action_open_chatgpt">Apri ChatGPT</string>
     <string name="setup_code_hint">Codice</string>
-    <string name="setup_action_open_claude">Apri Claude</string>
+    <string name="setup_action_open_site">Apri %1$s</string>
     <string name="setup_lets_go">Iniziamo</string>
     <string name="setup_use_without_root">Usa senza root</string>
     <string name="setup_pick_another">Scegline un\'altra</string>
@@ -239,4 +239,7 @@
     <string name="setup_fix_xiaomi">In Opzioni sviluppatore, attiva Debug USB (Impostazioni di sicurezza), poi riavvia il telefono. Xiaomi ti chiede prima di accedere a un account Xiaomi.</string>
     <string name="setup_fix_oppo">In Opzioni sviluppatore, attiva Disattiva monitoraggio autorizzazioni.</string>
     <string name="setup_fix_other">Cerca in Opzioni sviluppatore un\'opzione che permetta a Debug USB di controllare il telefono.</string>
+    <string name="setup_model_agy_default">Il modello che Google sceglie per il tuo account</string>
+    <string name="setup_agy_detail">L\'agente di Google, circa 90 MB. Accedi con il tuo account Google.</string>
+    <string name="setup_choice_gemini_detail">Il tuo account Google, gratuito o a pagamento.</string>
 </resources>

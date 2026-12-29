@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">Меня остановили на полпути. Попробуйте ещё раз, и я продолжу с того же места.</string>
     <string name="setup_err_free_limit">Бесплатные модели OpenCode пока исчерпаны. Войдите в Claude или добавьте для OpenCode ключ провайдера в разделе «Установка».</string>
     <string name="setup_err_no_credit">На аккаунте Anthropic Console закончились средства. Пополните его на platform.claude.com или войдите с тарифом Claude в разделе «Установка».</string>
-    <string name="setup_err_claude_signed_out">Вход в Claude Code больше не действует. Войдите снова в разделе «Установка».</string>
+    <string name="setup_err_signed_out">Вход в %1$s больше не действует. Войдите снова в разделе «Установка».</string>
     <string name="setup_err_display_wont_open">Телефон не дал открыть мой собственный экран, поэтому я не смог начать. Причина указана в разделе «Установка».</string>
-    <string name="setup_err_claude_limit">Вы достигли лимита использования Claude.</string>
-    <string name="setup_err_claude_limit_today">Вы достигли лимита использования Claude. Он обновится в %1$s.</string>
-    <string name="setup_err_claude_limit_day">Вы достигли лимита использования Claude. Он обновится: %1$s, %2$s.</string>
+    <string name="setup_err_limit">Вы достигли лимита использования %1$s.</string>
+    <string name="setup_err_limit_today">Вы достигли лимита использования %1$s. Он обновится в %2$s.</string>
+    <string name="setup_err_limit_day">Вы достигли лимита использования %1$s. Он обновится: %2$s, %3$s.</string>
     <string name="setup_err_failed_silently">Не получилось, и я не смог понять почему. Попробовать ещё раз?</string>
     <string name="setup_err_busy">%1$s сейчас перегружен. Попробуйте ещё раз через минуту.</string>
     <string name="setup_err_offline">Посреди работы пропал интернет. Попробуйте ещё раз, когда будете в сети.</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">Я не смог скачать то, что мне нужно. Проверьте подключение к интернету и попробуйте ещё раз.</string>
     <string name="setup_err_stuck">Предыдущая установка зависла. Перезагрузите телефон и попробуйте ещё раз.</string>
     <string name="setup_err_engine_missing">%1$s ещё не установлен на этом телефоне. Добавьте его в разделе «Установка».</string>
+    <string name="setup_err_engine_incomplete">%1$s нужно обновить, чтобы он мог работать с телефоном. Нажмите «Обновить» в разделе «Установка».</string>
     <string name="setup_err_code_refused">Код не подошёл. Нажмите «Открыть Claude», чтобы получить новый.</string>
     <string name="setup_err_sign_in_failed">Не удалось войти</string>
     <string name="setup_err_key_not_saved">Не удалось сохранить ключ</string>
@@ -183,9 +184,9 @@
     <string name="setup_use_adb_instead">Использовать отладку по Wi-Fi вместо root</string>
     <string name="setup_use_root_instead">Использовать root</string>
     <string name="setup_other_agents">Другие агенты</string>
-    <string name="setup_codex_detail">Агент OpenAI для программирования, около 120 МБ. Вход через ChatGPT или по API-ключу.</string>
+    <string name="setup_codex_detail">Агент OpenAI для программирования, около 150 МБ. Вход через ChatGPT или по API-ключу.</string>
     <string name="setup_use_openai_key">Использовать API-ключ OpenAI</string>
-    <string name="setup_opencode_detail">Агент с открытым кодом, около 80 МБ. Бесплатные модели без аккаунта или ключ для Anthropic, OpenAI, Google, OpenRouter либо локальной модели.</string>
+    <string name="setup_opencode_detail">Агент с открытым кодом, около 130 МБ. Бесплатные модели без аккаунта или ключ для Anthropic, OpenAI, Google, OpenRouter либо локальной модели.</string>
     <string name="setup_add_provider_key">Добавить API-ключ провайдера</string>
     <string name="setup_provider_hint">Провайдер (anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">Агента для новых чатов можно выбрать в Настройках. Чат остаётся с тем агентом, с которым начат.</string>
@@ -200,7 +201,7 @@
     <string name="setup_diagnostics_collecting">Сбор диагностики…</string>
     <string name="setup_diagnostics_copied">Диагностика скопирована</string>
     <string name="setup_diagnostics_copy">Скопировать диагностику для отчёта об ошибке</string>
-    <string name="setup_signin_wait">Войдите на странице Claude в браузере. Когда закончите, Droid вернётся сам.</string>
+    <string name="setup_signin_wait">Войдите на странице %1$s в браузере. Когда закончите, Droid вернётся сам.</string>
     <string name="setup_paste_instead">Вставить код вручную</string>
     <string name="setup_signin_paste_prompt">Откройте эту страницу, войдите и вставьте код, который она покажет.</string>
     <string name="setup_copy">Копировать</string>
@@ -226,7 +227,7 @@
     <string name="setup_enter_code_headline">Введите этот код</string>
     <string name="setup_enter_code_line">Я уже скопировал его.</string>
     <string name="setup_paste_code_headline">Вставьте код</string>
-    <string name="setup_sign_in_claude_headline">Войдите в Claude</string>
+    <string name="setup_sign_in_headline">Войдите в %1$s</string>
     <string name="setup_fix_headline">Ещё один переключатель</string>
     <string name="setup_screen_headline">Мой экран не открывается</string>
     <string name="setup_screen_failed">Я работаю на собственном экране, а этот телефон не даёт его открыть. Скопируйте диагностику для отчёта об ошибке.</string>
@@ -238,9 +239,8 @@
     <string name="setup_choice_free_detail">Для простых задач. Без аккаунта.</string>
     <string name="setup_choice_chatgpt_detail">Умнее. Подойдёт и бесплатный аккаунт.</string>
     <string name="setup_choice_claude_detail">Со мной работает лучше всех. Платный тариф.</string>
-    <string name="setup_action_open_chatgpt">Открыть ChatGPT</string>
     <string name="setup_code_hint">Код</string>
-    <string name="setup_action_open_claude">Открыть Claude</string>
+    <string name="setup_action_open_site">Открыть %1$s</string>
     <string name="setup_lets_go">Поехали</string>
     <string name="setup_use_without_root">Продолжить без root</string>
     <string name="setup_pick_another">Выбрать другой</string>
@@ -249,4 +249,7 @@
     <string name="setup_fix_xiaomi">В разделе «Для разработчиков» включите параметр «Отладка по USB (Настройки безопасности)», затем перезагрузите телефон. Xiaomi сначала попросит войти в аккаунт Xiaomi.</string>
     <string name="setup_fix_oppo">В разделе «Для разработчиков» включите параметр «Отключить мониторинг разрешений».</string>
     <string name="setup_fix_other">Поищите в разделе «Для разработчиков» переключатель, который позволяет отладке по USB управлять телефоном.</string>
+    <string name="setup_model_agy_default">Модель, которую Google выбирает для вашего аккаунта</string>
+    <string name="setup_agy_detail">Агент Google, около 90 МБ. Вход через аккаунт Google.</string>
+    <string name="setup_choice_gemini_detail">Ваш аккаунт Google, бесплатный или платный.</string>
 </resources>

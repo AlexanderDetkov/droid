@@ -12,14 +12,16 @@ if [ "$(id -u)" != 0 ]; then
   [ $# -eq 0 ] && set -- /bin/bash -l
   # -0: look like root inside (apk, and the same paths as the chroot); --link2symlink: Android forbids the shell user
   # hard links, which apk and git make; --kill-on-exit: a task's leftovers end with it, as proot would otherwise wait.
-  # Shared storage at /sdcard as in the chroot, and the hidden displays' folder at its own path, for `shot`. The
-  # environment is set before proot rather than on its command line, where `ps` would show the token.
-  exec /system/bin/env -i PROOT_TMP_DIR=$B/tmp HOME=/root USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
+  # Shared storage at /sdcard as in the chroot, and the hidden displays' folder at its own path, for `shot`. Android's
+  # own libraries, as in the chroot (their settings where the phone lets the shell user read them). The environment is
+  # set before proot rather than on its command line, where `ps` would show the token.
+  LD=/linkerconfig/ld.config.txt
+  exec /system/bin/env -i PROOT_TMP_DIR=$B/tmp HOME=/root SHELL=/bin/bash USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
     TZ="$(getprop persist.sys.timezone)" \
     DROID_APK="$DROID_APK" DROID_BASE=$B DROID_HOST= DROID_BRIDGE="$DROID_BRIDGE" DROID_TOKEN="$DROID_TOKEN" \
     PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     $B/bin/proot -0 --link2symlink --kill-on-exit -r $R \
-    -b /dev -b /proc -b /sys -b /storage/emulated/0:/sdcard -b $B/vd -w /root /usr/bin/env "$@"
+    -b /dev -b /proc -b /sys -b /system -b /apex $([ -r $LD ] && echo "-b $LD") -b /storage/emulated/0:/sdcard -b $B/vd -w /root /usr/bin/env "$@"
 fi
 
 # Root. Each call gets a private mount namespace: /proc, /sys, /dev and /sdcard are mounted for this run only and
@@ -51,9 +53,15 @@ $M -o rbind /dev $R/dev
 # writing, but nothing in here can create, delete or replace a file in it. (An agent's `sed -i ... /dev/null` once
 # replaced the phone's /dev/null with a plain file, and every app and shell command that wrote to it failed until a
 # reboot.) DROID_DEV=rw leaves it writable: Setup's "Protect Android's /dev", turned off, for the agent's runs only.
-# Always remount,bind,ro: a plain remount,ro would make Android's /dev read-only everywhere.
-[ "$DROID_DEV" = rw ] || for m in $(cut -d' ' -f5 /proc/self/mountinfo); do
-  case "$m" in "$R/dev" | "$R/dev/"*) $M -o remount,bind,ro "$m" ;; esac
+# Android's own libraries too, for programs built for Android rather than Linux (Antigravity), as read-only as /dev.
+# Always remount,bind,ro: a plain remount,ro would make Android's own read-only everywhere. (Most of the 90-odd mounts
+# under /apex are read-only already: remounting those as well took half a second.)
+for d in system apex linkerconfig; do [ -d $R/$d ] || mkdir $R/$d; $M -o rbind /$d $R/$d; done
+for m in $(awk '$6 !~ /^ro/ {print $5}' /proc/self/mountinfo); do
+  case "$m" in
+    "$R/dev" | "$R/dev/"*) [ "$DROID_DEV" = rw ] || $M -o remount,bind,ro "$m" ;;
+    "$R/system"* | "$R/apex"* | "$R/linkerconfig"*) $M -o remount,bind,ro "$m" ;;
+  esac
 done
 [ -d /storage/emulated/0 ] && mkdir -p $R/sdcard && $M -o bind /storage/emulated/0 $R/sdcard
 
@@ -67,7 +75,7 @@ export -p > $R/etc/android-env.$$ && mv $R/etc/android-env.$$ $R/etc/android-env
 echo 200 > /proc/self/oom_score_adj 2>/dev/null
 
 [ $# -eq 0 ] && set -- /bin/bash -l
-exec chroot $R /usr/bin/env -i HOME=/root USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
+exec chroot $R /usr/bin/env -i HOME=/root SHELL=/bin/bash USE_BUILTIN_RIPGREP=0 TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 \
   TZ="$(getprop persist.sys.timezone)" \
   DROID_APK="$DROID_APK" DROID_BASE=/data/local/droid DROID_HOST=/proc/1/root \
   PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"

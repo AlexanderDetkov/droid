@@ -22,6 +22,8 @@ class ErrorsTest {
     @Test fun aChatOnAnAgentThatIsntInstalledPointsToSetup() {
         assertEquals(Plain("Claude Code isn't installed on this phone yet. Add it in Setup.", setup = true), plainStatus("Error: claude: not installed", Engine.CLAUDE))
         assertEquals(Plain("Codex isn't installed on this phone yet. Add it in Setup.", setup = true), plainStatus("Error: codex: not installed", Engine.CODEX))
+        assertEquals(Plain("Codex needs an update before it can use your phone. Tap Update in Setup.", setup = true), plainStatus("Error: codex: incomplete", Engine.CODEX))
+        assertEquals(Plain("Gemini isn't installed on this phone yet. Add it in Setup.", setup = true), plainStatus("Error: agy: not installed", Engine.AGY))
     }
 
     @Test fun claudesSignInMessagesBecomeOne() {
@@ -29,14 +31,30 @@ class ErrorsTest {
         for (said in listOf("API Error: 401 Invalid API key · Please run /login", "Your session has expired. Please run /login to sign in again.",
                 "Failed to authenticate: OAuth session expired and could not be refreshed",
                 "OAuth token revoked · Please run /login", "Login expired · Please run /login", "Not logged in · Please run /login")) {
-            assertEquals(said, Plain("Claude Code isn't signed in anymore. Sign in again in Setup.", setup = true), plainStatus("Error: $said", Engine.CLAUDE))
+            assertEquals(said, Plain("Claude isn't signed in anymore. Sign in again in Setup.", setup = true), plainStatus("Error: $said", Engine.CLAUDE))
         }
-        // Another agent's words about its own sign-in aren't Claude's
-        assertNull(plainStatus("Error: Not logged in", Engine.CODEX))
+        // The others by their own names; OpenCode has keys rather than a sign-in
+        assertEquals(Plain("Codex isn't signed in anymore. Sign in again in Setup.", setup = true),
+            plainStatus("Error: Not logged in. Run `codex login` or set CODEX_API_KEY.", Engine.CODEX))
+        assertEquals(Plain("Gemini isn't signed in anymore. Sign in again in Setup.", setup = true),
+            plainStatus("Error: Authentication required", Engine.AGY))
+        assertNull(plainStatus("Error: Invalid API key", Engine.OPENCODE))
     }
 
     @Test fun consoleCredit() {
         assertTrue(plainStatus("Error: Credit balance is too low", Engine.CLAUDE)!!.setup)
+    }
+
+    @Test fun geminiOfflineIsSaidAsOffline() {
+        val offline = plainStatus("Error: fetch failed", Engine.CLAUDE)!!
+        assertEquals(offline, plainStatus("Error: Network error: can't reach Google", Engine.AGY))  // before it starts (droid-engine)
+        assertEquals(offline, plainStatus("Error: There was a network issue connecting to the server, please try again.", Engine.AGY))
+    }
+
+    @Test fun geminisLimitIsSaidAsClaudesIs() {
+        val now = Instant.parse("2026-12-29T17:00:00Z")
+        val p = plainStatus("Error: Gemini AI usage limit reached|${now.plusSeconds(3600).epochSecond}", Engine.AGY, la, now)!!
+        assertTrue(p.text, p.text.startsWith("You've reached your Gemini usage limit. It resets at "))
     }
 
     @Test fun usageLimitSaysWhenItResets() {

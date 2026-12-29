@@ -53,9 +53,13 @@
     <string name="settings_ai_claude_account">Akun Claude Anda</string>
     <string name="settings_ai_not_set_up">Belum disiapkan</string>
     <string name="settings_ai_ready">Siap</string>
-    <string name="settings_ai_chatgpt_not_set_up">Belum disiapkan: akun ChatGPT Anda, gratis atau berbayar</string>
+    <string name="settings_ai_account_not_set_up">Belum disiapkan: akun %1$s Anda, gratis atau berbayar</string>
     <string name="settings_ai_free_not_set_up">Belum disiapkan: tanpa akun, hanya tugas sederhana</string>
     <string name="settings_how_hard">Seberapa dalam berpikir</string>
+    <string name="settings_level_low">Rendah</string>
+    <string name="settings_level_medium">Sedang</string>
+    <string name="settings_level_high">Tinggi</string>
+    <string name="settings_level_xhigh">Ekstra</string>
     <string name="settings_model_next_message">%1$s. Setiap chat memakainya mulai pesan berikutnya.</string>
     <string name="settings_other_sign_in">Cara login lainnya</string>
     <string name="settings_other_sign_in_detail">Kunci API, akun Console</string>

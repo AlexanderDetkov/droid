@@ -41,7 +41,7 @@ internal fun setupFacts(s: SetupState, versions: List<Pair<String, String>> = em
     if (s.access == Access.ADB && s.su) add("su" to "present")
     add("Linux" to when { s.installed -> "installed"; s.linux -> "partly installed"; else -> "not installed" })
     add("Claude" to when { !s.claude -> "not installed"; s.signedIn -> "signed in" + (s.plan?.let { ", $it" } ?: ""); else -> "not signed in" })
-    for (e in listOf(Engine.CODEX, Engine.OPENCODE)) add(e.label to s.others[e].let { st ->
+    for (e in Engine.entries - Engine.CLAUDE) add(e.label to s.others[e].let { st ->
         when { st == null -> "not installed"; st.signedIn -> "ready"; else -> "installed, not signed in" }
     })
     add("New chats" to (s.readyEngine?.label ?: "no agent ready") + if (s.readyEngine != s.engine) " (picked: ${s.engine.label})" else "")

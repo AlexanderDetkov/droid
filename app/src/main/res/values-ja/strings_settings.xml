@@ -53,9 +53,13 @@
     <string name="settings_ai_claude_account">あなたの Claude アカウント</string>
     <string name="settings_ai_not_set_up">未設定</string>
     <string name="settings_ai_ready">準備完了</string>
-    <string name="settings_ai_chatgpt_not_set_up">未設定：ChatGPT アカウント（無料・有料どちらでも可）</string>
+    <string name="settings_ai_account_not_set_up">未設定：%1$s アカウント（無料・有料どちらでも可）</string>
     <string name="settings_ai_free_not_set_up">未設定：アカウント不要、簡単な作業のみ</string>
     <string name="settings_how_hard">思考の深さ</string>
+    <string name="settings_level_low">低</string>
+    <string name="settings_level_medium">中</string>
+    <string name="settings_level_high">高</string>
+    <string name="settings_level_xhigh">最高</string>
     <string name="settings_model_next_message">%1$s。どのチャットも次のメッセージからこれを使います。</string>
     <string name="settings_other_sign_in">その他のログイン方法</string>
     <string name="settings_other_sign_in_detail">API キー、Console アカウント</string>

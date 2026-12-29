@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">작업 도중에 멈췄어요. 다시 시도하시면 거기서부터 이어서 할게요.</string>
     <string name="setup_err_free_limit">지금은 OpenCode 무료 모델을 더 쓸 수 없어요. 셋업에서 Claude에 로그인하거나 OpenCode에 제공업체 키를 추가하세요.</string>
     <string name="setup_err_no_credit">Anthropic Console 계정의 크레딧을 모두 썼어요. platform.claude.com에서 충전하거나 셋업에서 Claude 요금제로 로그인하세요.</string>
-    <string name="setup_err_claude_signed_out">Claude Code에서 로그아웃됐어요. 셋업에서 다시 로그인하세요.</string>
+    <string name="setup_err_signed_out">%1$s에서 로그아웃됐어요. 셋업에서 다시 로그인하세요.</string>
     <string name="setup_err_display_wont_open">이 휴대전화에서 제 화면이 열리지 않아 시작하지 못했어요. 이유는 셋업에서 볼 수 있어요.</string>
-    <string name="setup_err_claude_limit">Claude 사용 한도에 도달했어요.</string>
-    <string name="setup_err_claude_limit_today">Claude 사용 한도에 도달했어요. %1$s에 초기화돼요.</string>
-    <string name="setup_err_claude_limit_day">Claude 사용 한도에 도달했어요. %1$s요일 %2$s에 초기화돼요.</string>
+    <string name="setup_err_limit">%1$s 사용 한도에 도달했어요.</string>
+    <string name="setup_err_limit_today">%1$s 사용 한도에 도달했어요. %2$s에 초기화돼요.</string>
+    <string name="setup_err_limit_day">%1$s 사용 한도에 도달했어요. %2$s요일 %3$s에 초기화돼요.</string>
     <string name="setup_err_failed_silently">잘 안 됐는데, 이유를 알 수 없었어요. 다시 해 볼까요?</string>
     <string name="setup_err_busy">%1$s 쪽이 지금 너무 바빠요. 1분 뒤에 다시 시도하세요.</string>
     <string name="setup_err_offline">도중에 인터넷 연결이 끊겼어요. 온라인 상태가 되면 다시 시도하세요.</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">필요한 파일을 다운로드하지 못했어요. 인터넷 연결을 확인한 다음 다시 시도하세요.</string>
     <string name="setup_err_stuck">이전 셋업이 멈춰 있어요. 휴대전화를 다시 시작한 다음 다시 시도하세요.</string>
     <string name="setup_err_engine_missing">%1$s이(가) 아직 이 휴대전화에 설치되지 않았어요. 셋업에서 추가하세요.</string>
+    <string name="setup_err_engine_incomplete">%1$s이(가) 휴대전화를 사용하려면 업데이트가 필요해요. 셋업에서 ‘업데이트’를 탭하세요.</string>
     <string name="setup_err_code_refused">코드가 맞지 않아요. ‘Claude 열기’를 탭해서 새 코드를 받으세요.</string>
     <string name="setup_err_sign_in_failed">로그인하지 못했어요</string>
     <string name="setup_err_key_not_saved">키를 저장하지 못했어요</string>
@@ -180,9 +181,9 @@
     <string name="setup_use_adb_instead">루트 대신 무선 디버깅 사용</string>
     <string name="setup_use_root_instead">대신 루트 사용</string>
     <string name="setup_other_agents">다른 에이전트</string>
-    <string name="setup_codex_detail">OpenAI의 코딩 에이전트, 약 120MB. ChatGPT나 API 키로 로그인하세요.</string>
+    <string name="setup_codex_detail">OpenAI의 코딩 에이전트, 약 150MB. ChatGPT나 API 키로 로그인하세요.</string>
     <string name="setup_use_openai_key">대신 OpenAI API 키 사용</string>
-    <string name="setup_opencode_detail">오픈소스 에이전트, 약 80MB. 계정 없이 무료 모델을 쓰거나, Anthropic, OpenAI, Google, OpenRouter 또는 로컬 모델의 키를 사용하세요.</string>
+    <string name="setup_opencode_detail">오픈소스 에이전트, 약 130MB. 계정 없이 무료 모델을 쓰거나, Anthropic, OpenAI, Google, OpenRouter 또는 로컬 모델의 키를 사용하세요.</string>
     <string name="setup_add_provider_key">제공업체 API 키 추가</string>
     <string name="setup_provider_hint">제공업체(anthropic, openai, google, openrouter)</string>
     <string name="setup_pick_agent_note">새 채팅에 쓸 에이전트는 설정에서 고르세요. 채팅은 처음 시작한 에이전트를 계속 사용해요.</string>
@@ -197,7 +198,7 @@
     <string name="setup_diagnostics_collecting">진단 정보 수집 중…</string>
     <string name="setup_diagnostics_copied">진단 정보 복사됨</string>
     <string name="setup_diagnostics_copy">버그 신고용 진단 정보 복사</string>
-    <string name="setup_signin_wait">브라우저의 Claude 페이지에서 로그인하세요. 다 하시면 Droid로 자동으로 돌아와요.</string>
+    <string name="setup_signin_wait">브라우저의 %1$s 페이지에서 로그인하세요. 다 하시면 Droid로 자동으로 돌아와요.</string>
     <string name="setup_paste_instead">대신 코드 붙여넣기</string>
     <string name="setup_signin_paste_prompt">이 페이지를 열고 로그인한 다음, 표시되는 코드를 붙여넣으세요.</string>
     <string name="setup_copy">복사</string>
@@ -223,7 +224,7 @@
     <string name="setup_enter_code_headline">이 코드를 입력하세요</string>
     <string name="setup_enter_code_line">복사해 뒀어요.</string>
     <string name="setup_paste_code_headline">코드를 붙여넣으세요</string>
-    <string name="setup_sign_in_claude_headline">Claude에 로그인하세요</string>
+    <string name="setup_sign_in_headline">%1$s에 로그인하세요</string>
     <string name="setup_fix_headline">스위치 하나만 더</string>
     <string name="setup_screen_headline">제 화면이 열리지 않아요</string>
     <string name="setup_screen_failed">저는 제 전용 화면에서 일하는데, 이 휴대전화에서는 그 화면이 열리지 않아요. 버그 신고용 진단 정보를 복사해 주세요.</string>
@@ -235,9 +236,8 @@
     <string name="setup_choice_free_detail">간단한 일에 좋아요. 계정은 필요 없어요.</string>
     <string name="setup_choice_chatgpt_detail">더 똑똑해요. 무료 계정도 돼요.</string>
     <string name="setup_choice_claude_detail">저와 가장 잘 맞아요. 유료 요금제예요.</string>
-    <string name="setup_action_open_chatgpt">ChatGPT 열기</string>
     <string name="setup_code_hint">코드</string>
-    <string name="setup_action_open_claude">Claude 열기</string>
+    <string name="setup_action_open_site">%1$s 열기</string>
     <string name="setup_lets_go">시작하기</string>
     <string name="setup_use_without_root">루트 없이 사용</string>
     <string name="setup_pick_another">다른 AI 고르기</string>
@@ -246,4 +246,7 @@
     <string name="setup_fix_xiaomi">개발자 옵션에서 ‘USB 디버깅(보안 설정)’을 켠 다음 휴대전화를 다시 시작하세요. Xiaomi는 먼저 Xiaomi 계정에 로그인하라고 해요.</string>
     <string name="setup_fix_oppo">개발자 옵션에서 ‘권한 모니터링 비활성화’를 켜세요.</string>
     <string name="setup_fix_other">개발자 옵션에서 USB 디버깅으로 휴대전화를 제어할 수 있게 해 주는 스위치를 찾아보세요.</string>
+    <string name="setup_model_agy_default">Google이 계정에 맞춰 고르는 모델</string>
+    <string name="setup_agy_detail">Google의 에이전트, 약 90MB. Google 계정으로 로그인하세요.</string>
+    <string name="setup_choice_gemini_detail">무료 또는 유료 Google 계정.</string>
 </resources>

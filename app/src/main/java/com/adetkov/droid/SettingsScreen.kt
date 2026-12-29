@@ -114,7 +114,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
                     if (engine == Engine.CLAUDE) planLabel(setup.plan) ?: "Claude" else aiName(engine),
                     engine.model(prefs.model(engine)).takeIf { engine.models.size > 1 && it.alias.isNotEmpty() }?.label,
                 ).joinToString(" · "),
-                lead = { Avatar(setup.email.takeIf { engine == Engine.CLAUDE }, 42.dp) }, onClick = onAccount, trailing = { Chevron() })
+                lead = { Avatar(setup.email(engine), 42.dp) }, onClick = onAccount, trailing = { Chevron() })
             NavItem(R.drawable.ic_memory, stringResource(R.string.settings_know_title), stringResource(R.string.settings_know_detail), onKnow, "settings_know")
             ToggleItem(R.drawable.ic_speaker, stringResource(R.string.settings_speak_title), stringResource(R.string.settings_speak_detail), speak, prefs::setSpeakReplies, "settings_speak")
             ToggleItem(R.drawable.ic_sparkle, stringResource(R.string.settings_home_title), stringResource(R.string.settings_home_detail), home, prefs::setHomePage, "settings_home_page")
@@ -152,7 +152,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onKnow: () -> Unit
 
 /** What each agent is called in Droid: the AI behind it, not the tool. */
 @Composable
-fun aiName(e: Engine) = when (e) { Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.OPENCODE -> stringResource(R.string.settings_ai_free) }
+fun aiName(e: Engine) = when (e) { Engine.CLAUDE -> "Claude"; Engine.CODEX -> "ChatGPT"; Engine.AGY -> e.label; Engine.OPENCODE -> stringResource(R.string.settings_ai_free) }
 
 /**
  * Your account: who's signed in, the AI for new chats (one that isn't set up yet goes to Setup), and how hard it
@@ -173,20 +173,21 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                     ?: if (setup.signedIn) stringResource(R.string.settings_account_signed_in) else null)
                 setup.signedIn -> stringResource(R.string.settings_account_signed_in_claude) to planLabel(setup.plan)
                 engine == Engine.OPENCODE -> stringResource(R.string.settings_account_free_ai) to stringResource(R.string.settings_account_no_account_needed)
-                engine == Engine.CODEX && setup.others[engine]?.signedIn == true -> "ChatGPT" to setup.others[engine]?.detail
+                setup.usable(engine) -> aiName(engine) to setup.others[engine]?.detail
                 else -> stringResource(R.string.settings_account_not_signed_in) to null
             }
-            KitRow(who, sub = whoSub, lead = { Avatar(setup.email, 42.dp) })
+            KitRow(who, sub = whoSub, lead = { Avatar(setup.email ?: setup.email(engine), 42.dp) })
             KitLabel(stringResource(R.string.settings_ai_for_new_chats))
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Engine.entries.forEach { e ->
+                Engine.offered.forEach { e ->
                     val usable = if (e == Engine.CLAUDE) setup.signedIn else setup.others[e]?.signedIn == true
                     val sub = when {
                         e == Engine.CLAUDE && setup.signedIn -> planLabel(setup.plan)?.let { stringResource(R.string.settings_ai_claude_plan, it) }
                             ?: stringResource(R.string.settings_ai_claude_account)
                         e == Engine.CLAUDE -> stringResource(R.string.settings_ai_not_set_up)
                         usable -> setup.others[e]?.detail ?: stringResource(R.string.settings_ai_ready)
-                        e == Engine.CODEX -> stringResource(R.string.settings_ai_chatgpt_not_set_up)
+                        e == Engine.CODEX -> stringResource(R.string.settings_ai_account_not_set_up, "ChatGPT")
+                        e == Engine.AGY -> stringResource(R.string.settings_ai_account_not_set_up, "Google")
                         else -> stringResource(R.string.settings_ai_free_not_set_up)
                     }
                     AiOption(aiName(e), sub, picked = e == engine, usable = usable, tag = "engine_" + e.id) {
@@ -195,13 +196,14 @@ fun AccountScreen(onBack: () -> Unit, onSetup: () -> Unit) {
                 }
             }
             val choices = engine.models
-            if (choices.size > 1) {
+            if (engine == Engine.AGY) AgyModelPick(setup.others[engine]?.models.orEmpty(), models[engine].orEmpty()) { prefs.setModel(engine, it) }
+            else if (choices.size > 1) {
                 KitLabel(stringResource(R.string.settings_how_hard))
                 val current = choices.indexOfFirst { it.alias == models[engine].orEmpty() }.coerceAtLeast(0)
                 Box(Modifier.padding(top = 8.dp)) {
                     Segmented(choices.map { it.label }, current, tags = choices.map { it.alias.ifEmpty { "default" } }) { prefs.setModel(engine, choices[it].alias) }
                 }
-                Text(stringResource(R.string.settings_model_next_message, choices[current].detail), Modifier.padding(start = 4.dp, top = 10.dp),
+                Text(stringResource(R.string.settings_model_next_message, choices[current].detail.orEmpty()), Modifier.padding(start = 4.dp, top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = P.muted)
             } else if (engine.custom) {
                 Box(Modifier.padding(top = 14.dp)) { ModelItem(engine, models[engine].orEmpty()) { prefs.setModel(engine, it) } }
@@ -312,29 +314,45 @@ internal fun NavItem(icon: Int, title: String, detail: String?, onClick: () -> U
 internal fun ToggleItem(icon: Int, title: String, detail: String?, on: Boolean, set: (Boolean) -> Unit, tag: String) =
     KitRow(title, Modifier.testTag(tag), sub = detail, lead = { IconTile(icon) }, onClick = { set(!on) }) { KitSwitch(on, set) }
 
+/** Gemini's model, from [offered], and how hard it thinks, for one that comes in several levels. */
 @Composable
-private fun ModelItem(engine: Engine, model: String, set: (String) -> Unit) {
+private fun AgyModelPick(offered: List<AgyModel>, id: String, set: (String) -> Unit) {
+    Box(Modifier.padding(top = 14.dp)) { ModelItem(Engine.AGY, id, AgyModel.choices(offered, id), set) }
+    val levels = AgyModel.levels(offered, id)
+    if (levels.size > 1) {
+        KitLabel(stringResource(R.string.settings_how_hard))
+        Box(Modifier.padding(top = 8.dp)) {
+            Segmented(levels.map { stringResource(when (it.level) {
+                "low" -> R.string.settings_level_low; "medium" -> R.string.settings_level_medium; "high" -> R.string.settings_level_high; else -> R.string.settings_level_xhigh
+            }) }, levels.indexOfFirst { it.id == id }, tags = levels.map { it.level!! }) { set(levels[it].id) }
+        }
+    }
+}
+
+/** The model row and its menu: the engine's own shortcuts, then [more], or for the others a name typed in. */
+@Composable
+private fun ModelItem(engine: Engine, model: String, more: List<Model> = emptyList(), set: (String) -> Unit) {
     Box {
         var open by remember { mutableStateOf(false) }
         var typing by remember { mutableStateOf(false) }
         if (typing) TextDialog(stringResource(R.string.settings_model_name_title), model, stringResource(R.string.settings_model_name_use), { set(it.trim()) }, { typing = false })
         // a model's name as people say it: its last part ("llama-3.3-70b-instruct", not the provider path)
-        KitRow(stringResource(R.string.settings_model_title), Modifier.testTag("settings_model"), sub = if (model.isEmpty()) stringResource(R.string.settings_model_chosen_for_you) else model.substringAfterLast('/'),
+        KitRow(stringResource(R.string.settings_model_title), Modifier.testTag("settings_model"), sub = if (model.isEmpty()) stringResource(R.string.settings_model_chosen_for_you) else more.firstOrNull { it.alias == model }?.label ?: model.substringAfterLast('/'),
             lead = { IconTile(R.drawable.ic_sparkle) }, onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp), tint = P.faint)
         }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = P.sheet) {
-            engine.models.forEach { m ->
+            (engine.models + more).forEach { m ->
                 Row(Modifier.width(280.dp).clickable { set(m.alias); open = false }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(m.label, style = MaterialTheme.typography.titleSmall)
-                        Text(m.detail, style = MaterialTheme.typography.bodySmall, color = P.muted)
+                        m.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = P.muted) }
                     }
                     Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), tint = if (m.alias == model) P.text else Color.Transparent)
                 }
             }
-            if (engine.custom) Row(Modifier.width(280.dp).clickable { open = false; typing = true }.padding(horizontal = 16.dp, vertical = 10.dp)
+            if (engine != Engine.AGY) Row(Modifier.width(280.dp).clickable { open = false; typing = true }.padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("model_custom"), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.padding(end = 12.dp)) {
                     Text(stringResource(R.string.settings_model_other), style = MaterialTheme.typography.titleSmall)

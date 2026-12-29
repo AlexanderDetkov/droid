@@ -1,16 +1,17 @@
 #!/bin/bash
-# Install or update an agent engine in the chroot: droid-install-engine claude|codex|opencode
+# Install or update an agent engine in the chroot: droid-install-engine claude|codex|opencode|agy
 # Setup installs only the engine the owner picks; Update runs this for each one already there.
-# Claude Code comes from its own installer, which keeps it up to date with `claude update`. Codex and OpenCode come as
-# musl builds (Alpine is musl) from their GitHub releases, checked against the SHA-256 GitHub lists for the asset, into
-# /root/.local/bin; nothing is downloaded if that version is already installed.
+# Claude Code comes from its own installer, which keeps it up to date with `claude update`. The others come as their
+# maker's latest release, checked against the checksum listed with it, into /root/.local: Codex and OpenCode as musl
+# builds (Alpine is musl) from GitHub, Antigravity (agy) as Google's build for Android, which is ARM only. Nothing is
+# downloaded if that version is already installed.
 # Prints "step: install|update ENGINE" and "progress: <MB>" lines while it downloads (lock.sh), and one engine install
 # at a time: a second waits for the first, then finds it done.
 set -euo pipefail
 . /usr/local/lib/droid/lock.sh
 ENGINE=$1
 DEST=/root/.local/bin
-case "$ENGINE" in claude|codex|opencode) ;; *) echo "Unknown engine $ENGINE" >&2; exit 1 ;; esac
+case "$ENGINE" in claude|codex|opencode|agy) ;; *) echo "Unknown engine $ENGINE" >&2; exit 1 ;; esac
 lock /tmp/droid-install-$ENGINE.lock
 T=$(mktemp -d /tmp/engine.XXXXXX); trap 'rm -rf "$T"' EXIT
 mkdir -p $DEST
@@ -34,24 +35,47 @@ case "$(uname -m)" in
   x86_64) CPU=x64 TRIPLE=x86_64 ;;
   *) echo "Unsupported CPU $(uname -m)" >&2; exit 1 ;;
 esac
-case "$ENGINE" in
-  codex)    REPO=openai/codex;  ASSET="codex-$TRIPLE-unknown-linux-musl.tar.gz"; BIN="codex-$TRIPLE-unknown-linux-musl"; NAME=codex ;;
-  # x64: the baseline build, which doesn't need AVX2 (emulators often lack it); phones are arm64
-  opencode) REPO=anomalyco/opencode;  NAME=opencode; BIN=opencode
-            if [ "$CPU" = x64 ]; then ASSET=opencode-linux-x64-baseline-musl.tar.gz; else ASSET=opencode-linux-arm64-musl.tar.gz; fi ;;
-esac
-REL=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")
-TAG=$(echo "$REL" | jq -r .tag_name)
-VERSION=${TAG#rust-v}; VERSION=${VERSION#v}
-URL=$(echo "$REL" | jq -r --arg n "$ASSET" '.assets[] | select(.name==$n) | .browser_download_url')
-SHA=$(echo "$REL" | jq -r --arg n "$ASSET" '.assets[] | select(.name==$n) | .digest' | sed 's/^sha256://')
-[ -n "$URL" ] && [ -n "$SHA" ] || { echo "No $ASSET in $REPO's latest release ($TAG)" >&2; exit 1; }
-if [ -x "$DEST/$NAME" ] && "$DEST/$NAME" --version 2>/dev/null | grep -qF "$VERSION"; then
-  echo "$NAME $VERSION is up to date"; exit 0
+
+# The latest release: its VERSION, and the archive's URL and checksum (SUM)
+if [ "$ENGINE" = agy ]; then
+  [ $CPU = arm64 ] || { echo "Antigravity needs an ARM phone (this is $(uname -m))" >&2; exit 1; }
+  REL=$(curl -fsSL https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json)
+  VERSION=$(jq -r .version <<< "$REL")
+  read -r URL SUM <<< "$(jq -r '"\(.url) \(.sha512)"' <<< "$REL")"
+  CHECK=sha512sum
+else
+  case "$ENGINE" in
+    codex) REPO=openai/codex ASSET=codex-package-$TRIPLE-unknown-linux-musl.tar.zst ;;
+    # x64: the baseline build, which doesn't need AVX2 (emulators often lack it); phones are arm64
+    opencode) REPO=anomalyco/opencode ASSET=opencode-linux-${CPU/x64/x64-baseline}-musl.tar.gz ;;
+  esac
+  REL=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")
+  VERSION=$(jq -r .tag_name <<< "$REL"); VERSION=${VERSION#rust-}; VERSION=${VERSION#v}
+  read -r URL SUM <<< "$(jq -r --arg n "$ASSET" '.assets[] | select(.name==$n) | "\(.browser_download_url) \(.digest)"' <<< "$REL")"
+  SUM=${SUM#sha256:} CHECK=sha256sum
 fi
-curl -fsSL --retry 3 -o "$T/a.tgz" "$URL" & watch "$T/a.tgz" $!; wait $!
-[ "$(sha256sum "$T/a.tgz" | cut -d' ' -f1)" = "$SHA" ] || { echo "$ASSET is corrupt (checksum mismatch)" >&2; exit 1; }
-tar -xzf "$T/a.tgz" -C "$T"
-[ -f "$T/$BIN" ] || { echo "$BIN not in $ASSET" >&2; exit 1; }
-install -m 755 "$T/$BIN" "$DEST/$NAME.new" && mv "$DEST/$NAME.new" "$DEST/$NAME"  # rename: a running task keeps its copy
-echo "Installed $NAME $VERSION"
+[ -n "$SUM" ] && [ "$SUM" != null ] || { echo "No $ENGINE for this phone in its latest release ($VERSION)" >&2; exit 1; }
+
+# (Codex as a lone program, as Droid put it here up to 0.13, lacks the one that runs its commands: not up to date)
+if [ -x $DEST/$ENGINE ] && { [ "$ENGINE" != codex ] || [ -L $DEST/codex ]; } && $DEST/$ENGINE --version 2>/dev/null | grep -qF "$VERSION"; then
+  echo "$ENGINE $VERSION is up to date"; exit 0
+fi
+curl -fsSL --retry 3 -o "$T/archive" "$URL" & watch "$T/archive" $!; wait $!
+[ "$($CHECK "$T/archive" | cut -d' ' -f1)" = "$SUM" ] || { echo "The $ENGINE download is corrupt (checksum mismatch)" >&2; exit 1; }
+
+# Put in place by rename, as a task may be running it
+mkdir "$T/new"
+if [ "$ENGINE" = codex ]; then
+  # A folder of programs that start each other, whole as OpenAI packs it, with `codex` a link into it (a relative one:
+  # the app looks from outside the Linux too)
+  command -v zstd >/dev/null || apk add -qU zstd
+  zstd -dcq "$T/archive" | tar -x -C "$T/new"
+  LIB=/root/.local/share/codex
+  mkdir -p $LIB && rm -rf "$LIB/$VERSION" && mv "$T/new" "$LIB/$VERSION"
+  ln -sf "../share/codex/$VERSION/bin/codex" $DEST/codex.new && mv $DEST/codex.new $DEST/codex
+  find $LIB -mindepth 1 -maxdepth 1 ! -name "$VERSION" -exec rm -rf {} +
+else
+  tar -xzf "$T/archive" -C "$T/new"
+  install -m 755 "$T/new/${ENGINE/agy/antigravity}" $DEST/$ENGINE.new && mv $DEST/$ENGINE.new $DEST/$ENGINE
+fi
+echo "Installed $ENGINE $VERSION"

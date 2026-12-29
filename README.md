@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">Put your ChatGPT or Claude plan to work on your phone.</h3>
+<h3 align="center">Put your ChatGPT, Gemini or Claude plan to work on your phone.</h3>
 
 <p align="center">Droid is an AI that uses your Android apps for you, on a screen of its own, while you keep using your phone.<br>No plan? Start free, with no account.</p>
 
@@ -39,7 +39,7 @@
 - **Several tasks at once,** while you keep using your phone or put it away.
 - **Scheduled and repeating tasks.** Set routines like "every weekday 8:30" or "every 2h", and Droid wakes up and runs them.
 - **Ask in a second.** Hold the power button and talk.
-- **Your choice of AI.** Free OpenCode models with no account or API key, your ChatGPT account (Codex), or a Claude plan (Claude Code).
+- **Your choice of AI.** Free OpenCode models with no account or API key, your ChatGPT account (Codex), your Google account (Gemini), or a Claude plan (Claude Code).
 - **Speaks your language.** English, Spanish, French, German, Portuguese, Italian, Russian, Ukrainian, Polish, Dutch,
   Chinese, Japanese, Korean, Hindi and Indonesian: the screens, Dash and voice input.
 - **No Droid servers.** Your logins stay on your phone, and the code is open.
@@ -66,7 +66,7 @@
 > [add Droid to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/AlexanderDetkov/droid)
 > instead, and it installs each new version for you.
 
-**You need** Android 13 or later and about 200 MB with the free AI or ChatGPT (400 MB with Claude), plus about 600 MB for voice, which downloads on Wi-Fi (170 MB in
+**You need** Android 13 or later and about 250 MB (400 MB with Claude), plus about 600 MB for voice, which downloads on Wi-Fi (170 MB in
 Chinese, Japanese and Korean; 890 MB in Hindi and Indonesian). Without root, Developer options and USB debugging stay on.
 
 **To remove it,** tap Settings → Setup and updates → Remove Droid's Linux, then uninstall the app.
@@ -110,6 +110,6 @@ Found a problem? [Open an issue](https://github.com/AlexanderDetkov/droid/issues
 ## License
 
 Droid is free software under the [GNU GPL 3.0](LICENSE): you can use, change and share it, and if you share a changed
-version, you share its source under the same license. It's an independent project, not affiliated with Anthropic or
-OpenAI. It installs Claude Code, Codex or OpenCode from their makers, and you sign in with your own account. Everything
-else it uses, and their licenses, is listed in the app under Settings → About.
+version, you share its source under the same license. It's an independent project, not affiliated with Anthropic, Google
+or OpenAI. It installs Claude Code, Antigravity, Codex or OpenCode from their makers, and you sign in with your own
+account. Everything else it uses, and their licenses, is listed in the app under Settings → About.

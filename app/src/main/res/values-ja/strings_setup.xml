@@ -5,11 +5,11 @@
     <string name="setup_err_interrupted">途中で停止しました。もう一度お試しください。続きから再開します。</string>
     <string name="setup_err_free_limit">OpenCode の無料モデルは現在上限に達しています。セットアップで Claude にログインするか、OpenCode にプロバイダのキーを追加してください。</string>
     <string name="setup_err_no_credit">Anthropic Console アカウントのクレジットが不足しています。platform.claude.com でクレジットを追加するか、セットアップで Claude のプランを使ってログインしてください。</string>
-    <string name="setup_err_claude_signed_out">Claude Code のログインが切れました。セットアップでもう一度ログインしてください。</string>
+    <string name="setup_err_signed_out">%1$s のログインが切れました。セットアップでもう一度ログインしてください。</string>
     <string name="setup_err_display_wont_open">このスマートフォンで僕の画面を開けなかったため、開始できませんでした。理由はセットアップで確認できます。</string>
-    <string name="setup_err_claude_limit">Claude の使用量の上限に達しました。</string>
-    <string name="setup_err_claude_limit_today">Claude の使用量の上限に達しました。%1$s にリセットされます。</string>
-    <string name="setup_err_claude_limit_day">Claude の使用量の上限に達しました。%1$s曜日の %2$s にリセットされます。</string>
+    <string name="setup_err_limit">%1$s の使用量の上限に達しました。</string>
+    <string name="setup_err_limit_today">%1$s の使用量の上限に達しました。%2$s にリセットされます。</string>
+    <string name="setup_err_limit_day">%1$s の使用量の上限に達しました。%2$s曜日の %3$s にリセットされます。</string>
     <string name="setup_err_failed_silently">うまくいきませんでした。原因もわかりませんでした。もう一度試しますか？</string>
     <string name="setup_err_busy">%1$s は現在混み合っています。1 分後にもう一度お試しください。</string>
     <string name="setup_err_offline">途中でインターネットが切れました。オンラインに戻ったらもう一度お試しください。</string>
@@ -36,6 +36,7 @@
     <string name="setup_err_download_failed">必要なファイルをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。</string>
     <string name="setup_err_stuck">前回のセットアップが止まったままです。スマートフォンを再起動してから、もう一度お試しください。</string>
     <string name="setup_err_engine_missing">%1$s はまだこのスマートフォンにインストールされていません。セットアップで追加してください。</string>
+    <string name="setup_err_engine_incomplete">%1$s でスマートフォンを操作するには、更新が必要です。セットアップで「更新」をタップしてください。</string>
     <string name="setup_err_code_refused">このコードは使えませんでした。「Claude を開く」をタップして、新しいコードを取得してください。</string>
     <string name="setup_err_sign_in_failed">ログインに失敗しました</string>
     <string name="setup_err_key_not_saved">キーを保存できませんでした</string>
@@ -180,9 +181,9 @@
     <string name="setup_use_adb_instead">root ではなくワイヤレス デバッグを使う</string>
     <string name="setup_use_root_instead">代わりに root を使う</string>
     <string name="setup_other_agents">その他のエージェント</string>
-    <string name="setup_codex_detail">OpenAI のコーディング エージェント、約 120 MB。ChatGPT または API キーでログインします。</string>
+    <string name="setup_codex_detail">OpenAI のコーディング エージェント、約 150 MB。ChatGPT または API キーでログインします。</string>
     <string name="setup_use_openai_key">代わりに OpenAI API キーを使う</string>
-    <string name="setup_opencode_detail">オープンソースのエージェント、約 80 MB。アカウントなしで無料モデルを使えるほか、Anthropic、OpenAI、Google、OpenRouter、ローカルモデルのキーも使えます。</string>
+    <string name="setup_opencode_detail">オープンソースのエージェント、約 130 MB。アカウントなしで無料モデルを使えるほか、Anthropic、OpenAI、Google、OpenRouter、ローカルモデルのキーも使えます。</string>
     <string name="setup_add_provider_key">プロバイダの API キーを追加</string>
     <string name="setup_provider_hint">プロバイダ（anthropic、openai、google、openrouter）</string>
     <string name="setup_pick_agent_note">新しいチャットで使うエージェントは「設定」で選べます。チャットは開始時のエージェントを使い続けます。</string>
@@ -197,7 +198,7 @@
     <string name="setup_diagnostics_collecting">診断情報を収集しています…</string>
     <string name="setup_diagnostics_copied">診断情報をコピーしました</string>
     <string name="setup_diagnostics_copy">バグ報告用に診断情報をコピー</string>
-    <string name="setup_signin_wait">ブラウザの Claude のページでログインしてください。完了すると自動で Droid に戻ります。</string>
+    <string name="setup_signin_wait">ブラウザの %1$s のページでログインしてください。完了すると自動で Droid に戻ります。</string>
     <string name="setup_paste_instead">代わりにコードを貼り付ける</string>
     <string name="setup_signin_paste_prompt">このページを開いてログインし、表示されたコードを貼り付けてください。</string>
     <string name="setup_copy">コピー</string>
@@ -223,7 +224,7 @@
     <string name="setup_enter_code_headline">このコードを入力してください</string>
     <string name="setup_enter_code_line">コピーしておきました。</string>
     <string name="setup_paste_code_headline">コードを貼り付けてください</string>
-    <string name="setup_sign_in_claude_headline">Claude にログイン</string>
+    <string name="setup_sign_in_headline">%1$s にログイン</string>
     <string name="setup_fix_headline">スイッチがもう 1 つ</string>
     <string name="setup_screen_headline">僕の画面が開きません</string>
     <string name="setup_screen_failed">僕は自分専用の画面で作業しますが、このスマートフォンではその画面を開けません。バグ報告用に診断情報をコピーしてください。</string>
@@ -235,9 +236,8 @@
     <string name="setup_choice_free_detail">簡単な作業向け。アカウント不要。</string>
     <string name="setup_choice_chatgpt_detail">より賢い。無料アカウントで OK。</string>
     <string name="setup_choice_claude_detail">僕といちばん相性がいい。有料プラン。</string>
-    <string name="setup_action_open_chatgpt">ChatGPT を開く</string>
     <string name="setup_code_hint">コード</string>
-    <string name="setup_action_open_claude">Claude を開く</string>
+    <string name="setup_action_open_site">%1$s を開く</string>
     <string name="setup_lets_go">始めましょう</string>
     <string name="setup_use_without_root">root なしで使う</string>
     <string name="setup_pick_another">別の AI を選ぶ</string>
@@ -246,4 +246,7 @@
     <string name="setup_fix_xiaomi">「開発者向けオプション」で「USB デバッグ（セキュリティ設定）」を ON にしてから、スマートフォンを再起動してください。Xiaomi では先に Xiaomi アカウントへのログインを求められます。</string>
     <string name="setup_fix_oppo">「開発者向けオプション」で「権限の監視を無効化」を ON にしてください。</string>
     <string name="setup_fix_other">「開発者向けオプション」で、USB デバッグによるスマートフォンの操作を許可するスイッチを探してください。</string>
+    <string name="setup_model_agy_default">Google がアカウントに合わせて選ぶモデル</string>
+    <string name="setup_agy_detail">Google のエージェント、約 90 MB。Google アカウントでログインします。</string>
+    <string name="setup_choice_gemini_detail">Google アカウント。無料・有料どちらでも可。</string>
 </resources>
