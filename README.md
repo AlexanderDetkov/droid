@@ -113,3 +113,5 @@ Droid is free software under the [GNU GPL 3.0](LICENSE): you can use, change and
 version, you share its source under the same license. It's an independent project, not affiliated with Anthropic, Google
 or OpenAI. It installs Claude Code, Antigravity, Codex or OpenCode from their makers, and you sign in with your own
 account. Everything else it uses, and their licenses, is listed in the app under Settings → About.
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
